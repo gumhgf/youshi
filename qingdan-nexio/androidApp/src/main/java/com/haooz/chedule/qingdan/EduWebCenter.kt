@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -263,11 +264,31 @@ private fun EduResultOverlay(
     var expandedTerms by remember(result.rows) {
         mutableStateOf(setOf(termGroups.firstOrNull()?.key ?: ""))
     }
+    val listState = rememberLazyListState()
+    var pendingTerm by remember(result.rows) { mutableStateOf<String?>(null) }
+
+    // 概况里的「挂科 N 门 · 查看」和挂科块里的条目都要能把人送到那一学期，
+    // 否则「可点」只是视觉上的：只展开不滚动，用户还停在原来的位置。
+    fun jumpTo(term: String) {
+        expandedTerms = setOf(term)
+        pendingTerm = term
+    }
+    LaunchedEffect(pendingTerm, result.rows) {
+        val target = pendingTerm ?: return@LaunchedEffect
+        val index = termGroups.indexOfFirst { it.key == target }
+        if (index >= 0) {
+            // 前面的固定块：概况卡 + 「共 N 门」 + 挂科块（未挂科时少一块）
+            val base = 1 + 1 + if (analysis?.failed?.isNotEmpty() == true) 1 else 0
+            listState.animateScrollToItem((base + index).coerceAtLeast(0))
+        }
+        pendingTerm = null
+    }
 
     DocumentPageScaffold(title = module.title, onBack = onClose) { scrollBehavior, _ ->
         QingdanWidthLimited {
             LazyColumn(
                 Modifier.qingdanDocScroll(scrollBehavior),
+                state = listState,
                 contentPadding = qingdanDocPadding(hasSmallTitle = true),
             ) {
                 val failure = result.failure
@@ -312,7 +333,7 @@ private fun EduResultOverlay(
                 } else {
                     if (module == EduWebModule.GRADES && analysis != null) {
                         item {
-                            EduAnalysisCard(analysis) { term -> expandedTerms = setOf(term) }
+                            EduAnalysisCard(analysis) { term -> jumpTo(term) }
                         }
                     }
                     item {
@@ -345,7 +366,7 @@ private fun EduResultOverlay(
                     }
                     if (module == EduWebModule.GRADES && analysis != null && analysis.failed.isNotEmpty()) {
                         item {
-                            EduFailedSection(analysis) { term -> expandedTerms = setOf(term) }
+                            EduFailedSection(analysis) { term -> jumpTo(term) }
                         }
                     }
                     termGroups.forEach { (term, termRows) ->
