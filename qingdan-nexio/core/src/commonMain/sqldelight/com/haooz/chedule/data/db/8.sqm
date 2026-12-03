@@ -1,0 +1,15 @@
+-- 0.3.6 细化批（schema 8→9，无损）：
+-- ① qd_task 加 parent_task_id —— 子任务做全（子任务 = 完整任务，无限嵌套）；
+--    NULL = 顶级任务，删父任务外键 CASCADE 连子任务一并删。
+-- ② 新表 qd_folder + qd_list 加 folder_id —— 文件夹 → 清单两级；
+--    NULL = 未归类，旧清单覆盖安装后全在未归类、一条不少。
+ALTER TABLE qd_task ADD COLUMN parent_task_id TEXT REFERENCES qd_task(id) ON DELETE CASCADE;
+
+CREATE TABLE qd_folder (
+    id         TEXT NOT NULL PRIMARY KEY,
+    name       TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL DEFAULT 0
+);
+
+ALTER TABLE qd_list ADD COLUMN folder_id TEXT REFERENCES qd_folder(id) ON DELETE SET NULL;

@@ -1,0 +1,499 @@
+package com.haooz.chedule.shower
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.haooz.chedule.shower.ble.BleInspection
+import com.haooz.chedule.shower.ble.BleOpenResult
+import com.haooz.chedule.shower.ble.BleSession
+import com.haooz.chedule.shower.ble.ShowerBleController
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+
+/**
+ * 洗澡页的状态与操作（0.6.3）。
+ *
+ * 一条铁律：**任何可能开阀的请求发出之前，先把「我要控制哪台设备、用哪个账号」落盘**
+ * （`store.pending(true, phone)` + `store.bleSession(session)`）。之后一切异常都只能
+ * 「查询后确认」，绝不自动重发——开阀是会花钱、且设备侧有状态的动作。
+ */
+class ShowerController(
+    private val context: Context,
+    private val scope: CoroutineScope,
+) {
+    private val api = ShowerApi()
+    private val store = ShowerStore(context)
+    private val ble = ShowerBleController(context, api)
+    private val scanner = ShowerScanner(context)
+
+    private var auth: ShowerAuth? = store.auth()
+    private var scanJob: Job? = null
+
+    var loggedIn by mutableStateOf(auth != null); private set
+    /** 手机号：登录前可在页面上直接编辑，登录成功后以服务端返回为准。 */
+    var phone by mutableStateOf(store.phone())
+    var secret by mutableStateOf("")
+    var smsMode by mutableStateOf(true)
+    var smsSeconds by mutableStateOf(0); private set
+    var busy by mutableStateOf(false); private set
+    var message by mutableStateOf<String?>(null); private set
+    var isError by mutableStateOf(false); private set
+
+    var devices by mutableStateOf(store.devices()); private set
+    var selectedSn by mutableStateOf(store.selectedSn()); private set
+    /** 云端/设备上确知有水在流。 */
+    var active by mutableStateOf(false); private set
+    /** 水是本人开的（能关、能结算）。 */
+    var owner by mutableStateOf(false); private set
+    var orderNo by mutableStateOf(""); private set
+    /** 上一次控制结果未知（超时/中断）：此时**只能查询**，不能重发。 */
+    var unknown by mutableStateOf(store.pending()); private set
+    var confirming by mutableStateOf(false); private set
+
+    var balance by mutableStateOf<ShowerBalance?>(null); private set
+    var balanceError by mutableStateOf<String?>(null); private set
+
+    var scanning by mutableStateOf(false); private set
+    var scanCompleted by mutableStateOf(false); private set
+    var nearby = mutableStateListOf<NearbyShower>()
+    var scanError by mutableStateOf<String?>(null); private set
+
+    val device: ShowerDevice? get() = devices.firstOrNull { it.sn == selectedSn }
+    val validPhone: Boolean get() = phone.matches(Regex("1\\d{10}"))
+
+    init {
+        // 上次没结算完的交易：先把设备补回列表，界面才选得中。
+        store.bleSession()?.let { session ->
+            if (devices.none { it.sn == session.sn }) {
+                devices = devices + ShowerDevice(session.sn, "当前用水设备", session.mac, bluetoothOnly = true)
+            }
+            selectedSn = session.sn
+            active = !store.pending()
+            owner = true
+            orderNo = session.orderNo
+        }
+    }
+
+    fun message(text: String) {
+        message = text
+        isError = true
+    }
+
+    fun clearMessage() {
+        message = null
+        isError = false
+    }
+
+    private fun action(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        clearMessage()
+        scope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is ShowerSessionExpired) {
+                    auth = null
+                    store.expire()
+                    loggedIn = false
+                    balance = null
+                    balanceError = null
+                    message = "登录已过期，请重新验证"
+                    isError = true
+                } else {
+                    message = when (e) {
+                        is java.net.UnknownHostException -> "无法连接洗澡服务，请检查网络"
+                        is java.net.SocketTimeoutException -> "连接超时，请刷新状态后重试"
+                        else -> e.message ?: "操作失败，请重试"
+                    }
+                    isError = true
+                }
+            } finally {
+                busy = false
+                confirming = false
+            }
+        }
+    }
+
+    private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+
+    // ── 登录 ──────────────────────────────────────────────
+
+    fun sendSms() {
+        if (!validPhone || smsSeconds > 0) return
+        action {
+            io { api.sendSms(phone) }
+            smsSeconds = 60
+            message = "验证码已发送，请查收"
+            isError = false
+            val end = System.currentTimeMillis() + 60_000
+            scope.launch {
+                while (true) {
+                    delay(1000)
+                    val left = ((end - System.currentTimeMillis() + 999) / 1000).toInt().coerceAtLeast(0)
+                    smsSeconds = left
+                    if (left <= 0) break
+                }
+            }
+        }
+    }
+
+    fun login() {
+        if (!validPhone || secret.isBlank()) return
+        if ((store.pending() || store.bleSession() != null) && phone != store.controllingPhone()) {
+            return message("请用当前用水账户的手机号重新登录")
+        }
+        val submitted = secret
+        action {
+            try {
+                val account = io { api.login(phone, submitted, smsMode) }
+                io { store.login(account) }
+                auth = account
+                loggedIn = true
+                devices = store.devices()
+                selectedSn = store.selectedSn()
+                balance = null
+                balanceError = null
+                unknown = store.pending()
+                refreshAll()
+            } finally {
+                secret = ""
+            }
+        }
+    }
+
+    fun logout() {
+        if (busy) return
+        if (store.bleSession() != null || store.pending() || (active && owner)) {
+            return message("请先关水并刷新确认，再退出账户")
+        }
+        action {
+            io { store.logout() }
+            auth = null
+            loggedIn = false
+            devices = emptyList()
+            selectedSn = ""
+            active = false
+            owner = false
+            orderNo = ""
+            unknown = false
+            balance = null
+            balanceError = null
+            stopScan()
+            ble.disconnect()
+            message = "已退出洗澡账户"
+            isError = false
+        }
+    }
+
+    // ── 设备 ──────────────────────────────────────────────
+
+    fun bind(raw: String) {
+        val code = ShowerApi.deviceCode(raw) ?: return message("编号格式不对，应为 12 位十六进制")
+        val account = auth ?: return
+        if (active || unknown) return message("请先结束当前用水或刷新确认状态")
+        action {
+            stopScan()
+            val device = io { api.device(account, code) }
+            io { store.addDevice(device) }
+            devices = store.devices()
+            selectedSn = device.sn
+            message = "已绑定 ${device.name.ifBlank { device.sn }}"
+            isError = false
+            refreshDevice()
+        }
+    }
+
+    fun select(sn: String) {
+        if (active || unknown) return message("请先结束当前用水或刷新确认状态")
+        if (devices.none { it.sn == sn }) return
+        action {
+            io { store.saveDevices(devices, sn) }
+            selectedSn = sn
+            active = false
+            owner = false
+            orderNo = ""
+            refreshDevice()
+        }
+    }
+
+    fun removeDevice(sn: String) {
+        if (active || unknown) return message("请先结束当前用水或刷新确认状态")
+        action {
+            val rest = devices.filterNot { it.sn == sn }
+            val next = if (selectedSn == sn) rest.firstOrNull()?.sn.orEmpty() else selectedSn
+            io { store.saveDevices(rest, next) }
+            devices = rest
+            selectedSn = next
+        }
+    }
+
+    fun scanNearby() {
+        if (scanJob?.isActive == true || !loggedIn) return
+        scanning = true
+        scanCompleted = false
+        scanError = null
+        nearby.clear()
+        scanJob = scope.launch {
+            try {
+                withTimeoutOrNull(5_000) {
+                    scanner.scan().collect { found ->
+                        if (nearby.none { it.mac == found.mac }) nearby.add(found)
+                        val sorted = nearby.sortedByDescending { it.rssi }
+                        nearby.clear()
+                        nearby.addAll(sorted)
+                    }
+                }
+                scanCompleted = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                scanError = e.message ?: "蓝牙扫描失败"
+            } finally {
+                scanning = false
+            }
+        }
+    }
+
+    fun stopScan() {
+        scanJob?.cancel()
+        scanJob = null
+    }
+
+    // ── 状态刷新 ──────────────────────────────────────────
+
+    fun refresh() {
+        if (auth == null) return
+        action { refreshAll() }
+    }
+
+    fun enter() {
+        if (!busy) {
+            auth = store.auth()
+            loggedIn = auth != null
+            devices = store.devices()
+            selectedSn = store.bleSession()?.sn ?: store.selectedSn()
+            unknown = store.pending()
+            phone = store.phone()
+        }
+        refresh()
+    }
+
+    private suspend fun refreshAll() {
+        refreshDevice()
+        runCatching { balance = io { api.balance(auth!!) } }
+            .onSuccess { balanceError = null }
+            .onFailure { balanceError = it.message ?: "余额读取失败" }
+    }
+
+    private suspend fun refreshDevice() {
+        val account = auth ?: return
+        val device = device
+        if (device == null) {
+            io { api.validate(account) }
+            return
+        }
+        val session = store.bleSession()
+        if (session == null && device.mac.isNotBlank()) {
+            // 设备信息可能被后台改过（换表），顺便刷新一次。
+            runCatching { io { api.device(account, device.mac) } }
+                .onSuccess { fresh ->
+                    if (fresh.sn == device.sn) {
+                        val updated = devices.map { if (it.sn == fresh.sn) fresh else it }
+                        io { store.saveDevices(updated, selectedSn) }
+                        devices = updated
+                    }
+                }
+        }
+        if (session != null) {
+            when (val inspection = ble.inspect(session, account)) {
+                BleInspection.Running -> {
+                    io { store.pending(false) }
+                    active = true
+                    owner = true
+                    orderNo = session.orderNo
+                    unknown = false
+                }
+                BleInspection.Settled -> {
+                    ble.disconnect()
+                    io { store.bleSession(null); store.pending(false) }
+                    active = false
+                    owner = false
+                    orderNo = ""
+                    unknown = false
+                }
+                is BleInspection.Pending -> {
+                    unknown = true
+                    message = inspection.message
+                    isError = true
+                }
+            }
+        } else {
+            val cloud = try {
+                io { api.query(account, device.sn) }
+            } catch (e: ShowerSessionExpired) {
+                throw e
+            } catch (_: IOException) {
+                ShowerOrder(false, false, "")
+            }
+            io { store.pending(false) }
+            active = cloud.active
+            owner = cloud.owner
+            orderNo = cloud.number
+            unknown = false
+        }
+    }
+
+    // ── 开水 / 关水 ────────────────────────────────────────
+
+    fun start() {
+        if (active || unknown) return
+        action { startWater() }
+    }
+
+    private suspend fun startWater() {
+        val device = device ?: return message("请先绑定水表")
+        val account = auth ?: return
+        if (active || unknown) return
+        // 先落盘，再发命令。
+        io { store.pending(true, account.phone) }
+        unknown = true
+        confirming = true
+        when (val result = ble.open(device, account, store.bleSession()) { prepared -> store.bleSession(prepared) }) {
+            is BleOpenResult.Opened, is BleOpenResult.Resumed -> {
+                val session = if (result is BleOpenResult.Opened) result.session else (result as BleOpenResult.Resumed).session
+                io { store.bleSession(session); store.pending(false) }
+                active = true
+                owner = true
+                orderNo = session.orderNo
+                unknown = false
+                confirming = false
+                message = "已开水，用完记得在设备旁关水"
+                isError = false
+            }
+            is BleOpenResult.Recovered -> {
+                ble.disconnect()
+                io { store.bleSession(null); store.pending(false) }
+                active = false
+                owner = false
+                unknown = false
+                confirming = false
+                message = result.message
+                isError = false
+            }
+            is BleOpenResult.Unconfirmed -> {
+                val session = store.bleSession()
+                val running = session != null && awaitOpening { ble.confirmRunning(session, account) }
+                if (!running) throw IOException(result.message)
+                io { store.pending(false) }
+                active = true
+                owner = true
+                orderNo = session!!.orderNo
+                unknown = false
+                confirming = false
+                message = "已开水"
+                isError = false
+            }
+            is BleOpenResult.Failed -> {
+                ble.disconnect()
+                io { store.pending(false) }
+                unknown = false
+                confirming = false
+                throw IOException(result.message)
+            }
+        }
+    }
+
+    fun stop() {
+        if (!active || !owner) return
+        action { stopWater() }
+    }
+
+    private suspend fun stopWater() {
+        val account = auth ?: return
+        val session = store.bleSession()
+        if (session != null) {
+            io { store.pending(true, account.phone) }
+            unknown = true
+            confirming = true
+            when (val result = ble.close(session, account)) {
+                BleInspection.Settled -> {
+                    ble.disconnect()
+                    io { store.bleSession(null); store.pending(false) }
+                    active = false
+                    owner = false
+                    orderNo = ""
+                    unknown = false
+                    confirming = false
+                    message = "已关水并完成结算"
+                    isError = false
+                    runCatching { balance = io { api.balance(account) } }
+                }
+                BleInspection.Running -> throw IOException("设备仍在出水，请靠近后重试")
+                is BleInspection.Pending -> throw IOException(result.message)
+            }
+            return
+        }
+        // 没有本机蓝牙会话：这笔单子是云端开的（旧版本/别的手机），走云端关闭。
+        val device = device ?: return
+        val current = io { api.query(account, device.sn) }
+        if (!current.active) {
+            active = false
+            owner = false
+            orderNo = ""
+            return
+        }
+        if (!current.owner) throw IOException("该设备正在被他人使用")
+        val number = current.number.ifBlank { orderNo }
+        if (number.isBlank()) throw IOException("订单号暂未返回，请刷新后再关水")
+        io { store.pending(true, account.phone) }
+        unknown = true
+        confirming = true
+        try {
+            io { api.stop(account, device.sn, number) }
+        } catch (e: ShowerSessionExpired) {
+            throw e
+        } catch (_: Exception) {
+            throw IOException("关水结果未确认，请查看设备并刷新状态")
+        }
+        var closed = false
+        repeat(5) {
+            if (!closed) {
+                delay(800)
+                if (!io { api.query(account, device.sn) }.active) {
+                    io { store.pending(false) }
+                    active = false
+                    owner = false
+                    orderNo = ""
+                    unknown = false
+                    confirming = false
+                    closed = true
+                }
+            }
+        }
+        if (!closed) throw IOException("关水请求已受理，状态尚未更新，请查看设备后刷新")
+        message = "已结束用水"
+        isError = false
+    }
+
+    /** 只观察、限时；取消绝不等于成功。 */
+    private suspend fun awaitOpening(timeoutMs: Long = 5_000, pollMs: Long = 1_000, probe: suspend () -> Boolean): Boolean =
+        withTimeoutOrNull(timeoutMs) {
+            while (!probe()) delay(pollMs)
+            true
+        } == true
+
+    fun disconnectBle() = ble.disconnect()
+}

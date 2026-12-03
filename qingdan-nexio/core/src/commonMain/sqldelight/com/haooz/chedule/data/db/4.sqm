@@ -1,0 +1,6 @@
+-- 4 → 5：qd_task 加提醒偏移列（0.1.6 日期面板细化）。
+-- reminder_offset 存「提前多少分钟提醒」：NULL = 未设提醒，0 = 准时，
+-- 5/15/30/60/1440 = 提前 5 分钟/15 分钟/30 分钟/1 小时/1 天。
+-- 只加可空列不改既有结构，老数据全部落为 NULL（未设提醒），覆盖安装无损。
+
+ALTER TABLE qd_task ADD COLUMN reminder_offset INTEGER;

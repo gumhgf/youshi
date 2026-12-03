@@ -1,0 +1,71 @@
+-- 0.4.0（schema 9→10）：附件 / 多提醒 / 习惯 / 倒数日 / 模板 / 专注记录新表；
+-- qd_task 加 deleted_at（垃圾桶软删时间戳，NULL = 未删）、abandoned（已放弃）、
+-- persistent_reminder（持续提醒开关）。全部无损：旧数据一行不动，旧
+-- reminder_offset 在此各生成一条多提醒记录（id = 任务 id + ':legacy'）。
+
+ALTER TABLE qd_task ADD COLUMN deleted_at INTEGER;
+ALTER TABLE qd_task ADD COLUMN abandoned INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE qd_task ADD COLUMN persistent_reminder INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE qd_attachment (
+    id           TEXT NOT NULL PRIMARY KEY,
+    task_id      TEXT NOT NULL REFERENCES qd_task(id) ON DELETE CASCADE,
+    kind         TEXT NOT NULL,
+    rel_path     TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    mime         TEXT,
+    size_bytes   INTEGER NOT NULL DEFAULT 0,
+    duration_ms  INTEGER,
+    created_at   INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE qd_task_reminder (
+    id             TEXT NOT NULL PRIMARY KEY,
+    task_id        TEXT NOT NULL REFERENCES qd_task(id) ON DELETE CASCADE,
+    offset_minutes INTEGER NOT NULL
+);
+
+INSERT INTO qd_task_reminder(id, task_id, offset_minutes)
+SELECT id || ':legacy', id, reminder_offset FROM qd_task WHERE reminder_offset IS NOT NULL;
+
+CREATE TABLE qd_habit (
+    id              TEXT NOT NULL PRIMARY KEY,
+    name            TEXT NOT NULL,
+    color           INTEGER NOT NULL,
+    target_per_week INTEGER NOT NULL DEFAULT 7,
+    sort_order      INTEGER NOT NULL DEFAULT 0,
+    created_at      INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE qd_habit_checkin (
+    habit_id  TEXT NOT NULL REFERENCES qd_habit(id) ON DELETE CASCADE,
+    epoch_day INTEGER NOT NULL,
+    PRIMARY KEY (habit_id, epoch_day)
+);
+
+CREATE TABLE qd_countdown (
+    id          TEXT NOT NULL PRIMARY KEY,
+    name        TEXT NOT NULL,
+    target_date INTEGER NOT NULL,
+    yearly      INTEGER NOT NULL DEFAULT 0,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    created_at  INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE qd_template (
+    id             TEXT NOT NULL PRIMARY KEY,
+    name           TEXT NOT NULL,
+    title          TEXT NOT NULL,
+    note           TEXT NOT NULL DEFAULT '',
+    priority       INTEGER NOT NULL DEFAULT 0,
+    tag_ids        TEXT NOT NULL DEFAULT '',
+    subtask_titles TEXT NOT NULL DEFAULT '',
+    created_at     INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE qd_focus_session (
+    id               TEXT NOT NULL PRIMARY KEY,
+    task_id          TEXT,
+    started_at       INTEGER NOT NULL,
+    duration_seconds INTEGER NOT NULL
+);

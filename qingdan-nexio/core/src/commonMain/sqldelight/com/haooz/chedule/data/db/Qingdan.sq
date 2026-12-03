@@ -1,0 +1,505 @@
+-- 清单（新版）业务表。挂在 NexioDatabase 单库里，与课程表共用同一连接。
+-- due_date 存 epoch day（本地日期），due_time 存当天分钟数；都可空。
+-- priority: 0 无 / 1 低 / 2 中 / 3 高。repeat_rule 编码（0.4.4 起完成时由应用层
+-- QdRepeat 生成下一期）：'' 不重复 / daily / weekly / monthly / yearly /
+-- lunar-monthly 农历每月 / lunar-yearly 农历每年 / ebbinghaus:<阶段序>
+-- 艾宾浩斯（间隔 1/2/4/7/15/30 天，完成推进阶段）/ custom:<N>:<d|w|m>:<星期集>
+-- 自定义（星期集仅 w 用，逗号分隔 1=周一…7=周日，可空）。
+-- reminder_offset: 提前提醒分钟数，NULL 未设 / 0 准时 / 5·15·30·60·1440（0.1.6 加，先存数据，通知触发属后续步骤）。
+-- link_type: 关联课程的类型（0.3.1 加）：NULL 未分类 / note 笔记 / homework 作业 / memo 备忘录 / reminder 提醒；
+--   只在 course_id 非空时有意义，解绑时随 course_id 一并置空（应用层保证）。
+-- start_date / start_time: 时间段起点（0.5.1 加，schema 11→12）：epoch day / 当天
+--   分钟数，都可空；为空 = 单点任务（结束点即 due_date / due_time），行为不变。
+
+CREATE TABLE qd_list (
+    id         TEXT NOT NULL PRIMARY KEY,
+    name       TEXT NOT NULL,
+    color      INTEGER NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL DEFAULT 0,
+    folder_id  TEXT REFERENCES qd_folder(id) ON DELETE SET NULL,
+    icon       TEXT,
+    bg_color   INTEGER
+);
+
+CREATE TABLE qd_tag (
+    id         TEXT NOT NULL PRIMARY KEY,
+    name       TEXT NOT NULL,
+    color      INTEGER NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE qd_task (
+    id         TEXT NOT NULL PRIMARY KEY,
+    title      TEXT NOT NULL,
+    note       TEXT NOT NULL DEFAULT '',
+    list_id    TEXT NOT NULL REFERENCES qd_list(id) ON DELETE CASCADE,
+    due_date   INTEGER,
+    due_time   INTEGER,
+    priority   INTEGER NOT NULL DEFAULT 0,
+    repeat_rule TEXT NOT NULL DEFAULT '',
+    done       INTEGER NOT NULL DEFAULT 0,
+    done_at    INTEGER,
+    created_at INTEGER NOT NULL DEFAULT 0,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    pinned     INTEGER NOT NULL DEFAULT 0,
+    reminder_offset INTEGER,
+    course_id  TEXT,
+    link_type  TEXT,
+    parent_task_id TEXT REFERENCES qd_task(id) ON DELETE CASCADE,
+    deleted_at INTEGER,
+    abandoned  INTEGER NOT NULL DEFAULT 0,
+    persistent_reminder INTEGER NOT NULL DEFAULT 0,
+    start_date INTEGER,
+    start_time INTEGER
+);
+
+CREATE TABLE qd_task_tag (
+    task_id TEXT NOT NULL REFERENCES qd_task(id) ON DELETE CASCADE,
+    tag_id  TEXT NOT NULL REFERENCES qd_tag(id) ON DELETE CASCADE,
+    PRIMARY KEY (task_id, tag_id)
+);
+
+CREATE TABLE qd_subtask (
+    id         TEXT NOT NULL PRIMARY KEY,
+    task_id    TEXT NOT NULL REFERENCES qd_task(id) ON DELETE CASCADE,
+    title      TEXT NOT NULL,
+    done       INTEGER NOT NULL DEFAULT 0,
+    sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+-- 课节级关联（0.3.4 加，schema 7→8）：一行 = 任务关联到某门课的某一节课实例。
+-- 课节实例以 课程 + 周次 定位（星期/节次由课程本身决定），day_of_week /
+-- start_section / end_section 是关联时刻的课程快照——之后改课改了星期/节次，
+-- 已关联任务的卡片摘要仍按关联时的样子显示，不漂移。
+-- 无此表行 = 整课关联（0.3.1 以来的既有行为）；有行 = 只关联这些课节。
+-- task_id 外键 CASCADE：删任务自动清行；删课走应用层 clearTaskCourse +
+-- deleteTaskSessionsByCourse 一并解绑（课程不在本库表内，无外键可挂）。
+CREATE TABLE qd_task_session (
+    task_id       TEXT NOT NULL REFERENCES qd_task(id) ON DELETE CASCADE,
+    course_id     TEXT NOT NULL,
+    week          INTEGER NOT NULL,
+    day_of_week   INTEGER NOT NULL,
+    start_section INTEGER NOT NULL,
+    end_section   INTEGER NOT NULL,
+    PRIMARY KEY (task_id, course_id, week)
+);
+
+-- 文件夹（0.3.6 细化批，schema 8→9）：组织层级只做「文件夹 → 清单」两级。
+-- qd_list.folder_id 为空 = 未归类；删文件夹时清单回未归类、一条不删
+-- （应用层 deleteFolder 事务内先 clearListFolder，外键 SET NULL 只作兜底）。
+CREATE TABLE qd_folder (
+    id         TEXT NOT NULL PRIMARY KEY,
+    name       TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL DEFAULT 0
+);
+
+-- ── 0.4.0（schema 9→10）──────────────────────────────────
+-- 附件：文件本体存应用私有目录 files/attachments/<taskId>/，库里只存相对
+-- 路径（attachments/<taskId>/<file>）、类型与原名。kind: image / audio / file。
+-- 删任务（彻底删除）外键 CASCADE 清行，文件由应用层在同一动作里清掉；
+-- 进垃圾桶（软删）时行与文件都保留，恢复即原样回来。
+CREATE TABLE qd_attachment (
+    id           TEXT NOT NULL PRIMARY KEY,
+    task_id      TEXT NOT NULL REFERENCES qd_task(id) ON DELETE CASCADE,
+    kind         TEXT NOT NULL,
+    rel_path     TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    mime         TEXT,
+    size_bytes   INTEGER NOT NULL DEFAULT 0,
+    duration_ms  INTEGER,
+    created_at   INTEGER NOT NULL DEFAULT 0
+);
+
+-- 多提醒（0.4.0）：一个任务可挂多条提醒偏移（分钟）。qd_task.reminder_offset
+-- 保留为「第一条提醒」的兼容镜像（旧查询/小部件不读它，仅日期面板旧口径在用，
+-- 0.4.0 起以本表为准、保存时同步镜像）。迁移时旧 reminder_offset 各生成一条。
+CREATE TABLE qd_task_reminder (
+    id             TEXT NOT NULL PRIMARY KEY,
+    task_id        TEXT NOT NULL REFERENCES qd_task(id) ON DELETE CASCADE,
+    offset_minutes INTEGER NOT NULL
+);
+
+-- 习惯（0.4.0）：target_per_week = 每周目标次数（7 = 每天）。打卡按 epoch day 落行。
+CREATE TABLE qd_habit (
+    id              TEXT NOT NULL PRIMARY KEY,
+    name            TEXT NOT NULL,
+    color           INTEGER NOT NULL,
+    target_per_week INTEGER NOT NULL DEFAULT 7,
+    sort_order      INTEGER NOT NULL DEFAULT 0,
+    created_at      INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE qd_habit_checkin (
+    habit_id  TEXT NOT NULL REFERENCES qd_habit(id) ON DELETE CASCADE,
+    epoch_day INTEGER NOT NULL,
+    PRIMARY KEY (habit_id, epoch_day)
+);
+
+-- 倒数纪念日（0.4.0）：target_date 存 epoch day；yearly = 1 时每年重复
+-- （显示按下一次周年算天数）。
+CREATE TABLE qd_countdown (
+    id          TEXT NOT NULL PRIMARY KEY,
+    name        TEXT NOT NULL,
+    target_date INTEGER NOT NULL,
+    yearly      INTEGER NOT NULL DEFAULT 0,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    created_at  INTEGER NOT NULL DEFAULT 0
+);
+
+-- 任务模板（0.4.0）：存标题/备注/优先级/标签 id（逗号拼接）/检查事项标题
+-- （换行拼接）的结构快照，从模板新建任务时展开成一条新任务。
+CREATE TABLE qd_template (
+    id             TEXT NOT NULL PRIMARY KEY,
+    name           TEXT NOT NULL,
+    title          TEXT NOT NULL,
+    note           TEXT NOT NULL DEFAULT '',
+    priority       INTEGER NOT NULL DEFAULT 0,
+    tag_ids        TEXT NOT NULL DEFAULT '',
+    subtask_titles TEXT NOT NULL DEFAULT '',
+    created_at     INTEGER NOT NULL DEFAULT 0
+);
+
+-- 专注记录（0.4.0）：专注计时完整走完一轮落一条；task_id 可空（未关联任务）。
+CREATE TABLE qd_focus_session (
+    id               TEXT NOT NULL PRIMARY KEY,
+    task_id          TEXT,
+    started_at       INTEGER NOT NULL,
+    duration_seconds INTEGER NOT NULL
+);
+
+selectAllLists:
+SELECT * FROM qd_list ORDER BY sort_order, created_at;
+
+insertList:
+INSERT INTO qd_list(id, name, color, sort_order, created_at) VALUES (?, ?, ?, ?, ?);
+
+updateList:
+UPDATE qd_list SET name = ?, color = ?, sort_order = ?, folder_id = ?, icon = ?, bg_color = ? WHERE id = ?;
+
+setListSortOrder:
+UPDATE qd_list SET sort_order = ? WHERE id = ?;
+
+deleteList:
+DELETE FROM qd_list WHERE id = ?;
+
+countLists:
+SELECT COUNT(*) FROM qd_list;
+
+selectAllTags:
+SELECT * FROM qd_tag ORDER BY created_at;
+
+insertTag:
+INSERT INTO qd_tag(id, name, color, created_at) VALUES (?, ?, ?, ?);
+
+updateTag:
+UPDATE qd_tag SET name = ? WHERE id = ?;
+
+deleteTag:
+DELETE FROM qd_tag WHERE id = ?;
+
+countTags:
+SELECT COUNT(*) FROM qd_tag;
+
+selectAllTasks:
+SELECT * FROM qd_task ORDER BY done, sort_order, created_at;
+
+insertTask:
+INSERT INTO qd_task(id, title, note, list_id, due_date, due_time, priority, repeat_rule, done, done_at, created_at, sort_order, pinned, reminder_offset, course_id, link_type, parent_task_id, deleted_at, abandoned, persistent_reminder, start_date, start_time)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateTask:
+UPDATE qd_task SET title = ?, note = ?, list_id = ?, due_date = ?, due_time = ?, priority = ?, repeat_rule = ?, reminder_offset = ?, course_id = ?, link_type = ?, parent_task_id = ?, abandoned = ?, persistent_reminder = ?, start_date = ?, start_time = ? WHERE id = ?;
+
+-- 时间段起点单独写（0.5.1）：insertTask/updateTask 已带两列，本查询给
+-- 「只改起点」的路径用（日期面板确认、重复生成下一期、备份导入），
+-- 避免为两列去动 setTaskSchedule 等既有整表写回的签名。
+setTaskStart:
+UPDATE qd_task SET start_date = ?, start_time = ? WHERE id = ?;
+
+clearTaskCourse:
+UPDATE qd_task SET course_id = NULL, link_type = NULL WHERE course_id = ?;
+
+setTaskDone:
+UPDATE qd_task SET done = ?, done_at = ? WHERE id = ?;
+
+setTaskPinned:
+UPDATE qd_task SET pinned = ? WHERE id = ?;
+
+setTaskList:
+UPDATE qd_task SET list_id = ? WHERE id = ?;
+
+setTaskDueDate:
+UPDATE qd_task SET due_date = ? WHERE id = ?;
+
+setTaskSchedule:
+UPDATE qd_task SET due_date = ?, due_time = ?, reminder_offset = ?, repeat_rule = ? WHERE id = ?;
+
+setTaskSortOrder:
+UPDATE qd_task SET sort_order = ? WHERE id = ?;
+
+deleteTask:
+DELETE FROM qd_task WHERE id = ?;
+
+countTasks:
+SELECT COUNT(*) FROM qd_task;
+
+selectTaskTags:
+SELECT task_id, tag_id FROM qd_task_tag;
+
+insertTaskTag:
+INSERT OR IGNORE INTO qd_task_tag(task_id, tag_id) VALUES (?, ?);
+
+deleteTaskTags:
+DELETE FROM qd_task_tag WHERE task_id = ?;
+
+deleteTaskTagsByTag:
+DELETE FROM qd_task_tag WHERE tag_id = ?;
+
+selectAllSubtasks:
+SELECT * FROM qd_subtask ORDER BY sort_order, rowid;
+
+insertSubtask:
+INSERT INTO qd_subtask(id, task_id, title, done, sort_order) VALUES (?, ?, ?, ?, ?);
+
+setSubtaskDone:
+UPDATE qd_subtask SET done = ? WHERE id = ?;
+
+deleteSubtask:
+DELETE FROM qd_subtask WHERE id = ?;
+
+deleteTaskSubtasks:
+DELETE FROM qd_subtask WHERE task_id = ?;
+
+selectAllTaskSessions:
+SELECT * FROM qd_task_session ORDER BY week;
+
+insertTaskSession:
+INSERT OR IGNORE INTO qd_task_session(task_id, course_id, week, day_of_week, start_section, end_section)
+VALUES (?, ?, ?, ?, ?, ?);
+
+deleteTaskSessions:
+DELETE FROM qd_task_session WHERE task_id = ?;
+
+deleteTaskSessionsByCourse:
+DELETE FROM qd_task_session WHERE course_id = ?;
+
+-- ── 0.3.6 细化批：子任务层级 / 文件夹 / 批量 ─────────────────────
+-- parent_task_id（schema 8→9）：NULL = 顶级任务；非空 = 该任务的子任务
+-- （子任务本身是完整任务，可无限嵌套）。删父任务时外键 CASCADE 连子
+-- 任务一并删，与删清单连任务的现行口径一致；撤销走应用层子树快照恢复。
+
+setTaskParent:
+UPDATE qd_task SET parent_task_id = ? WHERE id = ?;
+
+setTaskPriority:
+UPDATE qd_task SET priority = ? WHERE id = ?;
+
+selectAllFolders:
+SELECT * FROM qd_folder ORDER BY sort_order, created_at;
+
+insertFolder:
+INSERT INTO qd_folder(id, name, sort_order, created_at) VALUES (?, ?, ?, ?);
+
+updateFolder:
+UPDATE qd_folder SET name = ? WHERE id = ?;
+
+setFolderSortOrder:
+UPDATE qd_folder SET sort_order = ? WHERE id = ?;
+
+deleteFolder:
+DELETE FROM qd_folder WHERE id = ?;
+
+clearListFolder:
+UPDATE qd_list SET folder_id = NULL WHERE folder_id = ?;
+
+-- ── 0.4.0：附件 / 多提醒 / 垃圾桶 / 已放弃 ──────────────────
+
+selectAllAttachments:
+SELECT * FROM qd_attachment ORDER BY created_at, rowid;
+
+-- 数据管理页概览（0.5.8）：附件个数与总字节。只是查询、不动 schema。
+attachmentTotals:
+SELECT COUNT(*) AS cnt, COALESCE(SUM(size_bytes), 0) AS total_bytes FROM qd_attachment;
+
+insertAttachment:
+INSERT INTO qd_attachment(id, task_id, kind, rel_path, display_name, mime, size_bytes, duration_ms, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteAttachment:
+DELETE FROM qd_attachment WHERE id = ?;
+
+deleteAttachmentsByTask:
+DELETE FROM qd_attachment WHERE task_id = ?;
+
+selectAllTaskReminders:
+SELECT * FROM qd_task_reminder ORDER BY offset_minutes;
+
+insertTaskReminder:
+INSERT INTO qd_task_reminder(id, task_id, offset_minutes) VALUES (?, ?, ?);
+
+deleteTaskReminders:
+DELETE FROM qd_task_reminder WHERE task_id = ?;
+
+setTaskDeletedAt:
+UPDATE qd_task SET deleted_at = ? WHERE id = ?;
+
+setTaskAbandoned:
+UPDATE qd_task SET abandoned = ? WHERE id = ?;
+
+setTaskPersistentReminder:
+UPDATE qd_task SET persistent_reminder = ? WHERE id = ?;
+
+-- ── 0.4.0：习惯 / 倒数日 / 模板 / 专注 ─────────────────────
+
+selectAllHabits:
+SELECT * FROM qd_habit ORDER BY sort_order, created_at;
+
+insertHabit:
+INSERT INTO qd_habit(id, name, color, target_per_week, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?);
+
+updateHabit:
+UPDATE qd_habit SET name = ?, color = ?, target_per_week = ? WHERE id = ?;
+
+deleteHabit:
+DELETE FROM qd_habit WHERE id = ?;
+
+selectAllHabitCheckins:
+SELECT * FROM qd_habit_checkin;
+
+insertHabitCheckin:
+INSERT OR IGNORE INTO qd_habit_checkin(habit_id, epoch_day) VALUES (?, ?);
+
+deleteHabitCheckin:
+DELETE FROM qd_habit_checkin WHERE habit_id = ? AND epoch_day = ?;
+
+selectAllCountdowns:
+SELECT * FROM qd_countdown ORDER BY sort_order, created_at;
+
+insertCountdown:
+INSERT INTO qd_countdown(id, name, target_date, yearly, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?);
+
+updateCountdown:
+UPDATE qd_countdown SET name = ?, target_date = ?, yearly = ? WHERE id = ?;
+
+deleteCountdown:
+DELETE FROM qd_countdown WHERE id = ?;
+
+selectAllTemplates:
+SELECT * FROM qd_template ORDER BY created_at;
+
+insertTemplate:
+INSERT INTO qd_template(id, name, title, note, priority, tag_ids, subtask_titles, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteTemplate:
+DELETE FROM qd_template WHERE id = ?;
+
+insertFocusSession:
+INSERT INTO qd_focus_session(id, task_id, started_at, duration_seconds) VALUES (?, ?, ?, ?);
+
+selectAllFocusSessions:
+SELECT * FROM qd_focus_session ORDER BY started_at;
+
+-- ── 0.4.0：备份导入整体恢复（事务内先清 qd_* 业务表再插回；子表靠外键
+-- CASCADE 随主表清空，课表数据不在清单备份范围内、不在此列） ──
+
+deleteAllTaskTags:
+DELETE FROM qd_task_tag;
+
+deleteAllSubtasks:
+DELETE FROM qd_subtask;
+
+deleteAllTaskSessions:
+DELETE FROM qd_task_session;
+
+deleteAllAttachments:
+DELETE FROM qd_attachment;
+
+deleteAllTaskReminders:
+DELETE FROM qd_task_reminder;
+
+deleteAllHabitCheckins:
+DELETE FROM qd_habit_checkin;
+
+deleteAllTasks:
+DELETE FROM qd_task;
+
+deleteAllLists:
+DELETE FROM qd_list;
+
+deleteAllTags:
+DELETE FROM qd_tag;
+
+deleteAllFolders:
+DELETE FROM qd_folder;
+
+deleteAllHabits:
+DELETE FROM qd_habit;
+
+deleteAllCountdowns:
+DELETE FROM qd_countdown;
+
+deleteAllTemplates:
+DELETE FROM qd_template;
+
+deleteAllFocusSessions:
+DELETE FROM qd_focus_session;
+
+-- 0.6.3（schema 12→13）：教务成绩本地化。qd_edu_grade 是逐课明细（每次同步整体覆盖），
+-- qd_edu_grade_snapshot 是每次同步的一行快照（供学期趋势与变动留痕）。
+-- 个人字段（学号/姓名/班级/身份证）在解析阶段即丢弃，永不入表。
+CREATE TABLE qd_edu_grade (
+    id           TEXT NOT NULL PRIMARY KEY,
+    term         TEXT NOT NULL,
+    xnm          TEXT NOT NULL,
+    xqm          TEXT NOT NULL,
+    course_code  TEXT NOT NULL,
+    course_name  TEXT NOT NULL,
+    credit       REAL NOT NULL,
+    gpa          REAL,
+    score        REAL,
+    score_text   TEXT NOT NULL,
+    nature       TEXT NOT NULL,
+    teacher      TEXT NOT NULL,
+    exam_mode    TEXT NOT NULL,
+    retake       INTEGER NOT NULL,
+    updated_at   INTEGER NOT NULL
+);
+
+CREATE TABLE qd_edu_grade_snapshot (
+    fetched_at     INTEGER NOT NULL PRIMARY KEY,
+    grade_count    INTEGER NOT NULL,
+    credits        REAL NOT NULL,
+    weighted_gpa   REAL,
+    weighted_score REAL
+);
+
+selectAllEduGrades:
+-- xnm / xqm 存的是文本，直接 DESC 会把 "3" 排到 "12" 前面；按整数排才是学期倒序
+SELECT * FROM qd_edu_grade
+ORDER BY CAST(xnm AS INTEGER) DESC, CAST(xqm AS INTEGER) DESC, course_name;
+
+countEduGrades:
+SELECT COUNT(*) FROM qd_edu_grade;
+
+insertEduGrade:
+INSERT OR REPLACE INTO qd_edu_grade(id, term, xnm, xqm, course_code, course_name, credit, gpa, score, score_text, nature, teacher, exam_mode, retake, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteAllEduGrades:
+DELETE FROM qd_edu_grade;
+
+selectEduSnapshots:
+SELECT * FROM qd_edu_grade_snapshot ORDER BY fetched_at DESC;
+
+insertEduSnapshot:
+INSERT OR REPLACE INTO qd_edu_grade_snapshot(fetched_at, grade_count, credits, weighted_gpa, weighted_score)
+VALUES (?, ?, ?, ?, ?);
+
+deleteEduSnapshotsBefore:
+DELETE FROM qd_edu_grade_snapshot WHERE fetched_at < ?;
+
+deleteAllEduSnapshots:
+DELETE FROM qd_edu_grade_snapshot;

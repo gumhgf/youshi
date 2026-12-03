@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Widget colors -->
+    <color name="widget_title_color">#77000000</color>
+    <color name="widget_name_color">#FF1A1A1A</color>
+    <color name="widget_time_start_color">#88000000</color>
+    <color name="widget_time_end_color">#55000000</color>
+    <color name="widget_now_color">#FF2196F3</color>
+    <color name="widget_empty_color">#99000000</color>
+    <!-- 清单小部件（0.3.5）：过期任务副行红字，与 App 内删除红同值 -->
+    <color name="qingdan_widget_overdue">#E5484D</color>
+
+    <!-- 启动背景：与主界面背景一致，避免冷启动白屏/二次闪烁 -->
+    <color name="launch_background">#FFF7F7F7</color>
+
+    <!-- 清单（新版）启动图标 adaptive 背景：图标原图纸面薄荷绿采样色 -->
+    <color name="ic_qingdan_bg">#FDFDFD</color>
+</resources>

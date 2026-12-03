@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 聚合小部件段标题行（0.3.5）：如「今日课程 · 3」。 -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_qd_section_text"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingStart="2dp"
+    android:paddingEnd="2dp"
+    android:paddingTop="7dp"
+    android:paddingBottom="3dp"
+    android:textSize="12dp"
+    android:textStyle="bold"
+    android:textColor="@color/widget_title_color"
+    android:fontFamily="sans-serif"
+    android:maxLines="1" />

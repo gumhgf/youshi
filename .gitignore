@@ -1,0 +1,26 @@
+# 构建产物与缓存（Gradle / Kotlin / IDE）
+build/
+.gradle/
+.kotlin/
+.idea/
+*.iml
+
+# 本机环境配置（不进历史：各机器路径与口令不同）
+local.properties
+keystore.properties
+
+# 交付物与本机工具（APK 大文件、shim 代理与其日志）
+dist/
+tools/gradle-9.5.1/
+tools/shim.log
+tools/shim.py
+tools/shim-restart.sh
+
+# 系统杂项
+.DS_Store
+*.apk
+*.aab
+captures/
+
+# 本机 Gradle 发行包（148MB，不入库）
+tools/gradle-9.5.1-bin.zip

@@ -1,0 +1,5 @@
+-- 0.5.1（schema 11→12）：任务时间段。start_date 存 epoch day、start_time 存
+-- 当天分钟数（与 due_date / due_time 同口径），都可空；两列为空 = 单点任务
+-- （旧任务全是这种），行为不变。结束点就是既有 due_date / due_time。
+ALTER TABLE qd_task ADD COLUMN start_date INTEGER;
+ALTER TABLE qd_task ADD COLUMN start_time INTEGER;

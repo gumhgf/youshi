@@ -1,0 +1,4 @@
+-- 6 → 7：qd_task 加关联类型列（0.3.1 课程关联改独立页）。
+-- link_type 存关联课程的用途分类：NULL = 未分类（老数据全落此值，已有 course_id 关联不丢），
+-- note 笔记 / homework 作业 / memo 备忘录 / reminder 提醒。只加可空列不改既有结构，覆盖安装无损。
+ALTER TABLE qd_task ADD COLUMN link_type TEXT;

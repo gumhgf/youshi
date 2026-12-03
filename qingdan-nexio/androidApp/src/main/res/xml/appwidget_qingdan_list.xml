@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 清单小部件（0.3.5）：最小 4×2，可横竖缩放（4×4 档靠 resize 拉高）。 -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/widget_qingdan_list"
+    android:description="@string/widget_qingdan_list_desc"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="110dp"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:configure="com.haooz.chedule.qingdan.widget.QingdanListWidgetConfigureActivity"
+    android:widgetCategory="home_screen"
+    android:previewImage="@drawable/widget_qingdan_list_preview"
+    android:previewLayout="@layout/widget_qingdan_list" />

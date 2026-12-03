@@ -1,0 +1,395 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
+
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 任务附件录音（0.4.0）：应用内 MediaRecorder 录制，运行时申请 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 用于天气按当前位置查询（优先精确 GPS，回退粗略网络定位） -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- 导出到手表：BLE 扫描 + 连接。neverForLocation 表示扫描结果不用于推断位置 -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Android 11 及以下没有 BLUETOOTH_SCAN/CONNECT，靠旧权限 + 定位权限扫描 -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"
+        tools:ignore="RequestInstallPackagesPolicy" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+    <!-- 精准闹钟：需用户在系统「闹钟和提醒」中手动授权，应用内提供申请入口。
+         不声明 USE_EXACT_ALARM——该系统权限安装即自动授予，仅限核心功能为闹钟/日历/计时器的应用。 -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- 上课勿扰：读取/修改系统勿扰模式，需用户在「免打扰访问权限」中授权 -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <!-- 同步到日历：课表导出页写系统日历，运行时申请 -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+
+    <!-- 语音添加（0.4.7）：Android 11+ 包可见性——查得到系统语音识别
+         服务才调得起 RecognizerIntent（识别在系统界面完成，不需录音权限） -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".NexioApplication"
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_qingdan"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:resizeableActivity="true"
+        android:roundIcon="@mipmap/ic_qingdan_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.课程表"
+        tools:ignore="UnusedAttribute">
+
+        <!-- 本地 MCP 服务保活（联调验证）：仅监听 127.0.0.1，见 McpForegroundService -->
+        <service
+            android:name=".mcp.McpForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="mcp" />
+        </service>
+
+        <!-- HyperOS 无极窗口 2.0：支持窗口在一定尺寸范围内任意缩放 -->
+        <property
+            android:name="miui.window.CVW_ENABLED"
+            android:value="true" />
+        <!-- CVW_MODE: 1=全无极 2=竖无极 3=横无极 -->
+        <property
+            android:name="miui.window.CVW_MODE"
+            android:value="1" />
+        <!-- 0.3.0 搬家步骤 4：LAUNCHER 切到原版宿主——冷启动直接进新家。
+             图标走 ic_qingdan（0.5.6 起为 fufu 头像；application 级图标同版
+             一并统一到 ic_qingdan，系统设置等表面不再露原版 nexio_schedule）。 -->
+        <activity
+            android:name=".ui.activities.MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|mnc|colorMode|density|fontScale|fontWeightAdjustment|keyboard|layoutDirection|locale|mcc|navigation|smallestScreenSize|touchscreen|uiMode"
+            android:exported="true"
+            android:icon="@mipmap/ic_qingdan"
+            android:roundIcon="@mipmap/ic_qingdan_round"
+            android:launchMode="singleTop"
+            android:alwaysRetainTaskState="true"
+            android:theme="@style/Theme.课程表"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name=".ImportAlias"
+            android:targetActivity=".ui.activities.MainActivity"
+            android:exported="true"
+            android:label="@string/import_schedule"
+            android:theme="@style/Theme.课程表"
+            tools:ignore="InvalidManifestAttribute">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:mimeType="application/json" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/json" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:mimeType="text/calendar" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/calendar" />
+            </intent-filter>
+        </activity-alias>
+
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <provider
+            android:name=".provider.TodayCoursesProvider"
+            android:authorities="${applicationId}.courses"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <receiver
+            android:name=".reminder.AlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".reminder.IslandExpandReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="com.haooz.chedule.ACTION_ISLAND_EXPAND" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".reminder.IslandDismissReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".reminder.WidgetRefreshReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".reminder.CourseStartReceiver"
+            android:exported="false" />
+
+        <!-- 上课勿扰闹钟：仅本应用排期 -->
+        <receiver
+            android:name=".reminder.ClassDndReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.haooz.chedule.ACTION_CLASS_DND_START" />
+                <action android:name="com.haooz.chedule.ACTION_CLASS_DND_END" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 通知 / 超级岛按钮：由系统通知栏发送，必须导出 -->
+        <receiver
+            android:name=".reminder.ClassDndToggleReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="com.haooz.chedule.ACTION_CLASS_DND_TOGGLE" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".reminder.BootCompletedReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <!-- 应用更新后系统会清空本 app 的全部闹钟，需重新注册 -->
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <!-- 用户手动调时间或换时区：RTC_WAKEUP 闹钟按旧时刻已无意义 -->
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 任务提醒（0.4.0）：触发 / 通知动作 / 开机重排，全走显式 Intent，不对外 -->
+        <receiver
+            android:name=".qingdan.QdTaskReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.yier.qingdan.nexio.QD_TASK_REMINDER_FIRE" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".qingdan.QdReminderActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.yier.qingdan.nexio.QD_REMIND_DONE" />
+                <action android:name="com.yier.qingdan.nexio.QD_REMIND_SNOOZE" />
+                <action android:name="com.yier.qingdan.nexio.QD_REMIND_DISMISS" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".qingdan.QdTaskReminderBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".widget.CourseWidgetProviderStandard"
+            android:exported="true"
+            android:label="@string/widget_course_reminder">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/appwidget_course_reminder_standard" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TodayTomorrowCourseWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_today_tomorrow">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/appwidget_today_tomorrow_course" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TodayCourseWidgetProviderStandard"
+            android:exported="true"
+            android:label="@string/widget_today_course">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/appwidget_today_course_standard" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.CourseWidgetProviderPad"
+            android:exported="true"
+            android:label="@string/widget_course_reminder_pad">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/appwidget_course_reminder_pad" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TodayCourseWidgetProviderPad"
+            android:exported="true"
+            android:label="@string/widget_today_course_pad">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/appwidget_today_course_pad" />
+        </receiver>
+
+        <!-- 清单桌面小部件（0.3.5）：单独清单 -->
+        <receiver
+            android:name=".qingdan.widget.QingdanListWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_qingdan_list">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/appwidget_qingdan_list" />
+        </receiver>
+
+        <!-- 清单桌面小部件（0.3.5）：今日聚合 -->
+        <receiver
+            android:name=".qingdan.widget.QingdanAggregateWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_qingdan_aggregate">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/appwidget_qingdan_aggregate" />
+        </receiver>
+
+        <!-- 清单小部件列表行点击（圆圈勾选 / 行身直达）：模板 PendingIntent 以本应用身份发送 -->
+        <receiver
+            android:name=".qingdan.widget.QingdanWidgetActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.yier.qingdan.nexio.action.QD_WIDGET_ITEM_CLICK" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".qingdan.widget.QingdanListWidgetService"
+            android:exported="true"
+            android:permission="android.permission.BIND_REMOTEVIEWS">
+            <intent-filter>
+                <action android:name="android.widget.RemoteViewsService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".qingdan.widget.QingdanAggregateWidgetService"
+            android:exported="true"
+            android:permission="android.permission.BIND_REMOTEVIEWS">
+            <intent-filter>
+                <action android:name="android.widget.RemoteViewsService" />
+            </intent-filter>
+        </service>
+
+        <!-- 快捷设置磁贴「添加任务」（0.4.7）：点磁贴直达清单页新建任务；
+             磁贴由用户在快捷面板编辑模式里手动添加（系统规则） -->
+        <service
+            android:name=".qingdan.QingdanQuickAddTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_qd_add"
+            android:label="添加任务"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
+        <activity
+            android:name=".qingdan.widget.QingdanListWidgetConfigureActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:label="@string/widget_qingdan_list">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>

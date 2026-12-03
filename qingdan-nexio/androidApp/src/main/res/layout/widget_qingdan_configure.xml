@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 清单小部件配置页（0.3.5）：选这个插件显示哪个清单。 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#FFF7F7F7"
+    android:padding="20dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="选择要显示的清单"
+        android:textSize="18dp"
+        android:textStyle="bold"
+        android:textColor="#FF1A1A1A"
+        android:fontFamily="sans-serif" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="插件只显示未完成的任务，点圆圈可直接完成。"
+        android:textSize="13dp"
+        android:textColor="#88000000"
+        android:fontFamily="sans-serif" />
+
+    <ListView
+        android:id="@+id/widget_qd_config_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="14dp"
+        android:divider="@android:color/transparent"
+        android:dividerHeight="8dp" />
+</LinearLayout>

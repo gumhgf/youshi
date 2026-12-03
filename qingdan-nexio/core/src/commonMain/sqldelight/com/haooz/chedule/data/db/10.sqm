@@ -1,0 +1,5 @@
+-- 0.4.4（schema 10→11）：清单图标与背景色。两列都可空，旧清单为空 =
+-- 现状外观（颜色点、无背景衬底），无损。
+-- 艾宾浩斯重复的阶段编码进 qd_task.repeat_rule 字符串，不动 schema。
+ALTER TABLE qd_list ADD COLUMN icon TEXT;
+ALTER TABLE qd_list ADD COLUMN bg_color INTEGER;

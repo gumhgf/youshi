@@ -1,0 +1,3 @@
+-- v0.2.0：qd_task 关联课程（可空；课程在 CourseRepository 的另一套存储里，
+-- 删课时由清单侧把 course_id 置空解绑，任务本身保留）。
+ALTER TABLE qd_task ADD COLUMN course_id TEXT;

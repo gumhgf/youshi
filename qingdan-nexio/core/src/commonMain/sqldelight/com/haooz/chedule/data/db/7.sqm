@@ -1,0 +1,13 @@
+-- 7 → 8：新增课节级关联表 qd_task_session（0.3.4 课程联动深化）。
+-- 一行 = 任务关联到某门课的某一节课实例（课程 + 周次定位，星期/节次存关联时快照）。
+-- 只新建空表，不动既有任何表与数据：已有整课关联任务在新表里没有行，
+-- 语义即「整课关联」，行为与 0.3.1–0.3.3 完全一致，覆盖安装无损。
+CREATE TABLE qd_task_session (
+    task_id       TEXT NOT NULL REFERENCES qd_task(id) ON DELETE CASCADE,
+    course_id     TEXT NOT NULL,
+    week          INTEGER NOT NULL,
+    day_of_week   INTEGER NOT NULL,
+    start_section INTEGER NOT NULL,
+    end_section   INTEGER NOT NULL,
+    PRIMARY KEY (task_id, course_id, week)
+);

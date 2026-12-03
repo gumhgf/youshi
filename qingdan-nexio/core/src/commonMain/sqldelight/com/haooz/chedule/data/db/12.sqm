@@ -1,0 +1,27 @@
+-- 0.6.3（schema 12→13）：教务成绩本地化。与 Qingdan.sq 里两张表的定义逐字一致；
+-- 明细每次同步整体覆盖，快照每次同步追加一行（保留最近 24 次）。
+CREATE TABLE qd_edu_grade (
+    id           TEXT NOT NULL PRIMARY KEY,
+    term         TEXT NOT NULL,
+    xnm          TEXT NOT NULL,
+    xqm          TEXT NOT NULL,
+    course_code  TEXT NOT NULL,
+    course_name  TEXT NOT NULL,
+    credit       REAL NOT NULL,
+    gpa          REAL,
+    score        REAL,
+    score_text   TEXT NOT NULL,
+    nature       TEXT NOT NULL,
+    teacher      TEXT NOT NULL,
+    exam_mode    TEXT NOT NULL,
+    retake       INTEGER NOT NULL,
+    updated_at   INTEGER NOT NULL
+);
+
+CREATE TABLE qd_edu_grade_snapshot (
+    fetched_at     INTEGER NOT NULL PRIMARY KEY,
+    grade_count    INTEGER NOT NULL,
+    credits        REAL NOT NULL,
+    weighted_gpa   REAL,
+    weighted_score REAL
+);

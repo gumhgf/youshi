@@ -1,0 +1,5 @@
+-- 3 → 4：qd_task 加置顶标记（0.1.5 任务页左右滑「置顶」+ 组内置顶优先排序）。
+-- 只加列不改既有结构，默认值 0 与 Qingdan.sq 的 CREATE TABLE 逐字对齐，
+-- 老数据全部落为未置顶，覆盖安装无损。
+
+ALTER TABLE qd_task ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;

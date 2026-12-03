@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">有事</string>
+    <string name="import_schedule">导入课程表</string>
+    <string name="widget_course_reminder">课程提醒</string>
+    <string name="widget_today_tomorrow">今明课程</string>
+    <string name="widget_today_course">今日课程</string>
+    <string name="widget_course_reminder_pad">课程提醒（Pad）</string>
+    <string name="widget_today_course_pad">今日课程（Pad）</string>
+    <string name="widget_no_classes_today">今日无课</string>
+    <string name="widget_qingdan_list">清单</string>
+    <string name="widget_qingdan_list_desc">显示一个清单的待办任务，点圆圈直接完成</string>
+    <string name="widget_qingdan_aggregate">今日聚合</string>
+    <string name="widget_qingdan_aggregate_desc">今日课程与今日任务，一屏看全</string>
+    <string name="mcp_notification_channel">MCP 服务</string>
+    <string name="mcp_notification_title">MCP 服务运行中</string>
+    <string name="mcp_notification_text">供 AI 助手读取课表</string>
+</resources>
