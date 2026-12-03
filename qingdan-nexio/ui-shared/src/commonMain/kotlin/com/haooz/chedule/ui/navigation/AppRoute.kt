@@ -281,6 +281,16 @@ sealed interface AppRoute {
         override val id: String get() = "qingdan_edu_lab"
     }
 
+    /** 手动登录（0.6.8）：把教务网页原样打开，由用户自己在里面走一遍登录。 */
+    data object QingdanEduLogin : AppRoute {
+        override val id: String get() = "qingdan_edu_login"
+    }
+
+    /** 学业分析（0.6.7）：学业情况查询的学分树 → 毕业进度与缺口预测。 */
+    data object QingdanEduAcademic : AppRoute {
+        override val id: String get() = "qingdan_edu_academic"
+    }
+
     /** 洗澡（0.6.3）：趣智校园账号的余额 / 设备 / 用水状态（只读，不开关阀）。 */
     data object QingdanShower : AppRoute {
         override val id: String get() = "qingdan_shower"
@@ -338,6 +348,8 @@ sealed interface AppRoute {
             QingdanEduAccount.id -> QingdanEduAccount
             QingdanEduExams.id -> QingdanEduExams
             QingdanEduLab.id -> QingdanEduLab
+            QingdanEduAcademic.id -> QingdanEduAcademic
+            QingdanEduLogin.id -> QingdanEduLogin
             QingdanShower.id -> QingdanShower
             else -> null
         }

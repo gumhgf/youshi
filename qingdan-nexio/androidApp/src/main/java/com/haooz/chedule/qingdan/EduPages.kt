@@ -2,6 +2,7 @@ package com.haooz.chedule.qingdan
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,7 +23,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -60,6 +65,7 @@ private val EDU_MODULES = listOf(
     EduModule("考试信息", "考试安排与考场", true),
     EduModule("空闲教室", "空闲教室查询（即将推出）", false),
     EduModule("体测成绩", "体质测试成绩（即将推出）", false),
+    EduModule("学业分析", "毕业学分进度、缺口预测", true),
     EduModule("教务实验室", "抓取页面结构，用于分析教务全部功能", true),
 )
 
@@ -72,8 +78,31 @@ fun EduHubPage(
     onOpenExams: () -> Unit,
     onOpenAccount: () -> Unit,
     onOpenLab: () -> Unit,
+    onOpenAcademic: () -> Unit,
+    onOpenLogin: () -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var autoLogging by remember { mutableStateOf(false) }
+
+    // 进教务 hub 时先探一次会话：过期且开了自动登录就跑一遍隐藏网页登录，
+    // 成功后 Cookie 已在全局 CookieManager 里，下面各页面直接可用。
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (!EduCredentials.autoLoginEnabled(context)) return@LaunchedEffect
+        if (EduCredentials.studentId(context).isNullOrBlank()) return@LaunchedEffect
+        val probe = kotlinx.coroutines.withContext(Dispatchers.IO) { EduSession.probe(context) }
+        if (probe is EduProbeResult.Valid) return@LaunchedEffect
+        autoLogging = true
+        val result = EduAutoLogin.login(context)
+        autoLogging = false
+        showToast(
+            when (result) {
+                is EduAutoLogin.Result.Success -> "教务会话已自动登录"
+                is EduAutoLogin.Result.Failed -> "自动登录没走通，请在网页里手动登录"
+            },
+        )
+    }
 
     DocumentPageScaffold(title = "教务服务", onBack = onBack) { scrollBehavior, _ ->
         QingdanWidthLimited {
@@ -89,19 +118,29 @@ fun EduHubPage(
                     ) {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                             Text(
-                                "网页内手动登录",
+                                if (autoLogging) "正在自动登录…" else "登录在教务网页里完成",
                                 color = scheme.onSurface,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium,
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "登录在教务网页里完成，账号密码不经过本 App、也不保存在本机；" +
-                                    "登录一次后，成绩与考试信息可直接读取。",
+                                if (EduCredentials.autoLoginEnabled(context)) {
+                                    "已开启自动登录：进教务页时用本机保存的账号自动走一遍网页登录；" +
+                                        "失败或遇到验证码会退回让你自己点。"
+                                } else {
+                                    "登录在教务网页里完成，可选手动或自动（在「会话」里开）；" +
+                                        "登录一次后，成绩与考试信息可直接读取。"
+                                },
                                 color = scheme.onSurfaceVariant,
                                 fontSize = 12.sp,
                             )
                         }
+                        ArrowPreference(
+                            title = "手动登录",
+                            summary = "打开教务网页，自己走一遍 CAS 登录",
+                            onClick = onOpenLogin,
+                        )
                         ArrowPreference(
                             title = "会话管理",
                             summary = "退出登录 / 清理旧的已保存账号",
@@ -122,6 +161,7 @@ fun EduHubPage(
                                             when (module.title) {
                                                 "成绩查询" -> onOpenGrades()
                                                 "考试信息" -> onOpenExams()
+                                                "学业分析" -> onOpenAcademic()
                                                 "教务实验室" -> onOpenLab()
                                             }
                                         },
@@ -177,6 +217,11 @@ fun EduAccountPage(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var confirmClear by remember { mutableStateOf(false) }
     val hasLegacy = EduCredentials.hasCredentials(context)
+    var studentId by remember { mutableStateOf(EduCredentials.studentId(context).orEmpty()) }
+    var password by remember { mutableStateOf(EduCredentials.zhengfangPassword(context).orEmpty()) }
+    var autoLogin by remember { mutableStateOf(EduCredentials.autoLoginEnabled(context)) }
+    var loggingIn by remember { mutableStateOf(false) }
+    var loginStatus by remember { mutableStateOf<String?>(null) }
 
     DocumentPageScaffold(title = "教务会话", onBack = onBack) { scrollBehavior, _ ->
         QingdanWidthLimited {
@@ -191,18 +236,111 @@ fun EduAccountPage(onBack: () -> Unit) {
                         insideMargin = PaddingValues(0.dp),
                     ) {
                         Column(Modifier.padding(16.dp)) {
-                            Text(
-                                "在教务网页里用学号密码自己登录",
-                                color = scheme.onSurface,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "自动登录",
+                                        color = scheme.onSurface,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        if (autoLogin) "打开教务页时自动用保存的账号登录"
+                                        else "每次自己手动登录（会话由教务网页维护）",
+                                        color = scheme.onSurfaceVariant,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.padding(top = 2.dp),
+                                    )
+                                }
+                                com.haooz.nexioui.switch.Switch(
+                                    checked = autoLogin,
+                                    onCheckedChange = { on ->
+                                        if (on && (studentId.isBlank() || password.isBlank())) {
+                                            showToast("先填好学号与密码再打开自动登录")
+                                        } else {
+                                            autoLogin = on
+                                            EduCredentials.setAutoLoginEnabled(context, on)
+                                            if (on && studentId.isNotBlank() && password.isNotBlank()) {
+                                                EduCredentials.save(context, studentId, password, password)
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            EduField(
+                                label = "学号",
+                                value = studentId,
+                                onValueChange = { studentId = it },
+                                password = false,
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(10.dp))
+                            EduField(
+                                label = "教务密码",
+                                value = password,
+                                onValueChange = { password = it },
+                                password = true,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            if (studentId.isBlank() || password.isBlank()) {
+                                                showToast("学号与密码都要填")
+                                                return@clickable
+                                            }
+                                            EduCredentials.save(context, studentId, password, password)
+                                            showToast("已保存到本机（Keystore 加密，不进备份）")
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                ) {
+                                    Text("保存账号", color = scheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                }
+                                Spacer(Modifier.weight(1f))
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable(enabled = !loggingIn) {
+                                            if (studentId.isBlank() || password.isBlank()) {
+                                                showToast("先保存学号与密码")
+                                                return@clickable
+                                            }
+                                            EduCredentials.save(context, studentId, password, password)
+                                            scope.launch {
+                                                loggingIn = true
+                                                loginStatus = "正在自动登录…"
+                                                val r = EduAutoLogin.login(context)
+                                                loggingIn = false
+                                                val text = when (r) {
+                                                    is EduAutoLogin.Result.Success -> "自动登录成功"
+                                                    is EduAutoLogin.Result.Failed -> "没成功：" + r.reason
+                                                }
+                                                loginStatus = text
+                                                showToast(text)
+                                            }
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        if (loggingIn) "登录中…" else "立即自动登录",
+                                        color = if (loggingIn) scheme.onSurfaceVariant else scheme.primary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
+                            }
+                            if (loginStatus != null) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(loginStatus ?: "", color = scheme.onSurfaceVariant, fontSize = 11.5.sp)
+                            }
+                            Spacer(Modifier.height(10.dp))
                             Text(
-                                "本版取消了自动登录：登录页、会话与 Cookie 都由教务系统自己的网页维护，" +
-                                    "App 不接触也不保存你的密码。",
-                                color = scheme.onSurfaceVariant,
-                                fontSize = 12.sp,
+                                "密码用 Android Keystore 的 AES-GCM 加密后只存在本机，不进备份包；" +
+                                    "自动登录是用隐藏网页走一遍你手动点过的流程，遇到验证码会退回让你自己登。",
+                                color = scheme.onSurfaceVariantActions,
+                                fontSize = 11.sp,
                             )
                         }
                     }
@@ -294,6 +432,8 @@ fun QingdanEduRoute(router: AppRouter) {
         onOpenExams = { router.navigate(AppRoute.QingdanEduExams) },
         onOpenAccount = { router.navigate(AppRoute.QingdanEduAccount) },
         onOpenLab = { router.navigate(AppRoute.QingdanEduLab) },
+        onOpenAcademic = { router.navigate(AppRoute.QingdanEduAcademic) },
+        onOpenLogin = { router.navigate(AppRoute.QingdanEduLogin) },
     )
 }
 
@@ -308,6 +448,16 @@ fun QingdanEduExamsRoute(router: AppRouter) {
 }
 
 @Composable
+fun QingdanEduLoginRoute(router: AppRouter) {
+    EduLoginPage(onBack = { router.popBack() })
+}
+
+@Composable
+fun QingdanEduAcademicRoute(router: AppRouter) {
+    EduAcademicPage(onBack = { router.popBack() })
+}
+
+@Composable
 fun QingdanEduLabRoute(router: AppRouter) {
     EduLabPage(onBack = { router.popBack() })
 }
@@ -315,4 +465,88 @@ fun QingdanEduLabRoute(router: AppRouter) {
 @Composable
 fun QingdanEduAccountRoute(router: AppRouter) {
     EduAccountPage(onBack = { router.popBack() })
+}
+
+@Composable
+private fun EduField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    password: Boolean,
+) {
+    val scheme = NexioTheme.colorScheme
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = TextStyle(fontSize = 15.sp, color = scheme.onSurface),
+        cursorBrush = SolidColor(scheme.primary),
+        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+        modifier = Modifier.fillMaxWidth(),
+        decorationBox = { inner ->
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(scheme.surfaceContainerHigh.copy(alpha = 0.6f))
+                    .padding(horizontal = 12.dp, vertical = 11.dp),
+            ) {
+                if (value.isEmpty()) {
+                    Text(label, color = scheme.onSurfaceVariantSummary, fontSize = 14.sp)
+                }
+                inner()
+            }
+        },
+    )
+}
+
+/**
+ * 手动登录页（v0.6.8）：把教务网页原样放进来，用户在网页里自己走一遍
+ * 服务协议 → CAS → 统一身份认证 → 教学管理信息服务平台。
+ *
+ * 与「自动登录」共用同一个 CookieManager，登录完点「我已登录」再探一次会话，
+ * 通过就退回教务服务页——成绩、考试、学业分析随即都能读。
+ */
+@Composable
+fun EduLoginPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    val backdrop = com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop()
+
+    com.haooz.chedule.ui.activities.eduimport.WebViewScreen(
+        schoolName = "教务登录",
+        resourceFolder = "",
+        adapterId = "",
+        importUrl = EduSession.GRADES_PAGE_URL,
+        assetJsPath = null,
+        initialDesktopMode = true,
+        webContentBackdrop = backdrop,
+        onBack = onBack,
+        onImportComplete = {},
+        dockTitle = if (checking) "正在检查会话…" else "教务登录",
+        dockSubtitle = "在这页里用学号密码登录；登录成功后点「我已登录」回教务服务",
+        primaryActionText = if (checking) "检查中…" else "我已登录",
+        primaryActionEnabled = !checking,
+        onPrimaryAction = {
+            if (!checking) {
+                checking = true
+                scope.launch {
+                    val probe = kotlinx.coroutines.withContext(Dispatchers.IO) { EduSession.probe(context) }
+                    checking = false
+                    when (probe) {
+                        is EduProbeResult.Valid -> {
+                            showToast("会话可用，回教务服务看看")
+                            onBack()
+                        }
+                        is EduProbeResult.Expired -> showToast("还没登录成功，按网页里的按钮再走一遍", true)
+                        is EduProbeResult.NetworkFailure -> showToast("网络不通：" + probe.message, true)
+                    }
+                }
+            }
+        },
+        webHostFactory = { config, events ->
+            com.haooz.chedule.ui.web.rememberAndroidWebHost(config, events)
+        },
+    )
 }

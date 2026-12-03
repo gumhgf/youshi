@@ -186,6 +186,8 @@ private fun DefaultTabletSettingsPaneRouteContent(router: AppRouter, route: AppR
         AppRoute.QingdanEduAccount,
         AppRoute.QingdanEduExams,
         AppRoute.QingdanEduLab,
+        AppRoute.QingdanEduAcademic,
+        AppRoute.QingdanEduLogin,
         AppRoute.QingdanShower,
         -> Box(Modifier.fillMaxSize())
     }

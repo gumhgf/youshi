@@ -143,11 +143,17 @@ object EduSession {
     @Volatile
     private var userAgent: String? = null
 
+    /**
+     * 教务（WebVPN）对移动 UA 不友好：同样的会话，手机 UA 常常拿到 500 或空壳页。
+     * 一律用桌面 UA，与手动登录页的「桌面版」保持一致。
+     */
+    private const val DESKTOP_UA =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+
     private fun ua(context: Context): String {
         userAgent?.let { return it }
-        val value = runCatching { WebSettings.getDefaultUserAgent(context) }
-            .getOrDefault("Mozilla/5.0 (Linux; Android) AppleWebKit/537.36")
-        userAgent = value
+        val value = DESKTOP_UA
         return value
     }
 
@@ -205,6 +211,53 @@ object EduSession {
             }
         } catch (e: Exception) {
             EduProbeResult.NetworkFailure(e.message ?: "网络异常")
+        }
+    }
+
+    /**
+     * 取任意教务页面的 HTML（带会话 Cookie + 登录页识别）。
+     *
+     * 学业分析（v0.6.7）用：`xsxyqk_cxXsxyqkIndex.html` 的学分树是服务端写在
+     * 内联脚本里的模板片段，所以拿到 HTML 就能直接正则解析，不需要跑 JS。
+     * 返回 null = 网络失败或又被打回登录页。
+     */
+    fun fetchPage(context: Context, url: String): String? {
+        return try {
+            val request = Request.Builder().url(url).get().build()
+            execute(context, request).use { response ->
+                val body = response.body?.string().orEmpty()
+                val layer = classifyLoginPage(body, response.request.url.toString())
+                if (layer != null || !response.isSuccessful) null else body
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * POST 一个表单接口（学业情况的课程明细接口用）。
+     *
+     * 这两个接口（`xsxyqk_cxJxzxjhxfyqKcxx/FKcxx.html`）返回的就是 JSON 数组：
+     * 每门课 17 个字段（课号/课名/学分/学时/性质/类别/修读状态/计划学年学期/
+     * 实际学年学期/成绩/最高分/绩点/是否计划课程…）。会话过期时仍会 200 回
+     * 一个登录页 HTML，所以这里照旧用 [classifyLoginPage] 兜底。
+     */
+    fun postForm(context: Context, url: String, form: FormBody): String? {
+        return try {
+            val request = Request.Builder()
+                .url(url)
+                .header("Referer", GRADES_PAGE_URL)
+                .header("X-Requested-With", "XMLHttpRequest")
+                .header("Accept", "application/json, text/javascript, */*; q=0.01")
+                .post(form)
+                .build()
+            execute(context, request).use { response ->
+                val body = response.body?.string().orEmpty()
+                val layer = classifyLoginPage(body, response.request.url.toString())
+                if (layer != null || !response.isSuccessful) null else body
+            }
+        } catch (e: Exception) {
+            null
         }
     }
 

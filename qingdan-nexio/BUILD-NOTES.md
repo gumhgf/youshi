@@ -3813,3 +3813,113 @@ v0.6.4 里我用了一条**在临沂这台部署上不成立**的假设：正方
 `schema user_version = 13`、快照 1 条（29 门 / 58.0 学分 / 2.589）。分析卡：加权 GPA 2.59、
 加权均分 74.7、总学分 58.0、门数 29、挂科 1 门（高等数学Ⅰ（下）36 分）；学分构成 必修 50 /
 选修 5.5 / 实践 2.5。重进页面走本地库，离线可见，学期走势倒序正确。
+
+## v0.6.8（versionCode 51）— 学业分析：课程级数据 + 外语主修 + 树状课程地图 + 教务自动登录
+
+产物 `qingdan-nexio-step1-0.6.8.apk`，7,748,862 B，sha256
+`c2df52c7e40c4b296a5819f60f679565acd76091c92bc9edfd17440790cefc24`，证书
+`7b69bf55…a0d8`；aapt2 复验 versionCode 51 / versionName 0.6.8 / label「有事」。
+**无数据迁移**，schema 仍 v13；只有新增的本地偏好 `edu_academic_prefs`
+（`foreign_language`，明文，非敏感）。
+
+### A. 课程明细终于能取到（「学业分析没有详情」的根因）
+
+v0.6.7 只解析了页面 HTML 里的**学分树**，课程名、学分、成绩全都没有，界面自然是空的。
+课程明细根本不在 HTML 里，而是**点模块时那两个 POST**：
+
+- `jwglxt/xsxy/xsxyqk_cxJxzxjhxfyqKcxx.html?gnmkdm=N105515`（主修）
+- `jwglxt/xsxy/xsxyqk_cxJxzxjhxfyqFKcxx.html?gnmkdm=N105515`（辅修/选修线）
+
+表单：`xfyqjd_id=<节点id>&xh_id=<学号>&cjlrxn=<学年>&cjlrxq=3&bkcjlrxn=<学年>&bkcjlrxq=3&xscjcxkz=0&cjcxkzzt=0&cjztkz=0&cjzt=`，
+每门课 17 个字段（`KCMC/KCH/XF/XDZT/JYXDXNMC/JYXDXQM/CJ/MAXCJ/JD/KCXZMC/KCLBMC/XSXXXX/SFJHKC…`）。
+`JYXDXNMC + JYXDXQM` 是**计划学期**，未修的课也有——所以能提前看到「以后哪学期开什么」，
+这正是用户要「提前看有什么课程」的基础。
+
+真机上踩了三个坑，都在 `EduAcademic.kt` / `EduSession.kt` 里修掉了：
+
+1. **节点 id 带 `li` 前缀**。页面里是 `id="li108031…"`，接口要裸 id；`fetchModuleCourses`
+   里 `val jd = nodeId.removePrefix("li")`，不然返回空数组（第一版就是这样，抓了 0 门）。
+2. **移动 UA 会被 WebVPN 顶掉**。`EduSession` 原来用 `WebSettings.getDefaultUserAgent()`，
+   对 `dl.google.com` 没问题，但对 `sdp.lyu.edu.cn` 会 500/返回空壳；改成固定桌面 UA
+   （`chrome/126`），请求和 WebView 一致。
+3. **旧缓存的 studentId 是空**。`parseStudentId` 早先用 `name="xh_id"` 在前，实际页面是
+   `type="hidden" name="xh_id" value="202516060315" id="xh_id"`；改成按整段 `<input>` 取 value，
+   新装之后 `fetchCourses` 还会回退一次重抓页面补学号。
+
+另外把请求收窄到**只对叶子节点**发：父节点（如「通识教育课程」）的接口会把整棵子树的课
+一次吐回来，既浪费请求数又会重复入库。`val parentIds = modules.mapNotNull { it.parentId }.toSet()`。
+
+真机实测：`fetchCourses: nodes=26 courses=148`，界面脚注「课程 148 门」，和教务页面统计对得上。
+
+### B. 「毕业进度 0/0」与缺口虚高（v0.6.7 遗留）
+
+- **0/0**：`analyze` 找根节点用的是 `parentId.isNullOrBlank()`，但解析器把根节点的 `parentId`
+  解析成了残留字符串 `"li"`，根为空 → 顶层模块为空 → 要求 0 学分、进度 0%。改成
+  「parentId 为空、等于 `"li"`、或父节点根本不在集合里」三种都认。
+- **必修 137 + 选修 15 ≠ 总缺口 122**：叶子求和把「外语四条线」「工业自动化/智能感知两条线」
+  这类二选一重复计入。按总缺口等比缩放，两块加起来永远等于总数（真机 111.8 + 14.7 = 126.5）。
+- **根节点显示 `51 / 0`**：根节点自己的 `required` 是 0，`ModuleBlock` 新增
+  `overrideEarned/overrideRequired`，根节点直接用总已获/总要求。
+- 三枚 StatPill 在窄屏挤压换行，换成 `FlowRow`。
+
+### C. 外语主修（这一版的主功能）
+
+培养方案把「英语普通 / 日语 / 俄语 / 西班牙语」四条线**各列 9 学分**，实际只走一条；
+之前四条线都按未修算缺口，等于凭空多出 27 学分压力。
+
+- 选择器在「毕业进度」下面：四个 chip，选完写 `edu_academic_prefs/foreign_language`，
+  默认英语，重进页面保留。
+- `EduAcademic.excludedModules(data, language)`：把**没选的语种模块及其子节点**全部剔除，
+  缺口、提示、课程地图都按剔除后的集合算。
+- `EduAcademic.applyLanguage(data, language)`：把「大学外语类」这一支的已获学分换成所选语言
+  那一支的学分，并把差额**沿父链逐级扣掉**（否则总分里还混着英语的 4.5 分）。
+  真机：英语 → 51 / 173（还差 122）；切日语 → 46.5 / 173（还差 126.5，因为英语那 4.5 不再算数）。
+- 课程地图里被剔除的语种课程直接不出现：148 门 → 136 门（减掉英/俄/西各 4 门）。
+- 说明：本页的 GPA 仍用教务给的加权 GPA，不随语种切换重算。
+
+### D. 课程地图改成树 + 搜索/筛选/排序 + 详情
+
+原来的「课程地图」是把所有 `required > 0` 的模块平铺，父子分不清（用户原话：
+「通识教育课程是最父级，为什么还要获取它的课程」）。
+
+- 递归建树：`kids = modules.groupBy { it.parentId }`，根 = 父不在集合里的节点；按
+  `expandedModules` 逐层展开，子级缩进 16dp、进度条 0.6 宽，父级 12sp/子级 13sp。
+  叶子模块才列课程；父模块点开只展开子模块（显示「展开看下面的子模块」）。
+- 课程行：课名 + 状态色块 + 19sp 分数 + `/100` + 6dp 进度条 + 副行「学分 · 学期 · 性质」。
+  点开是 `CourseDetailDialog`：课程号、学分、性质、类别、学时、计划学期、实际修读、
+  绩点、是否计划内（真机验过「自动控制原理A / BK19022 / 4 学分 / 2026-2027 第 2 学期」）。
+- 搜索：`BasicTextField` 按课名或课程号过滤（跨模块），命中显示「N 门匹配」，空则
+  「没有匹配的课程」；状态筛选（全部/未修/在读/通过/未通过）+ 排序（按学期/学分/名称/状态）。
+
+### E. 教务自动登录（用户第二次要求「可以加回来」）
+
+`EduAutoLogin.kt`：隐藏 WebView 走与手动完全一致的网页链路（桌面 UA）：
+
+- 每 900ms 探测页面：已经进了 `jwglxt` → Success；出现「学号 + 密码」输入框 → 用原生
+  `value` setter 填值并派发 input/change（React 受控输入只认这个），然后点「CAS登录」；
+  出现「统一身份认证登录」→ 点它。
+- 超时 75s，失败原因分「未配置账号」「页面没出现输入框」「登录后仍在登录页」。
+- 开关与账号密码在「教务服务 → 会话」里：`Switch` + 学号 + 教务密码，密码存
+  EncryptedSharedPreferences（`EduCredentials`），和成绩查询共用。
+- 进「教务服务」页时若开关打开且已配账号，先探会话，无效才自动登录。
+- **未做真机端到端验证**：设备上没有已保存的凭据（`edu_secure_credentials.xml` 是空的），
+  需要用户先保存一次账号密码，或直接用手动登录入口。
+
+### F. 手动登录入口
+
+「教务服务」首卡新增「手动登录」一行 → `EduLoginPage`（`WebViewScreen` + 桌面 UA 默认开），
+在网页里自己走 CAS；点右上「我已登录」会 `EduSession.probe` 探一下，Valid 就回退并提示。
+
+### 红线自查
+
+- 没动课表导入链路、没动手势/采样层、没动清单侧（本版只碰教务相关文件）。
+- 没有 schema 迁移；`edu_academic_prefs` 是新增独立 SharedPreferences，不影响既有偏好。
+- 网络只经 `EduSession`（Cookie 桥 + 桌面 UA），没有新增第三方域名。
+- 版本号/签名不变：`7b69bf55…a0d8`，可与 0.6.5 覆盖安装。
+
+### 已真机验证（一加 PKR110，2026-12-03 22:5x）
+
+- 学业分析：51 / 173 → 切换日语 46.5 / 173；课程 136 门；树状展开到
+  「大学外语类 → 大学外语Ⅳ(日语)」；课程详情弹窗数据完整。
+- 搜索框输入 `BK129` 出现「没有匹配的课程」（文案正确、输入法与焦点正常）。
+- 自动登录/手动登录只验到「入口打开、网页能加载」，登录动作未跑（需用户输入密码）。
