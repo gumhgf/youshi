@@ -925,8 +925,9 @@ private fun MonthCalendar(
     val today = LocalDate.now()
     val firstDay = month.atDay(1)
     val startOffset = firstDay.dayOfWeek.value - 1 // 周一起始
-    val cells = (0 until startOffset).map { null } +
-        (1..month.lengthOfMonth()).map { month.atDay(it) }
+    val cells: List<LocalDate?> = remember(month) {
+        (0 until startOffset).map { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
+    }
     // 整月小字一次算好，避免逐格重组时反复跑农历换算
     val subLabels = remember(month) {
         cells.filterNotNull().associateWith { daySubLabel(it) }

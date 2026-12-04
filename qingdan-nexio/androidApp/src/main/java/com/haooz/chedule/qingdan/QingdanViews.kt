@@ -62,6 +62,8 @@ import kotlin.math.roundToInt
  * 点任务卡 = 回清单页打开编辑（桥请求 + 切页 + popBack，与课程详情跳编辑同路）。
  */
 
+private val QD_MONTH_DAY_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("M月d日")
+
 /** 视图页里的紧凑任务卡：标题 + 日期/清单小字；完成态灰字删除线。 */
 @Composable
 private fun ViewTaskCard(
@@ -72,6 +74,11 @@ private fun ViewTaskCard(
     onClick: () -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
+    // 性能：原来「今天/明天/昨天」的比较在每次重组里各调一次 LocalDate.now()，
+    // 一屏几十张卡就是几十次系统时钟读取；这里取一次即可。
+    val today = LocalDate.now()
+    val todayPlus1 = today.plusDays(1)
+    val todayMinus1 = today.minusDays(1)
     val accent = when (task.priority) {
         3 -> Color(0xFFE5484D)
         2 -> Color(0xFFF76B15)
@@ -112,10 +119,10 @@ private fun ViewTaskCard(
                     task.dueDate?.let { d ->
                         add(
                             when (d) {
-                                LocalDate.now() -> "今天"
-                                LocalDate.now().plusDays(1) -> "明天"
-                                LocalDate.now().minusDays(1) -> "昨天"
-                                else -> d.format(DateTimeFormatter.ofPattern("M月d日"))
+                                today -> "今天"
+                                todayPlus1 -> "明天"
+                                todayMinus1 -> "昨天"
+                                else -> d.format(QD_MONTH_DAY_FORMAT)
                             },
                         )
                     }
@@ -233,20 +240,25 @@ fun QuadrantPage(
 ) {
     val scheme = NexioTheme.colorScheme
     val listById = remember(lists) { lists.associateBy { it.id } }
-    val now = System.currentTimeMillis()
-    val horizon = now + 24 * 60 * 60 * 1000L
-    fun isUrgent(task: QdTask): Boolean {
+    fun isUrgent(task: QdTask, horizon: Long): Boolean {
         val due = QdReminderScheduler.dueMillis(task) ?: return false
         return due <= horizon
     }
     fun isImportant(task: QdTask): Boolean = task.priority >= 2
-    val visible = tasks.filter { !it.done && !it.abandoned }
-    val quadrants: List<Triple<String, Color, List<QdTask>>> = listOf(
-        Triple("重要 · 紧急", Color(0xFFE5484D), visible.filter { isImportant(it) && isUrgent(it) }),
-        Triple("重要 · 不紧急", Color(0xFFF76B15), visible.filter { isImportant(it) && !isUrgent(it) }),
-        Triple("不重要 · 紧急", Color(0xFF3E9B4F), visible.filter { !isImportant(it) && isUrgent(it) }),
-        Triple("不重要 · 不紧急", Color(0xFF7FA8D9), visible.filter { !isImportant(it) && !isUrgent(it) }),
-    )
+    // 性能：四象限分桶原来在正文里跑（4 次全量 filter，且每帧都算）。改成按
+    // 「任务集 + 分钟级时间片」remember——四象限的「紧急」是相对当前时刻 24h
+    // 判定，用分钟粒度做键既保证语义新鲜又不会每帧失效。
+    val minuteBucket = System.currentTimeMillis() / 60_000L
+    val quadrants: List<Triple<String, Color, List<QdTask>>> = remember(tasks, minuteBucket) {
+        val horizon = System.currentTimeMillis() + 24 * 60 * 60 * 1000L
+        val visible = tasks.filter { !it.done && !it.abandoned }
+        listOf(
+            Triple("重要 · 紧急", Color(0xFFE5484D), visible.filter { isImportant(it) && isUrgent(it, horizon) }),
+            Triple("重要 · 不紧急", Color(0xFFF76B15), visible.filter { isImportant(it) && !isUrgent(it, horizon) }),
+            Triple("不重要 · 紧急", Color(0xFF3E9B4F), visible.filter { !isImportant(it) && isUrgent(it, horizon) }),
+            Triple("不重要 · 不紧急", Color(0xFF7FA8D9), visible.filter { !isImportant(it) && !isUrgent(it, horizon) }),
+        )
+    }
     var cellBounds by remember { mutableStateOf<Map<Int, Rect>>(emptyMap()) }
     var anyDragging by remember { mutableStateOf(false) }
 
@@ -263,9 +275,10 @@ fun QuadrantPage(
             repo.batchSetPriority(listOf(task.id), 1)
         }
         val today = LocalDate.now()
-        if (targetUrgent && !isUrgent(task)) {
+        val dropHorizon = System.currentTimeMillis() + 24 * 60 * 60 * 1000L
+        if (targetUrgent && !isUrgent(task, dropHorizon)) {
             repo.setTaskDueDate(task, today)
-        } else if (!targetUrgent && isUrgent(task)) {
+        } else if (!targetUrgent && isUrgent(task, dropHorizon)) {
             repo.setTaskDueDate(task, today.plusDays(3))
         }
     }
@@ -362,7 +375,20 @@ fun KanbanPage(
     val scheme = NexioTheme.colorScheme
     var columnBounds by remember { mutableStateOf<Map<String, Rect>>(emptyMap()) }
     var anyDragging by remember { mutableStateOf(false) }
-    val visible = tasks.filter { !it.abandoned }
+    // 性能：列内任务表只跟 tasks 有关，remember 一次即可。此前 `filter + sortedWith`
+    // 写在 LazyRow 的 items lambda 里，而列坐标回写（columnBounds）会触发整页重组，
+    // 于是拖拽时每帧都要把所有列全量筛一遍、排一遍。
+    val tasksByList = remember(tasks) {
+        tasks.filter { !it.abandoned }
+            .groupBy { it.listId }
+            .mapValues { (_, listTasks) ->
+                listTasks.sortedWith(
+                    compareBy<QdTask> { it.done }
+                        .thenByDescending { it.pinned }
+                        .thenBy { it.sortOrder },
+                )
+            }
+    }
 
     fun handleDrop(task: QdTask, pointerRoot: Offset) {
         val targetListId = columnBounds.entries.firstOrNull { (_, rect) ->
@@ -393,8 +419,7 @@ fun KanbanPage(
             userScrollEnabled = !anyDragging,
         ) {
             items(lists, key = { it.id }) { list ->
-                val columnTasks = visible.filter { it.listId == list.id }
-                    .sortedWith(compareBy<QdTask> { it.done }.thenByDescending { it.pinned }.thenBy { it.sortOrder })
+                val columnTasks = tasksByList[list.id].orEmpty()
                 Column(
                     Modifier
                         .width(232.dp)
@@ -460,6 +485,8 @@ fun KanbanPage(
 
 // ── 时间线 ───────────────────────────────────────────────
 
+private val QD_WEEKDAY_NAMES = listOf("一", "二", "三", "四", "五", "六", "日")
+
 /**
  * 时间线（0.4.0）：只列有日期的任务，按日期纵轴：已过期（最早在前）→
  * 今天 → 明天 → 之后逐日成组。已完成照常显示（灰字）。点卡回清单页编辑。
@@ -474,13 +501,26 @@ fun TimelinePage(
     val scheme = NexioTheme.colorScheme
     val listById = remember(lists) { lists.associateBy { it.id } }
     val today = LocalDate.now()
-    val dated = tasks.filter { !it.abandoned && it.dueDate != null }
-    val overdue = dated.filter { it.dueDate!!.isBefore(today) }
-        .sortedWith(compareBy<QdTask> { it.dueDate }.thenBy { it.dueTimeMinutes ?: Int.MAX_VALUE })
-    val futureByDate = dated.filter { !it.dueDate!!.isBefore(today) }
-        .groupBy { it.dueDate!! }
-        .toSortedMap()
-    val weekdayNames = listOf("一", "二", "三", "四", "五", "六", "日")
+    // 性能：过滤/分组/排序整条管线 remember 起来（键：任务集 + 今天）。原来裸写在
+    // 正文里，本页任何一次重组（顶栏折叠进度、弹窗、切页）都要把全量任务扫三遍
+    // 再建一次有序 map；日期跨天时 today 变化会自动失效重算。
+    val timeline = remember(tasks, today) {
+        val dated = tasks.filter { !it.abandoned && it.dueDate != null }
+        val overdue = dated.filter { it.dueDate!!.isBefore(today) }
+            .sortedWith(compareBy<QdTask> { it.dueDate }.thenBy { it.dueTimeMinutes ?: Int.MAX_VALUE })
+        val futureByDate = dated.filter { !it.dueDate!!.isBefore(today) }
+            .groupBy { it.dueDate!! }
+            .toSortedMap()
+            .mapValues { (_, dayTasks) ->
+                dayTasks.sortedWith(
+                    compareBy<QdTask> { it.done }.thenBy { it.dueTimeMinutes ?: Int.MAX_VALUE },
+                )
+            }
+        Triple(dated, overdue, futureByDate)
+    }
+    val dated = timeline.first
+    val overdue = timeline.second
+    val futureByDate = timeline.third
 
     LazyColumn(
         Modifier.fillMaxSize().qingdanDocScroll(scrollBehavior),
@@ -510,14 +550,9 @@ fun TimelinePage(
                 today -> "今天"
                 today.plusDays(1) -> "明天"
                 else -> "${date.monthValue}月${date.dayOfMonth}日"
-            } + " · 周${weekdayNames[date.dayOfWeek.value - 1]}"
+            } + " · 周${QD_WEEKDAY_NAMES[date.dayOfWeek.value - 1]}"
             item(key = "tl-$date") { TimelineHeader("$label · ${dayTasks.size}", scheme.onSurface) }
-            items(
-                dayTasks.sortedWith(
-                    compareBy<QdTask> { it.done }.thenBy { it.dueTimeMinutes ?: Int.MAX_VALUE },
-                ),
-                key = { it.id },
-            ) { task ->
+            items(dayTasks, key = { it.id }) { task ->
                 ViewTaskCard(
                     task = task,
                     listName = listById[task.listId]?.name,

@@ -303,7 +303,7 @@ fun TaskRow(
                             val label = when (d) {
                                 LocalDate.now() -> "今天"
                                 LocalDate.now().plusDays(1) -> "明天"
-                                else -> d.format(DateTimeFormatter.ofPattern("M月d日"))
+                                else -> d.format(QD_MONTH_DAY_FORMAT)
                             }
                             add(label)
                         }
@@ -587,7 +587,7 @@ private fun MinimalTaskRow(
                         val label = when (d) {
                             LocalDate.now() -> "今天"
                             LocalDate.now().plusDays(1) -> "明天"
-                            else -> d.format(DateTimeFormatter.ofPattern("M月d日"))
+                            else -> d.format(QD_MONTH_DAY_FORMAT)
                         }
                         add(label)
                     }
@@ -762,6 +762,9 @@ private fun pageModifier(): Modifier = Modifier.fillMaxSize()
  * 行为单位——拖动下标数学只认行序，不认树形（树形在落位时才翻译回父子）。
  */
 private data class FlatTaskRow(val task: QdTask, val depth: Int)
+
+/** 任务行「M月d日」格式：全局复用，避免每行每次重组都重新编译一次格式串。 */
+private val QD_MONTH_DAY_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("M月d日")
 
 private data class TaskSection(val key: String, val title: String, val rows: List<FlatTaskRow>) {
     val tasks: List<QdTask> get() = rows.map { it.task }

@@ -698,6 +698,7 @@ object QingdanBackupV2 {
             "- 本包含应用设置（外观、节假日、清单偏好等）；不含 WebDAV 与" +
                 "教务凭据，恢复后如需使用请重新配置。",
         )
+        sb.appendLine("- 教务成绩与「学业分析」（学分树、课程明细）随包恢复。")
         sb.appendLine()
         sb.appendLine("---")
         sb.appendLine("此备份需「有事」v$APP_VERSION 及以上版本恢复。")
@@ -732,6 +733,11 @@ object QingdanBackupV2 {
 
         // 成绩随清单段走（用户要求：换手机成绩单不能丢；个人字段本就不入库）
         val eduSection = EduGradeRepo.exportJson(context)
+        // 学业分析（0.6.9 起）：学分树 + 课程明细一起走，换机后不登录也能看
+        EduAcademic.exportBackup(context)?.let { acad ->
+            acad.optJSONObject("academic")?.let { eduSection.put("academic", it) }
+            acad.optJSONArray("courses")?.let { eduSection.put("courses", it) }
+        }
 
         val root = JSONObject()
         root.put("format", FORMAT)
@@ -740,7 +746,7 @@ object QingdanBackupV2 {
         root.put("appVersion", APP_VERSION)
         root.put("exportedAt", exportedAt)
         root.put("exportedAtText", epochMsSecText(exportedAt))
-        if (eduSection.optJSONArray("grades")?.length() ?: 0 > 0) {
+        if ((eduSection.optJSONArray("grades")?.length() ?: 0) > 0 || eduSection.has("academic")) {
             qd.section.put("edu", eduSection)
         }
         root.put("qingdan", qd.section)
@@ -1007,9 +1013,10 @@ object QingdanBackupV2 {
             tmpDir.deleteRecursively()
             return ImportOutcome.Failure("清单", "清单恢复失败，可用快照回滚")
         }
-        // 成绩（0.6.3 起随包）：清单段还在才恢复；老包没有 edu 段就跳过，不动现有成绩
+        // 成绩与学业分析（0.6.3 / 0.6.9 起随包）：清单段还在才恢复；老包没有 edu 段就跳过
         qingdanSection.optJSONObject("edu")?.let { edu ->
             runCatching { EduGradeRepo.importJson(context, edu) }
+            runCatching { EduAcademic.importBackup(context, edu) }
         }
         val swapOk = runCatching {
             val liveDir = File(filesDir, "attachments")

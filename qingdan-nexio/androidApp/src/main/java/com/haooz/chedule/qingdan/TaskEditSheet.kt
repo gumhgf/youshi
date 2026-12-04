@@ -351,6 +351,17 @@ fun TaskEditSheet(
         noteHistory.onEdited(noteField, next, transform)
         noteField = next
     }
+
+    /** 0.6.9：预览态勾选/取消勾选 Markdown 任务项，按行号回写源文本。 */
+    fun toggleNoteTask(lineIndex: Int) {
+        val lines = noteField.text.split("\n").toMutableList()
+        if (lineIndex !in lines.indices) return
+        val raw = lines[lineIndex]
+        val m = Regex("""^([ \t]*[-*+]\s+\[)( |x|X)(])[ \t]*(.*)$""").matchEntire(raw) ?: return
+        val flipped = if (m.groupValues[2].lowercase() == "x") " " else "x"
+        lines[lineIndex] = m.groupValues[1] + flipped + m.groupValues[3] + m.groupValues[4]
+        applyNoteEdit(TextFieldValue(lines.joinToString("\n")), transform = true)
+    }
     // 备注输入框的文本布局（拖拽落点 getOffsetForPosition 用）与根坐标
     // （热区判定/坐标换算用），由输入框的 onTextLayout/onGloballyPositioned 回填。
     // 0.5.8 改非快照持有（键盘掉帧排查第 3 项）：这四个坐标只有事件回调
@@ -461,7 +472,11 @@ fun TaskEditSheet(
     var newChildTask by remember(taskId, session) { mutableStateOf("") }
     var showDatePanel by remember { mutableStateOf(false) }
     // 备注 Markdown 预览（0.4.4）：false = 纯文本编辑 / true = 渲染预览
-    var notePreview by remember(taskId, session) { mutableStateOf(false) }
+    // 0.6.9：既有任务且备注非空时默认进预览——用户打开编辑页多半是看
+    // 已经写好的备注，而不是接着改；新任务仍从编辑态开始（要能直接敲）。
+    var notePreview by remember(taskId, session) {
+        mutableStateOf(task?.note?.isNotBlank() == true)
+    }
     // 工具栏格式态（0.5.8 修订 1）：true = 工具栏整行切换为 15 枚格式
     // chip（功能段被覆盖、不共存），再点 A̲ 钮回功能态；仅编辑态存在
     var noteFormatMode by remember(taskId, session) { mutableStateOf(false) }
@@ -1186,6 +1201,12 @@ fun TaskEditSheet(
                             audioPlayer = audioPlayer,
                             onOpenImage = { att -> imagePreview = att },
                             onOpenFile = { att -> openAttachmentFile(att) },
+                            // 0.6.9：预览正文与编辑态同字号（编辑框 15sp），
+                            // 切态不再「字突然变小」
+                            bodyFontSize = 15.sp,
+                            // 预览里可直接勾选 Markdown 任务项，与清单任务
+                            // 同样交互；回写整段文本并进撤销历史
+                            onToggleTask = { lineIndex -> toggleNoteTask(lineIndex) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 110.dp)

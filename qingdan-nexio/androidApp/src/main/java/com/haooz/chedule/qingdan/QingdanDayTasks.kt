@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -44,10 +45,12 @@ fun DayTasksSection(
     val scheme = NexioTheme.colorScheme
     val minimal = qdMinimal()
     val palette = rememberQdMinimalPalette()
-    val active = dayTasks.filter { !it.done }
-        .sortedWith(compareByDescending<QdTask> { it.pinned }.thenBy { it.sortOrder })
-    val done = dayTasks.filter { it.done }
-        .sortedWith(compareByDescending<QdTask> { it.pinned }.thenBy { it.sortOrder })
+    // 性能：本节挂在今日页里随顶栏折叠进度频繁重组，两次 filter+sort 每次
+    // 都重建列表（还会让下游 forEach 的 lambda 身份变化）。按任务集 remember。
+    val (active, done) = remember(dayTasks) {
+        val cmp = compareByDescending<QdTask> { it.pinned }.thenBy { it.sortOrder }
+        dayTasks.filter { !it.done }.sortedWith(cmp) to dayTasks.filter { it.done }.sortedWith(cmp)
+    }
     val openCount = active.size
     Column(
         Modifier.fillMaxWidth(),

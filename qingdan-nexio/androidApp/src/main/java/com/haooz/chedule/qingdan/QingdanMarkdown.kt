@@ -2,6 +2,7 @@ package com.haooz.chedule.qingdan
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.chedule.data.platform.showToast
@@ -105,7 +107,13 @@ fun qdDecodeSampled(file: File, maxSize: Int): Bitmap? = runCatching {
 private sealed interface MdBlock {
     data class Heading(val level: Int, val text: String) : MdBlock
     data class Paragraph(val text: String) : MdBlock
-    data class Bullet(val text: String, val taskState: Boolean?, val level: Int) : MdBlock
+    data class Bullet(
+        val text: String,
+        val taskState: Boolean?,
+        val level: Int,
+        /** 任务项在源文本中的行号（0 基）；非任务项为 -1。预览态勾选靠它回写。 */
+        val lineIndex: Int = -1,
+    ) : MdBlock
     data class Numbered(val index: String, val text: String, val level: Int) : MdBlock
     data class Quote(val text: String) : MdBlock
     data class CodeBlock(val lines: List<String>) : MdBlock
@@ -233,6 +241,7 @@ private fun parseMarkdown(text: String): List<MdBlock> {
                     text = task.groupValues[2],
                     taskState = task.groupValues[1].lowercase() == "x",
                     level = level,
+                    lineIndex = i,
                 )
             }
             trimmed.startsWith("> ") || trimmed == ">" -> {
@@ -521,19 +530,30 @@ fun QingdanMarkdownText(
     audioPlayer: QdAudioPlayer? = null,
     onOpenImage: ((QdAttachment) -> Unit)? = null,
     onOpenFile: ((QdAttachment) -> Unit)? = null,
+    /** 正文字号。编辑页传 15sp 与编辑态输入框一致（0.6.9）；默认 14sp 保持既有调用点不变。 */
+    bodyFontSize: TextUnit = 14.sp,
+    /** 任务项（- [ ] / - [x]）勾选回调，参数为源文本行号；为 null 时不可点。 */
+    onToggleTask: ((Int) -> Unit)? = null,
 ) {
+    // 正文按 bodyFontSize 缩放：标题、引用、列表都随之同比，避免两态字号不一
+    val fs = bodyFontSize
+    fun sz(base: TextUnit): TextUnit = (fs.value / 14f * base.value).sp
     val scheme = NexioTheme.colorScheme
     val minimal = qdMinimal()
     val pal = rememberQdMinimalPalette()
-    val colors = MdInlineColors(
-        link = scheme.primary,
-        codeBg = scheme.surfaceVariant,
-        variant = scheme.onSurfaceVariant,
-        highlightBg = if (minimal) pal.ink else scheme.primary.copy(alpha = 0.35f),
-        highlightFg = if (minimal) pal.bg else scheme.onSurface,
-        attachChipBg = scheme.primary.copy(alpha = 0.12f),
-    )
-    val blocks = parseMarkdown(text)
+    // 性能：配色与解析结果都只跟输入有关，remember 后避免每帧重建——
+    // parseMarkdown 是逐行正则扫描，长备注（几百行）在预览态每帧重解析会明显掉帧。
+    val colors = remember(scheme, minimal, pal) {
+        MdInlineColors(
+            link = scheme.primary,
+            codeBg = scheme.surfaceVariant,
+            variant = scheme.onSurfaceVariant,
+            highlightBg = if (minimal) pal.ink else scheme.primary.copy(alpha = 0.35f),
+            highlightFg = if (minimal) pal.bg else scheme.onSurface,
+            attachChipBg = scheme.primary.copy(alpha = 0.12f),
+        )
+    }
+    val blocks = remember(text) { parseMarkdown(text) }
     val tableScrollState = rememberScrollState()
     Column(modifier = modifier) {
         blocks.forEachIndexed { index, block ->
@@ -541,44 +561,103 @@ fun QingdanMarkdownText(
             when (block) {
                 is MdBlock.Heading -> Text(
                     text = inlineAnnotated(block.text, colors),
-                    fontSize = when (block.level) {
-                        1 -> 19.sp
-                        2 -> 17.sp
-                        3 -> 15.sp
-                        4 -> 14.sp
-                        5 -> 13.5.sp
-                        else -> 13.sp
-                    },
+                    fontSize = sz(
+                        when (block.level) {
+                            1 -> 19.sp
+                            2 -> 17.sp
+                            3 -> 15.sp
+                            4 -> 14.sp
+                            5 -> 13.5.sp
+                            else -> 13.sp
+                        },
+                    ),
                     fontWeight = FontWeight.Bold,
                     color = scheme.onSurface,
                     modifier = Modifier.padding(top = topGap),
                 )
                 is MdBlock.Paragraph -> Text(
                     text = inlineAnnotated(block.text, colors),
-                    fontSize = 14.sp,
+                    fontSize = fs,
                     color = scheme.onSurface,
                     modifier = Modifier.padding(top = topGap),
                 )
                 is MdBlock.Bullet -> Row(
                     Modifier.padding(top = topGap, start = (block.level * 16).dp),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    Text(
-                        text = when (block.taskState) {
-                            true -> "☑"
-                            false -> "☐"
-                            null -> "•"
-                        },
-                        fontSize = 14.sp,
-                        color = if (block.taskState == true) scheme.onSurfaceVariant
-                        else scheme.primary,
-                        modifier = Modifier.width(22.dp),
-                    )
+                    val isTask = block.taskState != null
+                    val checked = block.taskState == true
+                    // 任务项：真复选框（22dp 方框 + 勾），整块命中区 40dp；
+                    // 普通项目符号保持原来的「•」小点。
+                    if (isTask) {
+                        val boxColor = if (checked) scheme.primary else scheme.outline
+                        val checkColor = scheme.onPrimary
+                        val canToggle = onToggleTask != null && block.lineIndex >= 0
+                        Box(
+                            Modifier
+                                .padding(top = 1.dp)
+                                .size(40.dp)
+                                .then(
+                                    if (canToggle) {
+                                        Modifier.clickable { onToggleTask?.invoke(block.lineIndex) }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                            contentAlignment = Alignment.TopStart,
+                        ) {
+                            Box(
+                                Modifier
+                                    .padding(top = 8.dp)
+                                    .size(22.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .then(
+                                        if (checked) {
+                                            Modifier.background(scheme.primary)
+                                        } else {
+                                            Modifier.border(1.5.dp, boxColor, RoundedCornerShape(6.dp))
+                                        },
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (checked) {
+                                    Canvas(Modifier.size(14.dp)) {
+                                        val w = size.width
+                                        val h = size.height
+                                        val path = androidx.compose.ui.graphics.Path().apply {
+                                            moveTo(w * 0.16f, h * 0.52f)
+                                            lineTo(w * 0.42f, h * 0.78f)
+                                            lineTo(w * 0.86f, h * 0.24f)
+                                        }
+                                        drawPath(
+                                            path = path,
+                                            color = checkColor,
+                                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                                width = w * 0.16f,
+                                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                                                join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "•",
+                            fontSize = fs,
+                            color = scheme.primary,
+                            modifier = Modifier.width(22.dp),
+                        )
+                    }
                     Text(
                         text = inlineAnnotated(block.text, colors),
-                        fontSize = 14.sp,
-                        color = if (block.taskState == true) scheme.onSurfaceVariant
-                        else scheme.onSurface,
-                        modifier = Modifier.weight(1f),
+                        fontSize = fs,
+                        color = if (checked) scheme.onSurfaceVariant else scheme.onSurface,
+                        textDecoration = if (checked) TextDecoration.LineThrough else null,
+                        modifier = Modifier
+                            .padding(start = if (isTask) 2.dp else 0.dp, top = if (isTask) 9.dp else 0.dp)
+                            .weight(1f),
                     )
                 }
                 is MdBlock.Numbered -> Row(
@@ -586,13 +665,13 @@ fun QingdanMarkdownText(
                 ) {
                     Text(
                         text = "${block.index}.",
-                        fontSize = 14.sp,
+                        fontSize = fs,
                         color = scheme.primary,
                         modifier = Modifier.width(22.dp),
                     )
                     Text(
                         text = inlineAnnotated(block.text, colors),
-                        fontSize = 14.sp,
+                        fontSize = fs,
                         color = scheme.onSurface,
                         modifier = Modifier.weight(1f),
                     )
@@ -610,7 +689,7 @@ fun QingdanMarkdownText(
                     )
                     Text(
                         text = inlineAnnotated(block.text, colors),
-                        fontSize = 14.sp,
+                        fontSize = fs,
                         fontStyle = FontStyle.Italic,
                         color = scheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 8.dp).weight(1f),
@@ -636,7 +715,7 @@ fun QingdanMarkdownText(
                 ) {
                     Text(
                         text = block.lines.joinToString("\n"),
-                        fontSize = 13.sp,
+                        fontSize = sz(13.sp),
                         lineHeight = 18.sp,
                         fontFamily = FontFamily.Monospace,
                         color = scheme.onSurface,

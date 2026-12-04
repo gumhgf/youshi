@@ -833,24 +833,26 @@ fun StatsPage(
         qdAchievementOf(tasks, habitCheckinCount, sessions)
     }
     val today = LocalDate.now()
-    val todaySeconds = sessions.filter {
-        java.time.Instant.ofEpochMilli(it.startedAt)
-            .atZone(java.time.ZoneId.systemDefault()).toLocalDate() == today
-    }.sumOf { it.durationSeconds }
-    val weekStart = today.minusDays((today.dayOfWeek.value - 1).toLong())
-    val weekSeconds = sessions.filter { session ->
-        val date = java.time.Instant.ofEpochMilli(session.startedAt)
-            .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-        !date.isBefore(weekStart) && !date.isAfter(weekStart.plusDays(6))
-    }.sumOf { it.durationSeconds }
-    val last7 = (6 downTo 0).map { back ->
-        val date = today.minusDays(back.toLong())
-        val seconds = sessions.filter { session ->
-            java.time.Instant.ofEpochMilli(session.startedAt)
-                .atZone(java.time.ZoneId.systemDefault()).toLocalDate() == date
-        }.sumOf { it.durationSeconds }
-        date to seconds
+    // 性能：下面三项原来每次都把整份专注记录（可能上千条）逐条做时区换算——
+    // 而且是 1 + 1 + 7 共 9 遍全扫。改成 remember，并按日期先分桶，9 遍变 1 遍。
+    val focusStats = remember(sessions, today) {
+        val zone = java.time.ZoneId.systemDefault()
+        val byDate = sessions.groupBy {
+            java.time.Instant.ofEpochMilli(it.startedAt).atZone(zone).toLocalDate()
+        }
+        fun sumOf(dates: Collection<java.time.LocalDate>) =
+            dates.sumOf { d -> byDate[d].orEmpty().sumOf { it.durationSeconds } }
+        val weekStart = today.minusDays((today.dayOfWeek.value - 1).toLong())
+        val last7 = (6 downTo 0).map { back -> today.minusDays(back.toLong()) }
+        Triple(
+            sumOf(listOf(today)),
+            sumOf((0..6L).map { weekStart.plusDays(it) }),
+            last7.map { it to sumOf(listOf(it)) },
+        )
     }
+    val todaySeconds = focusStats.first
+    val weekSeconds = focusStats.second
+    val last7 = focusStats.third
     val maxDaySeconds = (last7.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
 
     LazyColumn(

@@ -1,6 +1,7 @@
 package com.haooz.chedule.qingdan
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import com.haooz.chedule.data.db.NexioDatabase
 import com.haooz.chedule.data.storage.SqliteStorage
 import java.time.LocalDate
@@ -14,6 +15,7 @@ import kotlinx.coroutines.withContext
 
 /** 清单（新版）数据层：走工程现成的 SQLDelight 单库（nexio.db 里的 qd_* 表）。 */
 
+@Immutable
 data class QdList(
     val id: String,
     val name: String,
@@ -28,18 +30,21 @@ data class QdList(
 )
 
 /** 文件夹（0.3.6）：清单的上一级分组；删文件夹不删清单（清单回未归类）。 */
+@Immutable
 data class QdFolder(
     val id: String,
     val name: String,
     val sortOrder: Int,
 )
 
+@Immutable
 data class QdTag(
     val id: String,
     val name: String,
     val color: Int,
 )
 
+@Immutable
 data class QdSubtask(
     val id: String,
     val taskId: String,
@@ -52,6 +57,7 @@ data class QdSubtask(
  * 课节以 课程 + 周次 定位；dayOfWeek / startSection / endSection 是关联时刻
  * 从课程抄下的快照（之后改课不漂移已关联任务的显示）。
  */
+@Immutable
 data class QdTaskSession(
     val taskId: String,
     val courseId: String,
@@ -62,6 +68,7 @@ data class QdTaskSession(
 )
 
 /** 附件（0.4.0）：文件存应用私有目录，relPath 相对 filesDir（如 attachments/<taskId>/<file>）。 */
+@Immutable
 data class QdAttachment(
     val id: String,
     val taskId: String,
@@ -76,6 +83,7 @@ data class QdAttachment(
 )
 
 /** 习惯（0.4.0）：targetPerWeek = 每周目标次数，7 = 每天。 */
+@Immutable
 data class QdHabit(
     val id: String,
     val name: String,
@@ -85,6 +93,7 @@ data class QdHabit(
 )
 
 /** 倒数纪念日（0.4.0）：yearly = 每年重复（按下一次周年算天数）。 */
+@Immutable
 data class QdCountdown(
     val id: String,
     val name: String,
@@ -94,6 +103,7 @@ data class QdCountdown(
 )
 
 /** 任务模板（0.4.0）：结构快照，从模板新建时展开成一条新任务。 */
+@Immutable
 data class QdTemplate(
     val id: String,
     val name: String,
@@ -106,6 +116,7 @@ data class QdTemplate(
 )
 
 /** 专注记录（0.4.0）：计时完整走完一轮落一条。 */
+@Immutable
 data class QdFocusSession(
     val id: String,
     val taskId: String?,
@@ -113,6 +124,7 @@ data class QdFocusSession(
     val durationSeconds: Int,
 )
 
+@Immutable
 data class QdTask(
     val id: String,
     val title: String,

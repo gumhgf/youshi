@@ -633,6 +633,32 @@ object EduAcademic {
         return if (rounded % 1.0 == 0.0) rounded.toInt().toString() else rounded.toString()
     }
 
+    // ── 备份（0.6.9 起随统一备份包走）────────────────────────
+    //
+    // 学业分析是纯缓存，技术上可以重抓；但换机后没登录教务就什么都看不到，
+    // 所以整段落进 qingdan 段的 `edu` 子对象（`academic` + `courses` 两项）。
+    // 导出时剔掉 studentId：抓课明细时它只是请求参数，恢复后由 fetchCourses
+    // 自己回退重抓，没必要把学号带进包里。
+
+    fun exportBackup(context: Context): org.json.JSONObject? {
+        val data = loadCached(context) ?: return null
+        val academic = runCatching { JSONObject(encode(data)) }.getOrNull() ?: return null
+        academic.remove("studentId")
+        val courses = loadCoursesCached(context)
+        return org.json.JSONObject().apply {
+            put("academic", academic)
+            if (courses != null) put("courses", org.json.JSONArray(encodeCourses(courses)))
+        }
+    }
+
+    fun importBackup(context: Context, root: org.json.JSONObject) {
+        root.optJSONObject("academic")?.let { o ->
+            runCatching { cacheFile(context).writeText(o.toString()) }
+        }
+        root.optJSONArray("courses")?.let { arr ->
+            runCatching { coursesFile(context).writeText(arr.toString()) }
+        }
+    }
 }
 
 /** 「学业分析」的显示偏好（不是敏感信息，用普通 SharedPreferences 存）。 */

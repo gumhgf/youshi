@@ -918,17 +918,21 @@ fun QingdanTabContent(
             repo.addTemplate(task.title, task, subtaskTitles)
         },
         // 子任务隶属行（0.3.6）：编辑子任务时显示父任务名并可「移出」
-        parentTaskName = editingTask?.parentTaskId?.let { pid ->
-            tasks.firstOrNull { it.id == pid }?.title
+        parentTaskName = remember(tasks, editingTask) {
+            editingTask?.parentTaskId?.let { pid -> tasks.firstOrNull { it.id == pid }?.title }
         },
         // 子任务区（0.3.6.1）：父任务编辑页的回链——直接子任务按全量快照
         // 现算（置顶 → sort_order，与列表分组同序）；点行由编辑页先保存
         // 当前编辑、再回调这里在编辑器内换成子任务编辑（editorOpen 不动，
         // 只换 editingTask，面板不关不闪）
-        childTasks = editingTask?.let { parent ->
-            tasks.filter { it.parentTaskId == parent.id }
-                .sortedWith(compareByDescending<QdTask> { it.pinned }.thenBy { it.sortOrder })
-        } ?: emptyList(),
+        // 性能：这两项原先在调用参数位置现算——宿主每次重组（滚动采样、面板开合、
+        // 批量栏切换）都要全量扫一遍任务；remember 后只随任务快照或编辑对象变化。
+        childTasks = remember(tasks, editingTask) {
+            editingTask?.let { parent ->
+                tasks.filter { it.parentTaskId == parent.id }
+                    .sortedWith(compareByDescending<QdTask> { it.pinned }.thenBy { it.sortOrder })
+            } ?: emptyList()
+        },
         onOpenChildTask = { child -> openEditor(child) },
         // 新建子任务（v0.6.1 ②）：编辑页「添加子任务」真正落库的入口——
         // 只落库、不关页不换编辑对象，新子任务立刻经 tasks 快照出现在

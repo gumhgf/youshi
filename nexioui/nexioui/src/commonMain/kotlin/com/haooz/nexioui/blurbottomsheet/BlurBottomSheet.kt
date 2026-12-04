@@ -1,6 +1,7 @@
 package com.haooz.nexioui.blurbottomsheet
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
@@ -367,10 +368,20 @@ private fun BlurBottomSheetContent(
         // 卡片整体下移：全屏态时上沿落在状态栏下方，半屏态靠这段位移把底边溢出屏幕。
         val sheetOffsetDpValue = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 5.dp
 
+        // 0.6.9：下移量改为补间而非硬切。键盘升降时 offset 在
+        // 「0」与「状态栏高 + 5dp」之间瞬间跳变，会与卡片高度、
+        // 内容底部让位三者叠成一次可见的跳动（用户反馈「键盘收起
+        // 后高度不对、接着向下闪一下才正常」）。补间把这一帧的
+        // 硬切摊成 160ms 的位移，肉眼即平滑归位。
+        val animatedSheetOffset by animateDpAsState(
+            targetValue = if (imeBottomPx > 0) 0.dp else sheetOffsetDpValue,
+            animationSpec = tween(durationMillis = 160),
+            label = "sheetOffset",
+        )
         Box(
             modifier = sheetModifier
                 // 键盘弹起时取消状态栏让位下移，否则卡片底边会被再推到键盘之后
-                .offset(y = if (imeBottomPx > 0) 0.dp else sheetOffsetDpValue)
+                .offset(y = animatedSheetOffset)
                 .align(Alignment.BottomCenter)
                 .then(
                     if (sheetMaxWidth != Dp.Unspecified) {

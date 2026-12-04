@@ -128,10 +128,24 @@ fun EduAcademicPage(onBack: () -> Unit) {
         }
     }
 
-    val analysis = data?.let { EduAcademic.analyze(it, language = language) }
-    val excluded = data?.let { EduAcademic.excludedModules(it, language) }.orEmpty()
-    val shownModules = data?.let { EduAcademic.applyLanguage(it, language).first }.orEmpty()
-    val visibleCourses = courses.filter { it.nodeId !in excluded }
+    // 性能：analyze 要遍历整棵学分树并生成提示文案，applyLanguage 还要重建模块表；
+    // 抓取进度的 scrapeDone 每完成一个模块就改一次状态，若不 remember 会随进度整页重算。
+    val analysis = remember(data, language) { data?.let { EduAcademic.analyze(it, language = language) } }
+    val excluded = remember(data, language) {
+        data?.let { EduAcademic.excludedModules(it, language) }.orEmpty()
+    }
+    val shownModules = remember(data, language) {
+        data?.let { EduAcademic.applyLanguage(it, language).first }.orEmpty()
+    }
+    val visibleCourses = remember(courses, excluded) { courses.filter { it.nodeId !in excluded } }
+    val plan = remember(visibleCourses) { planByTerm(visibleCourses) }
+    val directions = remember(data, visibleCourses) {
+        data?.let { directionModules(it, visibleCourses) }.orEmpty()
+    }
+    // 每个模块的课程筛选结果（模块数 × 课程数的重复扫描，必须缓存）
+    val coursesByModule = remember(visibleCourses, query, statusFilter, sortMode) {
+        shownModules.associate { it.id to filterCourses(visibleCourses, it.id, query, statusFilter, sortMode) }
+    }
 
     DocumentPageScaffold(title = "学业分析", onBack = onBack) { scrollBehavior, _ ->
         QingdanWidthLimited {
@@ -239,7 +253,7 @@ fun EduAcademicPage(onBack: () -> Unit) {
                                     )
                                 }
                                 Spacer(Modifier.height(12.dp))
-                                val plan = planByTerm(visibleCourses)
+                                val plan = plan
                                 if (plan.isEmpty()) {
                                     Text(
                                         if (scraping) "正在抓课程明细 ${scrapeDone}/${scrapeTotal}…"
@@ -303,7 +317,7 @@ fun EduAcademicPage(onBack: () -> Unit) {
                     }
 
                     // ── 方向二选一 ───────────────────────
-                    val directions = directionModules(data!!, visibleCourses)
+                    val directions = directions
                     if (directions.size >= 2) {
                         item {
                             SmallTitle("方向二选一")
@@ -412,7 +426,7 @@ fun EduAcademicPage(onBack: () -> Unit) {
                                         overrideRequired = if (depth == 0 && module.required <= 0.0) analysis.totalRequired else null,
                                         hasChildren = hasKids,
                                         courses = if (hasKids) emptyList() else {
-                                            filterCourses(visibleCourses, module.id, query, statusFilter, sortMode)
+                                            coursesByModule[module.id].orEmpty()
                                         },
                                         expanded = module.id in expandedModules,
                                         onToggle = {

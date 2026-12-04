@@ -3,6 +3,7 @@ package com.haooz.chedule.qingdan
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -59,17 +60,23 @@ class QdMinimalPalette(
 
 @Composable
 fun rememberQdMinimalPalette(): QdMinimalPalette {
+    // 性能：本函数在清单侧有 29 处调用点，几乎每一帧都会被读到。原来每次重组都
+    // new 一个 QdMinimalPalette（普通 class，无 equals），下游凡是把它当参数的
+    // Composable 都会因「参数变了」被迫重组；改成按当前色板 remember 后，同一套
+    // 色板下实例恒定，切风格/切深浅才重建。
     val s = NexioTheme.colorScheme
-    return QdMinimalPalette(
-        bg = s.background,
-        ink = s.onSurface,
-        ink2 = s.onSurfaceVariant,
-        ink3 = s.onSurfaceVariantActions,
-        hairline = s.dividerLine,
-        frame = s.outline,
-        surfaceAlt = s.surfaceContainerHigh,
-        accent = s.error,
-    )
+    return remember(s) {
+        QdMinimalPalette(
+            bg = s.background,
+            ink = s.onSurface,
+            ink2 = s.onSurfaceVariant,
+            ink3 = s.onSurfaceVariantActions,
+            hairline = s.dividerLine,
+            frame = s.outline,
+            surfaceAlt = s.surfaceContainerHigh,
+            accent = s.error,
+        )
+    }
 }
 
 /**
