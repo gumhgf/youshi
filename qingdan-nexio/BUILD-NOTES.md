@@ -3923,3 +3923,60 @@ v0.6.7 只解析了页面 HTML 里的**学分树**，课程名、学分、成绩
   「大学外语类 → 大学外语Ⅳ(日语)」；课程详情弹窗数据完整。
 - 搜索框输入 `BK129` 出现「没有匹配的课程」（文案正确、输入法与焦点正常）。
 - 自动登录/手动登录只验到「入口打开、网页能加载」，登录动作未跑（需用户输入密码）。
+
+## v0.6.9（versionCode 52）— 备注预览 + Markdown 勾选 + 学业分析入备份 + 第一批性能优化
+
+产物 `qingdan-nexio-step1-0.6.9.apk`，7,759,845 B，sha256
+`a1ab050a34dba4a5993be1005c6978ebc02c852248e566168f684becaab71466`，证书
+`7b69bf55…a0d8`（与 v0.6.8 同一把，可覆盖安装）；aapt2 复验 versionCode 52 /
+versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
+
+### A. 备注：既有任务默认进预览
+
+打开已有任务（备注非空）时 `notePreview` 默认 true，直接看渲染结果；新任务仍从编辑态开始。
+预览正文字号统一 15sp（与编辑态对齐）。（`TaskEditSheet.notePreview`）
+
+### B. Markdown 待办项在预览态可点勾选
+
+预览里的 `- [ ] / - [x]` 渲染成真复选框（方框 22dp、整块命中区 40dp），点击经
+`TaskEditSheet.toggleNoteTask` 回写对应行并走 `applyNoteEdit` 进撤销历史（`QingdanMarkdown`）。
+
+### C. 学业分析纳入备份
+
+`EduAcademic.exportBackup / importBackup`：把 `academic + courses` 落到 `qingdan.edu` 段；
+导出时 `academic.remove("studentId")`——学号只是抓课程明细的请求参数，恢复后由
+`fetchCourses` 回退重抓，不把学号带进备份包（`QingdanBackupV2` 第 737 / 1019 行调用）。
+
+### D. 编辑页弹窗下移补间
+
+`BlurBottomSheet` 收键盘时由硬切改写为 160ms `tween` 位移，缓解收起键盘那一下的跳变。
+
+### E. 第一批性能优化（不改行为）
+
+- 数据模型：`QdList / QdFolder / QdTag / QdSubtask / QdTaskSession / QdAttachment / QdHabit /
+  QdCountdown / QdTemplate / QdFocusSession / QdTask` 等 11 个数据类加 `@Immutable`；
+- 极简色板：`rememberQdMinimalPalette()` 改为按当前色板 `remember`，同色板不再反复构造；
+- 学业分析：`analyze / excludedModules / shownModules / visibleCourses / directions` 全部
+  `remember(data | language | courses)` 缓存；
+- 列表：时间线 / 看板 / 四象限 / 当日任务的过滤、分组、排序 `remember`；
+- Markdown：解析按输入缓存；日期格式串提为常量。
+
+### 构建 / 签名说明（本机环境，非业务代码）
+
+- 仓库已迁到 `~/Projects/youshi-build`；`keystore.properties` 的 `RELEASE_STORE_FILE` 原指向
+  `~/Downloads/youshi/signing/…`（迁移后失效，Gradle 判为无签名 → 出 unsigned）。已改指
+  `~/Projects/youshi/signing/qingdan-debug.keystore`。本次用 `apksigner` 对 unsigned APK
+  手工签名，证书 SHA-256 `7b69bf55…a0d8` 与历史一致；后续 `assembleRelease` 会走 Gradle 签名。
+- 依赖下载：本地 maven shim 的 central/google 上游原走 repo1/dl.google（国际线路
+  2.5–8s/artifact、大量 SSL 重试），已切阿里云镜像（0.47s/artifact）。属本机工具（gitignore），
+  不进仓库。
+
+### 未真机验证（设备未连接）
+
+本版仅完成构建 / 签名级验证；`adb devices` 为空。装机后需回归：
+
+1. 已有任务有备注 → 默认进预览、字号 15sp；
+2. 预览态点 Markdown `- [ ]` 勾选 → 回写 + 可撤销；
+3. 备份导出/导入含学业分析，且导出包内无学号；
+4. 编辑页收键盘不再顿一下；
+5. 列表滑动 / 看板 / 时间线功能与改动前一致（性能优化不应改变行为）。
