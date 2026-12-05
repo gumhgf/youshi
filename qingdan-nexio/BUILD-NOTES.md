@@ -4049,3 +4049,28 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 - 正解是「滑入期只渲染轻量、落位后再挂重内容」（复刻 CourseDetailSheet 的
   错峰浮现思路），需把编辑页 ~2600 行正文抽成独立 composable，风险较大，
   留待单独一轮。
+
+## v0.6.12（versionCode 55）— 清单/学业接入 MCP 工具
+
+在既有本地 MCP 服务（`127.0.0.1:26611/mcp`）上新增两类工具，课表工具不变。
+
+清单（读+写；写走「先预览再 confirm」，写后可用 `undo_last_change` 撤销）：
+- `qd_lists` 列清单及待办/总数
+- `qd_tasks` 查任务（清单/截止日期/完成态/关键词）
+- `qd_task` 单条详情（含备注、子任务）
+- `qd_add_task` / `qd_update_task` / `qd_set_done` / `qd_move_task` / `qd_delete_task`
+
+学业（只读）：
+- `edu_grades` 成绩明细；`edu_analysis` GPA/加权均分/学分/模块进度；`edu_courses` 学分树课程明细
+
+实现要点：
+- 新增 `mcp/McpQingdanTools.kt`：直接调 SQLDelight 查询同步落库；撤销用「各操作各自的逆操作」
+  （而非整表删/插——后者会因 FK 级联把子任务/标签/提醒一起删掉，撤销反丢数据）。
+- 新增 `mcp/McpAcademicTools.kt`：`EduGradeRepo` / `EduGradeAnalysis` / `EduAcademic` 只读。
+- 新增 `mcp/McpUndo.kt`：课表/清单写操作共用的「最后撤销」注册表；`undo_last_change` 两者都生效。
+- `McpLocalServer`：`start(context)` 注入 `applicationContext`；`callTool` 先分发 `qd_*`/`edu_*`
+  （不认领则回落课表）；补全套 JSON schema。`McpToolCatalog` 新增 11 条描述；`McpForegroundService`
+  启动传 `this`。
+- 复用既有查询 `setTaskDeletedAt`（软删）；无需改 schema。
+
+状态：**编译 + `assembleRelease` 通过；因设备中途断连，尚未装机真机验证**（工具调用待测）。

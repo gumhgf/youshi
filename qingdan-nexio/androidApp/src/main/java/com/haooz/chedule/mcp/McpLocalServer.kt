@@ -1,5 +1,6 @@
 package com.haooz.chedule.mcp
 
+import android.content.Context
 import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.JsonArray
@@ -49,15 +50,18 @@ object McpLocalServer {
     @Volatile
     private var serverSocket: ServerSocket? = null
 
+    /** 应用上下文：清单/学业工具要读本地库与缓存文件（由前台服务启动时注入）。 */
+    @Volatile
+    var appContext: Context? = null
+        private set
+
     val isRunning: Boolean get() = serverSocket != null
 
     private val pendingWrites = mutableMapOf<String, PendingWrite>()
 
-    /** 最近一次修改：描述 + 回滚动作。 */
-    private var lastUndo: Pair<String, () -> String>? = null
-
-    /** 幂等启动：重复调用不会重复占用端口。 */
-    fun start() {
+    /** 幂等启动：重复调用不会重复占用端口。传入 context 以启用清单/学业工具。 */
+    fun start(context: Context? = null) {
+        if (context != null) appContext = context.applicationContext
         if (serverSocket != null) return
         try {
             val socket = ServerSocket(
@@ -349,6 +353,75 @@ object McpLocalServer {
             emptyList(),
         )
 
+        // ── 清单（qd_*）──
+        "qd_lists" -> schema(emptyList(), emptyList())
+        "qd_tasks" -> schema(
+            listOf(
+                "list" to prop("string", "清单名或 id，省略=全部"),
+                "date" to prop("string", "截止日期 YYYY-MM-DD"),
+                "done" to prop("boolean", "true 仅已完成 / false 仅未完成"),
+                "query" to prop("string", "标题/备注关键词"),
+                "limit" to prop("integer", "最多条数，默认 50"),
+            ),
+            emptyList(),
+        )
+        "qd_task" -> schema(
+            listOf("task_id" to prop("string", "任务 id")),
+            listOf("task_id"),
+        )
+        "qd_add_task" -> writeSchema(
+            listOf(
+                "title" to prop("string", "任务标题"),
+                "list" to prop("string", "清单名或 id，省略=第一个清单"),
+                "note" to prop("string", "备注（支持 Markdown）"),
+                "due_date" to prop("string", "截止日期 YYYY-MM-DD"),
+                "due_time" to prop("string", "截止时间 HH:MM"),
+                "priority" to prop("integer", "优先级 0-3，默认 0"),
+            ),
+            listOf("title"),
+        )
+        "qd_update_task" -> writeSchema(
+            listOf(
+                "task_id" to prop("string", "任务 id"),
+                "title" to prop("string", "新标题"),
+                "note" to prop("string", "新备注"),
+                "priority" to prop("integer", "新优先级 0-3"),
+                "due_date" to prop("string", "新截止日期 YYYY-MM-DD"),
+                "due_time" to prop("string", "新截止时间 HH:MM"),
+                "clear_due" to prop("boolean", "true 清空截止日期/时间"),
+            ),
+            listOf("task_id"),
+        )
+        "qd_set_done" -> writeSchema(
+            listOf(
+                "task_id" to prop("string", "任务 id"),
+                "done" to prop("boolean", "true 完成 / false 取消，默认 true"),
+            ),
+            listOf("task_id"),
+        )
+        "qd_move_task" -> writeSchema(
+            listOf(
+                "task_id" to prop("string", "任务 id"),
+                "list" to prop("string", "目标清单名或 id"),
+            ),
+            listOf("task_id", "list"),
+        )
+        "qd_delete_task" -> writeSchema(
+            listOf("task_id" to prop("string", "任务 id")),
+            listOf("task_id"),
+        )
+
+        // ── 学业（edu_*）──
+        "edu_grades" -> schema(emptyList(), emptyList())
+        "edu_analysis" -> schema(emptyList(), emptyList())
+        "edu_courses" -> schema(
+            listOf(
+                "query" to prop("string", "课程名/课程代码关键词"),
+                "limit" to prop("integer", "最多条数，默认 200"),
+            ),
+            emptyList(),
+        )
+
         else -> schema(emptyList(), emptyList())
     }
 
@@ -383,6 +456,11 @@ object McpLocalServer {
     }
 
     private fun callTool(name: String, args: JsonObject): String {
+        // 清单 / 学业工具（各自不认领时返回 null，落回课表分发）
+        appContext?.let { ctx ->
+            McpQingdanTools.handle(name, args, ctx)?.let { return it }
+            McpAcademicTools.handle(name, args, ctx)?.let { return it }
+        }
         val repository = CourseRepository()
         val today = todayLocalDate()
         return when (name) {
@@ -464,7 +542,7 @@ object McpLocalServer {
                 holidays = runCatching { HolidayManager.loadAllByYear() }.getOrDefault(emptyMap()),
             )
             val result = pending.action()
-            lastUndo = pending.summary to {
+            McpUndo.last = {
                 repository.saveCourses(snapshot.courses)
                 snapshot.holidays.forEach { (year, entries) -> HolidayManager.save(year, entries) }
                 okJson("已撤销：${pending.summary}")
@@ -498,12 +576,8 @@ object McpLocalServer {
         pendingWrites.entries.removeAll { now - it.value.createdAt > PENDING_TTL_MS }
     }
 
-    private fun undoLastChange(): String {
-        val undo = lastUndo ?: throw IllegalArgumentException("没有可撤销的修改")
-        val result = undo.second()
-        lastUndo = null
-        return result
-    }
+    private fun undoLastChange(): String =
+        McpUndo.undo() ?: throw IllegalArgumentException("没有可撤销的修改")
 
     private fun okJson(summary: String, detail: JsonObject? = null): String =
         gson.toJson(JsonObject().apply {

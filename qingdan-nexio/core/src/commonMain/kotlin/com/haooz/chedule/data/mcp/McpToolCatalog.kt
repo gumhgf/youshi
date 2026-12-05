@@ -91,5 +91,60 @@ object McpToolCatalog {
             descriptionZh = "撤销上一次修改。",
             descriptionEn = "Undo the last change.",
         ),
+        McpToolSpec(
+            name = "qd_lists",
+            descriptionZh = "列出所有清单及其待办/总数。",
+            descriptionEn = "List all task lists with todo/total counts.",
+        ),
+        McpToolSpec(
+            name = "qd_tasks",
+            descriptionZh = "查任务：可按清单、截止日期、完成态、关键词过滤。",
+            descriptionEn = "List tasks filtered by list, due date, done state or keyword.",
+        ),
+        McpToolSpec(
+            name = "qd_task",
+            descriptionZh = "查单条任务详情（含备注与子任务）。",
+            descriptionEn = "Get one task's detail incl. note and subtasks.",
+        ),
+        McpToolSpec(
+            name = "qd_add_task",
+            descriptionZh = "新增任务；先预览后确认。",
+            descriptionEn = "Add a task; preview then confirm.",
+        ),
+        McpToolSpec(
+            name = "qd_update_task",
+            descriptionZh = "修改任务的标题/备注/优先级/截止；先预览后确认。",
+            descriptionEn = "Edit a task's title/note/priority/due; preview then confirm.",
+        ),
+        McpToolSpec(
+            name = "qd_set_done",
+            descriptionZh = "完成或取消完成一个任务；先预览后确认。",
+            descriptionEn = "Complete or uncomplete a task; preview then confirm.",
+        ),
+        McpToolSpec(
+            name = "qd_move_task",
+            descriptionZh = "把任务移到另一个清单；先预览后确认。",
+            descriptionEn = "Move a task to another list; preview then confirm.",
+        ),
+        McpToolSpec(
+            name = "qd_delete_task",
+            descriptionZh = "删除任务（进垃圾桶）；先预览后确认。",
+            descriptionEn = "Delete a task (to trash); preview then confirm.",
+        ),
+        McpToolSpec(
+            name = "edu_grades",
+            descriptionZh = "查教务成绩明细。",
+            descriptionEn = "List exam grades.",
+        ),
+        McpToolSpec(
+            name = "edu_analysis",
+            descriptionZh = "学业分析：GPA、加权均分、学分、模块进度。",
+            descriptionEn = "Academic analysis: GPA, weighted score, credits, module progress.",
+        ),
+        McpToolSpec(
+            name = "edu_courses",
+            descriptionZh = "查学分树课程明细（课程名/学分/学期/成绩）。",
+            descriptionEn = "List academic course details (name/credit/term/score).",
+        ),
     )
 }

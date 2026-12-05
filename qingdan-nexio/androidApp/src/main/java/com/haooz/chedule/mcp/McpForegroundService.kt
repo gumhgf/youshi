@@ -38,7 +38,7 @@ class McpForegroundService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-        McpLocalServer.start()
+        McpLocalServer.start(this)
         McpServiceBridge.running = true
     }
 
