@@ -3980,3 +3980,39 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 3. 备份导出/导入含学业分析，且导出包内无学号；
 4. 编辑页收键盘不再顿一下；
 5. 列表滑动 / 看板 / 时间线功能与改动前一致（性能优化不应改变行为）。
+
+## v0.6.10（versionCode 53）— 修「键盘收起后工具栏两段下落 / 掉出屏幕再闪回」
+
+产物 `androidApp-release.apk`，7,750,642 B，覆盖安装 v0.6.9 保数据（证书 7b69bf55… 不变）。
+只动两处 + 版本号，无数据迁移（schema 保持 v13）。
+
+### 根因（真机录屏逐帧定位）
+
+用 `screenrecord` 60fps + 逐帧检测工具栏（8 个图标所在行）的 y 坐标：
+
+- 修复前：工具栏随键盘从 y≈1586 平滑下落到 2632，随后**向上回弹约 157px**
+  （正好 = 状态栏高 + 5dp = sheetOffset），再落到 2633 → 用户说的「两段」。
+- 只改卡片下移量（半修）后：工具栏落到底后**在 f60–f69 约 160ms 整排掉出屏幕**，
+  末帧才闪回 2633。
+- 真因不是单一「下移量」：是**卡片下移量**（`BlurBottomSheet` 的 `offset`，原为独立
+  160ms 补间）与**内容底部让位** `sheetBottomOverflow()`（原为 `ime>0 ? 0 : 状态栏+5dp`
+  的硬切换）**错帧**。二者在工具栏位置上本应相抵；硬切换在 ime==0 那一帧才补 full，
+  于是工具栏先被顶出屏幕、末帧再跳回。
+
+### 改法
+
+1. `nexioui/…/blurbottomsheet/BlurBottomSheet.kt`：卡片下移量改为随键盘 inset 连续缩放
+   `sheetOffset × (1 − ime/imeMax)`（`imeMax` 取本会话见过的最大键盘高度、只在变大时更新），
+   与根层 `imePadding`（逐帧跟随 `WindowInsets.ime`）同一条动画时间轴，不再独立补间。
+2. `qingdan/QingdanListPickSheet.kt` 的 `sheetBottomOverflow()`：同样改为连续缩放
+   `full × (1 − ime/imeMax)`，与卡片下移量始终相抵，工具栏只随键盘升降。
+3. `androidApp/build.gradle.kts`：versionCode 52→53、versionName 0.6.9→0.6.10。
+
+### 验证（真机 PKR110，极简深色，Gboard，`screenrecord` 60fps 逐帧）
+
+工具栏 **1586 → … → 2632 单调下落，掉出屏幕帧 = 0、向上回弹 = 0**；用户肉眼确认「修好了」。
+本版**未处理**编辑页打字掉帧（见 HANDOFF §4.B / 下一条待办）。
+
+### 附：数据修复
+
+测试期误把测试文本写入「模电作业」备注，已按原始两行恢复（61 字，`integrity_check = ok`）。

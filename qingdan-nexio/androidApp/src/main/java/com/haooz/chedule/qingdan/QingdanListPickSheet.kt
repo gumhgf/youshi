@@ -151,8 +151,16 @@ fun QingdanListPickSheet(
 internal fun sheetBottomOverflow(): Dp {
     if (isTabletWidth()) return 0.dp
     val density = LocalDensity.current
-    if (WindowInsets.ime.getBottom(density) > 0) return 0.dp
-    return WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 5.dp
+    val full = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 5.dp
+    // v0.6.10：与 BlurBottomSheet 的卡片下移量用同一条「随键盘 inset 连续缩放」的
+    // 曲线（原先是 ime>0 ? 0 : full 的硬切换）。这两个量在工具栏位置上本应相抵
+    // （工具栏只应随键盘升降）；硬切换会在键盘收完那一帧才补上 full，与卡片下移
+    // 错帧，导致工具栏先被顶到屏幕外、末帧再闪回底部。连续缩放后两者始终相抵。
+    val imePx = WindowInsets.ime.getBottom(density)
+    val holder = remember { FloatArray(1) }
+    if (imePx > holder[0]) holder[0] = imePx.toFloat()
+    val imeFraction = if (holder[0] > 0f) (imePx / holder[0]).coerceIn(0f, 1f) else 0f
+    return full * (1f - imeFraction)
 }
 
 /**

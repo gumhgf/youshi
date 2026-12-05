@@ -368,20 +368,29 @@ private fun BlurBottomSheetContent(
         // 卡片整体下移：全屏态时上沿落在状态栏下方，半屏态靠这段位移把底边溢出屏幕。
         val sheetOffsetDpValue = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 5.dp
 
-        // 0.6.9：下移量改为补间而非硬切。键盘升降时 offset 在
-        // 「0」与「状态栏高 + 5dp」之间瞬间跳变，会与卡片高度、
-        // 内容底部让位三者叠成一次可见的跳动（用户反馈「键盘收起
-        // 后高度不对、接着向下闪一下才正常」）。补间把这一帧的
-        // 硬切摊成 160ms 的位移，肉眼即平滑归位。
-        val animatedSheetOffset by animateDpAsState(
-            targetValue = if (imeBottomPx > 0) 0.dp else sheetOffsetDpValue,
-            animationSpec = tween(durationMillis = 160),
-            label = "sheetOffset",
-        )
+        // v0.6.10（修「键盘收起后工具栏两段下落」）：旧版把下移量做成独立的
+        // 160ms 补间（animateDpAsState），与键盘自身的升降动画——根层
+        // imePadding 逐帧跟随 WindowInsets.ime——是两条不同时间轴。真机
+        // 录屏逐帧实测工具栏：先随键盘平滑下落到 y≈2632，随后向上回弹约
+        // 157px（正好≈状态栏高 + 5dp = sheetOffset），再二次下落到 2633，
+        // 即用户说的「两段才归位」。
+        // 现改为：下移量随键盘 inset 连续缩放 = sheetOffset × (1 − ime/imeMax)，
+        // 与 imePadding 同一动画源、同一时间轴，键盘收起时是一次单调下落，
+        // 不再回弹。imeMax 取「本次会话见过的最大键盘高度」，只在变大时更新，
+        // 避免把动画中途的逐帧值当基线（那样比例恒为 1、下移量恒为 0）。
+        val imeMaxHolder = remember { FloatArray(1) }
+        if (imeBottomPx > imeMaxHolder[0]) imeMaxHolder[0] = imeBottomPx.toFloat()
+        val imeFraction = if (imeMaxHolder[0] > 0f) {
+            (imeBottomPx / imeMaxHolder[0]).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        val sheetOffsetNow = sheetOffsetDpValue * (1f - imeFraction)
         Box(
             modifier = sheetModifier
-                // 键盘弹起时取消状态栏让位下移，否则卡片底边会被再推到键盘之后
-                .offset(y = animatedSheetOffset)
+                // 键盘弹起时下移量按比例收到 0，卡片底边正好落在键盘顶边；
+                // 与 imePadding 同步收放，不再出现二次下落
+                .offset(y = sheetOffsetNow)
                 .align(Alignment.BottomCenter)
                 .then(
                     if (sheetMaxWidth != Dp.Unspecified) {
