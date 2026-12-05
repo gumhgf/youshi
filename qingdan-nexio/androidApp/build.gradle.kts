@@ -28,8 +28,8 @@ android {
         applicationId = "com.yier.qingdan.nexio"
         minSdk = 26
         targetSdk = 37
-        versionCode = 53
-        versionName = "0.6.10"
+        versionCode = 54
+        versionName = "0.6.11"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

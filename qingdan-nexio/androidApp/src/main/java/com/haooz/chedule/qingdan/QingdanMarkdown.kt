@@ -593,10 +593,13 @@ fun QingdanMarkdownText(
                         val boxColor = if (checked) scheme.primary else scheme.outline
                         val checkColor = scheme.onPrimary
                         val canToggle = onToggleTask != null && block.lineIndex >= 0
+                        // 复选框与项目符号同宽 22dp，不再用 40dp 命中盒——旧版会
+                        // 把正文右挤约 20dp、把单行任务行撑到 40dp 高，与普通
+                        // 项目符号（• 宽 22dp）对不齐（用户反馈大小/位置不对）。
                         Box(
                             Modifier
-                                .padding(top = 1.dp)
-                                .size(40.dp)
+                                .width(22.dp)
+                                .height(22.dp)
                                 .then(
                                     if (canToggle) {
                                         Modifier.clickable { onToggleTask?.invoke(block.lineIndex) }
@@ -604,24 +607,23 @@ fun QingdanMarkdownText(
                                         Modifier
                                     },
                                 ),
-                            contentAlignment = Alignment.TopStart,
+                            contentAlignment = Alignment.Center,
                         ) {
                             Box(
                                 Modifier
-                                    .padding(top = 8.dp)
-                                    .size(22.dp)
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .size(19.dp)
+                                    .clip(RoundedCornerShape(5.dp))
                                     .then(
                                         if (checked) {
                                             Modifier.background(scheme.primary)
                                         } else {
-                                            Modifier.border(1.5.dp, boxColor, RoundedCornerShape(6.dp))
+                                            Modifier.border(1.5.dp, boxColor, RoundedCornerShape(5.dp))
                                         },
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (checked) {
-                                    Canvas(Modifier.size(14.dp)) {
+                                    Canvas(Modifier.size(12.dp)) {
                                         val w = size.width
                                         val h = size.height
                                         val path = androidx.compose.ui.graphics.Path().apply {
@@ -656,7 +658,7 @@ fun QingdanMarkdownText(
                         color = if (checked) scheme.onSurfaceVariant else scheme.onSurface,
                         textDecoration = if (checked) TextDecoration.LineThrough else null,
                         modifier = Modifier
-                            .padding(start = if (isTask) 2.dp else 0.dp, top = if (isTask) 9.dp else 0.dp)
+                            .padding(start = if (isTask) 2.dp else 0.dp)
                             .weight(1f),
                     )
                 }

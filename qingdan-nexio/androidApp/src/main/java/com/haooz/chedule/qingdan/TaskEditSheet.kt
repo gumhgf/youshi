@@ -357,9 +357,12 @@ fun TaskEditSheet(
         val lines = noteField.text.split("\n").toMutableList()
         if (lineIndex !in lines.indices) return
         val raw = lines[lineIndex]
-        val m = Regex("""^([ \t]*[-*+]\s+\[)( |x|X)(])[ \t]*(.*)$""").matchEntire(raw) ?: return
+        val m = Regex("""^([ \t]*[-*+]\s+\[)([ xX])(])([ \t]*)(.*)$""").matchEntire(raw) ?: return
         val flipped = if (m.groupValues[2].lowercase() == "x") " " else "x"
-        lines[lineIndex] = m.groupValues[1] + flipped + m.groupValues[3] + m.groupValues[4]
+        // 必须保留 ] 与正文之间的空格：TASK_LINE 要求 `]\s+`，原来 [ \t]* 把空格吃掉，
+        // 勾上后这行不再被识别为待办（退化成普通项目符号）→ 只能勾不能取消。
+        val sep = m.groupValues[4].ifEmpty { " " }
+        lines[lineIndex] = m.groupValues[1] + flipped + m.groupValues[3] + sep + m.groupValues[5]
         applyNoteEdit(TextFieldValue(lines.joinToString("\n")), transform = true)
     }
     // 备注输入框的文本布局（拖拽落点 getOffsetForPosition 用）与根坐标
