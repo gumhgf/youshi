@@ -35,6 +35,7 @@ import com.haooz.chedule.qingdan.QingdanEduAcademicRoute
 import com.haooz.chedule.qingdan.QingdanEduLoginRoute
 import com.haooz.chedule.qingdan.QingdanEduLabRoute
 import com.haooz.chedule.shower.QingdanShowerRoute
+import com.haooz.chedule.qingdan.QingdanHomeCardsRoute
 import com.haooz.chedule.qingdan.QingdanEduGradesRoute
 import com.haooz.chedule.qingdan.QingdanEduRoute
 import com.haooz.chedule.qingdan.QingdanFocusRoute
@@ -124,6 +125,7 @@ fun AppRouteContent(
         AppRoute.QingdanEduAcademic -> QingdanEduAcademicRoute(router)
         AppRoute.QingdanEduLogin -> QingdanEduLoginRoute(router)
         AppRoute.QingdanShower -> QingdanShowerRoute(router)
+        AppRoute.QingdanHomeCards -> QingdanHomeCardsRoute(router)
         AppRoute.License -> LicenseRoute(router)
         AppRoute.PrivacyPolicy -> PrivacyPolicyRoute(router)
         AppRoute.Communication -> CommunicationRoute(router)

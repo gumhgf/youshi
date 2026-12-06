@@ -4107,3 +4107,15 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
   「添加」按钮挤出屏幕右侧（真机 dump 里习惯表单没有"添加"节点）。
 - 修法：两行改为 `horizontalScroll` 可横滚；颜色色块放进 `weight(1f)` 可滚区域、「添加」按钮固定可见。
 - 验证：真机 dump 习惯表单「添加」位于 [1011,1140]（屏内），倒数日表单「添加」[1011,1882] 正常。
+
+## v0.6.15（versionCode 58）— IA Step 2：首页组件（可显隐 + 排序）
+
+- 新增 `QdHomeCards`（AppStorage 存 order + enabled；`revision` 自增供首页订阅）。
+- 今日页注入区 `QingdanHostDayTasks` 改为按配置顺序/显隐渲染四张卡：当日任务 / 习惯打卡 /
+  倒数纪念日 / 今日专注（`HomeCard` + 各自行渲染）。
+- 新增管理页 `QingdanHomeCardsPage`（显示/隐藏 + 上移/下移，写盘即时生效）；路由
+  `AppRoute.QingdanHomeCards` + `AppRouteContent`/`TabletSettingsScreen` 分支；「我的」页加「首页组件」入口。
+- 验证：管理页开关/排序持久化通过；今日页卡片渲染正常（用户确认在顶部）。
+- **设计偏差（用户反馈）**：管理入口单独放「我的」不合理，应并入既有「界面管理」页（右上角更多→课表管理）。
+  该页在共享层 `ui-shared`（`CustomizeScheduleScreen`），清单/首页管理在 app 层，需加"注入槽"再二改整合——
+  列为下一步。

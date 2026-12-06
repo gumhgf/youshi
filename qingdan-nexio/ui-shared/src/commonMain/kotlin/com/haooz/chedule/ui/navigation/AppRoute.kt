@@ -296,6 +296,11 @@ sealed interface AppRoute {
         override val id: String get() = "qingdan_shower"
     }
 
+    /** 首页组件（IA Step 2）：选择显示/隐藏 + 排序，持久化。 */
+    data object QingdanHomeCards : AppRoute {
+        override val id: String get() = "qingdan_home_cards"
+    }
+
     companion object {
         /** 按 [id] 还原路由；未知 id 返回 null（版本回退/脏数据时由调用方兜底）。 */
         fun fromId(id: String): AppRoute? = when (id) {
@@ -351,6 +356,7 @@ sealed interface AppRoute {
             QingdanEduAcademic.id -> QingdanEduAcademic
             QingdanEduLogin.id -> QingdanEduLogin
             QingdanShower.id -> QingdanShower
+            QingdanHomeCards.id -> QingdanHomeCards
             else -> null
         }
     }

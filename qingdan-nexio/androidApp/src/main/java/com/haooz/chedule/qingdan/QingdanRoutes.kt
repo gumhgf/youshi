@@ -111,6 +111,7 @@ fun QingdanMineRoute(router: AppRouter) {
                 onOpenDataManagement = { router.navigate(AppRoute.QingdanData) },
                 onOpenEdu = { router.navigate(AppRoute.QingdanEdu) },
                 onOpenShower = { router.navigate(AppRoute.QingdanShower) },
+                onOpenHomeCards = { router.navigate(AppRoute.QingdanHomeCards) },
                 habitCard = habitCard,
                 showerStatus = showerState.first,
                 showerActive = showerState.second,
@@ -119,6 +120,12 @@ fun QingdanMineRoute(router: AppRouter) {
             )
         }
     }
+}
+
+/** 「首页组件」管理页（IA Step 2）：选择显示/隐藏 + 排序（持久化）。 */
+@Composable
+fun QingdanHomeCardsRoute(router: AppRouter) {
+    QingdanHomeCardsPage(onBack = { router.popBack() })
 }
 
 

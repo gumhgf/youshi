@@ -3177,6 +3177,8 @@ fun MinePage(
     onOpenEdu: (() -> Unit)? = null,
     /** 洗澡（0.6.3）：趣智校园 · 余额/设备/用水状态（只读，不开阀）。 */
     onOpenShower: (() -> Unit)? = null,
+    /** 首页组件管理（IA Step 2）：选择首页显示哪些卡片 + 排序。 */
+    onOpenHomeCards: (() -> Unit)? = null,
     // ── IA Step 1：入口带状态（可空，旧调用点不传即走原静态文案）──
     /** 习惯/倒数日迷你卡数据（今日完成度 + 近7天热力 + 最近两个日子）。 */
     habitCard: MineHabitCard? = null,
@@ -3351,6 +3353,9 @@ fun MinePage(
                         }
                         if (onOpenDataManagement != null) {
                             MineNavRow("数据管理", "全量备份 · 导入恢复 · 自动备份", onOpenDataManagement)
+                        }
+                        if (onOpenHomeCards != null) {
+                            MineNavRow("首页组件", "选择/排序首页卡片", onOpenHomeCards)
                         }
                         if (onOpenEdu != null) {
                             MineNavRow(
