@@ -87,6 +87,8 @@ fun QingdanTabContent(
     repo: QingdanRepo,
     courses: List<Course>,
     backdrop: GlassBackdrop,
+    /** A 根治：宿主下发的「内容区录制修饰符」（layerBackdrop(qingdanContentBackdrop)）。只套在任务内容区，不含顶栏。 */
+    contentRecordModifier: Modifier = Modifier,
 ) {
     val tasks by repo.tasks.collectAsState()
     val lists by repo.lists.collectAsState()
@@ -437,6 +439,9 @@ fun QingdanTabContent(
       ) {
         QingdanWidthLimited {
           Box(Modifier.fillMaxSize()) {
+        // A：只把「内容区」（背景衬底 + TasksPage）录进清单内容层；顶栏 / 批量条 /
+        // 全部清单页都在录制层之外，避免顶栏玻璃采到含自身的组合层而自引用成环。
+        Box(Modifier.fillMaxSize().then(contentRecordModifier)) {
         // 清单背景色（0.4.4）：当前清单设了 bg_color 时，页面顶部垫一段
         // 该色的竖向渐变衬底（顶部淡、向下透尽），任务卡与顶栏浮在其上；
         // alpha 克制（亮 0.20 / 暗 0.16），不盖玻璃顶栏。未设背景的清单
@@ -488,6 +493,7 @@ fun QingdanTabContent(
             },
             onBatchVisibleIds = { batchVisibleIds = it },
         )
+        }
         if (batchMode) {
             // 批量顶栏（0.3.6）：替换常态顶栏——左 ✕ 退出，标题报已选数，
             // 右「全选」作用于当前视图作用域（TasksPage 回报告的可见 id）

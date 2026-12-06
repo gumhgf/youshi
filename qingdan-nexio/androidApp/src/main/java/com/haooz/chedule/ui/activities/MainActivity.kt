@@ -823,11 +823,12 @@ fun AndroidCourseScheduleApp(privacyConsented: Boolean) {
         // 【清单 fork·0.3.0 搬家步骤 2】清单主 tab 页体：与当日任务共用同一
         // QingdanRepo / 课表仓库（同一数据库连接），页体内的编辑弹窗同样挂
         // 根宿主 NexioPopupHost。backdrop 是宿主的 overlayGlassBackdrop。
-        qingdanTabContent = { hostBackdrop ->
+        qingdanTabContent = { hostBackdrop, recordModifier ->
             QingdanTabContent(
                 repo = qingdanRepo,
                 courses = qingdanSchedule.courses,
                 backdrop = hostBackdrop,
+                contentRecordModifier = recordModifier,
             )
         },
         updateController = remember { AndroidUpdateController(context) },

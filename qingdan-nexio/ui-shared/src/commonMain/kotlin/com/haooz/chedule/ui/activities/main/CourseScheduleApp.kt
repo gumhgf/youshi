@@ -171,7 +171,7 @@ fun CourseScheduleApp(
      * 空白，其他宿主不传即维持原行为。0.3.3 起平板 rail 也有清单页签（页序与手机
      * 一致：今日 0 / 清单 1 / 课表 2），此槽位在两种形态下都会被调用。
      */
-    qingdanTabContent: (@Composable (GlassBackdrop) -> Unit)? = null,
+    qingdanTabContent: (@Composable (GlassBackdrop, Modifier) -> Unit)? = null,
     updateController: UpdateController? = null,
     showUpdateSettings: Boolean = true,
 ) {

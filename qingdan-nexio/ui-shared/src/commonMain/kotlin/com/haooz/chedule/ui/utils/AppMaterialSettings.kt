@@ -59,7 +59,7 @@ object AppMaterialSettings {
         )
 
     /** 当前档位；组合期可读，写入走 [apply]。 */
-    var level: String by mutableStateOf(NONE)
+    var level: String by mutableStateOf(BEST)
 
     /**
      * 顶栏「真·渐进模糊」开关（默认开启）。
@@ -181,7 +181,7 @@ object AppMaterialSettings {
      */
     fun load() {
         val store = AppStorage.store(PREFS_NAME)
-        level = normalize(store.getString(KEY_APP_MATERIAL, NONE))
+        level = normalize(store.getString(KEY_APP_MATERIAL, BEST))
         trueProgressiveBlur = store.getBoolean(KEY_TRUE_PROGRESSIVE_BLUR, true)
     }
 

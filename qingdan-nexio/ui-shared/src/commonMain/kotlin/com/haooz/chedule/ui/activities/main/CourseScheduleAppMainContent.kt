@@ -870,10 +870,16 @@ internal fun CourseScheduleAppMainContent(
                                             Box(
                                                 Modifier
                                                     .fillMaxSize()
-                                                    .then(pageInsetModifier)
-                                                    .then(pageContentLayer(qingdanContentBackdrop)),
+                                                    .then(pageInsetModifier),
                                             ) {
-                                                qingdanTabContent?.invoke(overlayGlassBackdrop)
+                                                // A 根治：整页不再包录制层（否则清单页顶栏玻璃采到含
+                                                // 自身的组合层 → RenderNode 自引用成环）。只把内容区录制
+                                                // 下沉到 QingdanTabContent 内部（TasksPage 内容区），顶栏
+                                                // 回到录制层外，底栏采样区仍正对内容区。
+                                                qingdanTabContent?.invoke(
+                                                    overlayGlassBackdrop,
+                                                    pageContentLayer(qingdanContentBackdrop),
+                                                )
                                             }
                                         }
 

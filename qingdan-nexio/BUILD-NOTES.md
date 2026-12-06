@@ -4256,3 +4256,15 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 - 本版把默认风格/材质退回「极简/NONE」并恢复一次性迁移，保证升级/新装不崩；softglass 重入保护保留（无害）。
 - 验证：vivo 装 0.6.30 启动稳定（SIGSEGV=0，MainActivity resumed）。
 - 玻璃真修：需重构 backdrop 合成（只录背景、玻璃件不进录制区），作为独立专项，后续做。
+
+## v0.6.31（versionCode 74）— 玻璃渲染环根治（A 结构 + B 兜底），vivo 实测不崩
+
+- 根因（交叉验证）：`CourseScheduleAppMainContent.kt:874` 把**整页（含清单页顶栏）**包进 `pageContentLayer(qingdanContentBackdrop)`；
+  清单页顶栏 `ProgressiveBlurTopBar` 采的 `overlayGlassBackdrop` 组合层包含 `qingdanContentBackdrop` 本身 → 顶栏玻璃在自身录制区内采样自身层 → RenderNode 自引用 → RenderThread 爆栈。
+- A（根治）：去掉 874 整页录制包裹；`qingdanTabContent` 槽改 `(GlassBackdrop, Modifier)`，把「内容区录制修饰符」下沉到 `QingdanTabContent`，
+  只把**背景衬底 + TasksPage 内容区**包进 `layerBackdrop(qingdanContentBackdrop)`，**顶栏回到录制层外**；底栏采样区仍正对内容区（不回退 0.5.0 材质修复）。
+- B（兜底）：softglass `LayerBackdrop` 加 `isDrawingContentLayer`，覆盖 `LayerBackdropNode.draw()` 里 `contentOnlyCapture` 的 `drawLayer(graphicsLayer)` 直绘路径；
+  `LayerBackdrop.drawBackdrop` 在 `isRecordingContent || isDrawingContentLayer` 时跳过自绘。
+- 默认风格/材质恢复「玻璃/BEST」，移除 0.6.28 的强制极简迁移（环已根治，玻璃恢复默认）。
+- 实测（vivo V2005A/Android13，pm clear 全新玻璃）：启动、进清单、横滑切页、切今日/课表/我的 —— **pid 不变、总 SIGSEGV=0**（此前玻璃必崩）。
+- 遗留：rail 三页（设置/课管/切课表 1410/1453/1470）为同型「整页录制 + pane 采 chromeBackdrop」，平板专属，需平板真机验证后按 A 原则处理；本次未改（避免无验证改坏平板）。

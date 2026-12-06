@@ -126,12 +126,23 @@ private class LayerBackdropNode(
             if (recorded) {
                 backdrop.contentVersion++
                 if (backdrop.contentOnlyCapture) {
-                    if (rs != 1f) {
-                        withTransform({ scale(1f / rs, 1f / rs, Offset.Zero) }) {
+                    // B 兜底：绘制期重入检测。若本层的直绘已经在进行（重入 = 层里含"画本层"的节点），
+                    // 退回 drawContent() 直绘内容，绝不再把本层画一遍，切断 RenderNode 自引用环。
+                    if (backdrop.isDrawingContentLayer) {
+                        drawContent()
+                        return
+                    }
+                    backdrop.isDrawingContentLayer = true
+                    try {
+                        if (rs != 1f) {
+                            withTransform({ scale(1f / rs, 1f / rs, Offset.Zero) }) {
+                                drawLayer(backdrop.graphicsLayer)
+                            }
+                        } else {
                             drawLayer(backdrop.graphicsLayer)
                         }
-                    } else {
-                        drawLayer(backdrop.graphicsLayer)
+                    } finally {
+                        backdrop.isDrawingContentLayer = false
                     }
                     return
                 }

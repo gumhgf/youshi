@@ -68,6 +68,9 @@ class LayerBackdrop internal constructor(
      */
     internal var isRecordingContent: Boolean = false
 
+    /** 正在把本层作为内容「直绘」（contentOnlyCapture 的 drawLayer(graphicsLayer) 路径）过程中。 */
+    internal var isDrawingContentLayer: Boolean = false
+
     internal var layerCoordinates: LayoutCoordinates? by mutableStateOf(null)
 
     private var inverseLayerScope: InverseLayerScope? = null
@@ -79,8 +82,8 @@ class LayerBackdrop internal constructor(
     ) {
         val coordinates = coordinates ?: return
         val layerCoordinates = layerCoordinates ?: return
-        // 重入保护：正在录制本层内容时，内部元素不得再绘制本层（否则 RenderNode 自引用成环）。
-        if (isRecordingContent) return
+        // 重入保护：正在录制本层内容、或正在直绘本层时，内部元素不得再绘制本层（否则 RenderNode 自引用成环）。
+        if (isRecordingContent || isDrawingContentLayer) return
         withTransform({
             if (layerBlock != null) {
                 with(obtainInverseLayerScope()) { inverseTransform(density, layerBlock) }

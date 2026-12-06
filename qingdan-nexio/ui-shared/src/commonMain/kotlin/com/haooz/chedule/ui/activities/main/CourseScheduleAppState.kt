@@ -260,7 +260,7 @@ class CourseScheduleAppState {
      * 参数是弹窗/顶栏玻璃的采样层（宿主 overlayGlassBackdrop），页体内的编辑弹窗
      * 与顶栏都采它，与原版页面同一口径。
      */
-    var qingdanTabContent: (@Composable (GlassBackdrop) -> Unit)? = null
+    var qingdanTabContent: (@Composable (GlassBackdrop, Modifier) -> Unit)? = null
     var updateController: UpdateController? = null
     var showUpdateSettings: Boolean = true
 
