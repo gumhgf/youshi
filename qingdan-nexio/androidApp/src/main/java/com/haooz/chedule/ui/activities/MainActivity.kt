@@ -221,18 +221,18 @@ class MainActivity : ComponentActivity() {
         // 提醒调度与超级岛 Shizuku 初始化与首帧无关，放到 IO，不抢主线程
         val appContext = applicationContext
         kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
-            CourseReminderHelper.startReminderService(appContext)
-            IslandNotificationHelper.init(appContext)
+            runCatching { CourseReminderHelper.startReminderService(appContext) }
+            runCatching { IslandNotificationHelper.init(appContext) }
             // 任务提醒（0.4.0）：冷启动按库里现状整体重排一次，兜住闹钟被
             // 系统清掉又没等到开机广播的窗口（强杀/清数据外的常规路径）
-            com.haooz.chedule.qingdan.QdReminderScheduler.rescheduleAllFromDb(appContext)
+            runCatching { com.haooz.chedule.qingdan.QdReminderScheduler.rescheduleAllFromDb(appContext) }
             // 通知栏快捷添加（0.4.7）：开关开着时补发常驻通知（被清掉后
             // 下次打开 app 恢复，口径见 QdQuickAdd.sync）
-            com.haooz.chedule.qingdan.QdQuickAdd.sync(appContext)
+            runCatching { com.haooz.chedule.qingdan.QdQuickAdd.sync(appContext) }
             // 自动备份（0.5.8）：开关开 + 距上次 ≥24h 才组装一份全量包
             // 写进用户选的目录并轮转；关/未到期/授权失效都在函数内收口，
             // 失败只记标记（数据管理页红字提示），不打扰启动
-            com.haooz.chedule.qingdan.QingdanBackupV2.checkAutoBackupOnStartup(appContext)
+            runCatching { com.haooz.chedule.qingdan.QingdanBackupV2.checkAutoBackupOnStartup(appContext) }
         }
 
         // 【清单 fork·搬家阶段 0】跳过原版首启隐私引导：引导里展示的是原作者
