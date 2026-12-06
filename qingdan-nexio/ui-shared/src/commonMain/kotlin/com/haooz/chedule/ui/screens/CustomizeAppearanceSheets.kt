@@ -361,10 +361,13 @@ internal fun CustomizeSheetContent(
     onTodayViewModeChange: (TodayViewMode) -> Unit,
     fallbackBackdrop: GlassBackdrop,
     dropdownColors: DropdownColors,
+    /** 0=外观（视觉） 1=功能（显示/视图），用于把两类分开渲染。 */
+    mode: Int = 0,
 ) {
     val config = draft.config
     val isWeekView = scheduleViewMode == ScheduleViewMode.WEEK
 
+    if (mode == 0) {
     SmallTitle(text = "外观")
     SheetCard {
         Column {
@@ -465,7 +468,9 @@ internal fun CustomizeSheetContent(
             )
         }
     }
+    }
 
+    if (mode == 1) {
     SmallTitle(text = "功能")
     SheetCard {
         Column {
@@ -539,5 +544,6 @@ internal fun CustomizeSheetContent(
                 onCheckedChange = { checked -> draft.update { it.copy(showBreakDividers = checked) } }
             )
         }
+    }
     }
 }

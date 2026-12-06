@@ -10,6 +10,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -107,6 +108,7 @@ import com.haooz.nexioui.motion.CustomizePageEasing
 import com.haooz.nexioui.navigationback.NavigationBackHandlerFor
 import com.haooz.nexioui.progressindicator.InfiniteProgressIndicator
 import com.haooz.nexioui.scaffold.Scaffold
+import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.window.addScreenCornerRect
 import com.haooz.nexioui.window.isTabletWidth
@@ -306,6 +308,7 @@ fun CustomizeScheduleScreen(
 
     var showEffectSheet by remember { mutableStateOf(false) }
     var showCustomizeSheet by remember { mutableStateOf(false) }
+    var settingsTab by remember { mutableStateOf(0) }
     var showApplyLoading by remember { mutableStateOf(false) }
     LaunchedEffect(isApplyingCustomize) {
         if (isApplyingCustomize) showApplyLoading = false
@@ -596,9 +599,8 @@ fun CustomizeScheduleScreen(
                     fallbackBackdrop = glassBackdrop,
                     onDismiss = { showCustomizeSheet = false },
                 ) {
-                    if (previewPage != 1 && extraSections != null) {
-                        extraSections.invoke()
-                    } else {
+                    SettingsTabBar(selected = settingsTab, onSelect = { settingsTab = it })
+                    if (previewPage == 1) {
                         CustomizeSheetContent(
                             draft = draft,
                             scheduleViewMode = scheduleViewMode,
@@ -607,7 +609,19 @@ fun CustomizeScheduleScreen(
                             onTodayViewModeChange = onTodayViewModeChange,
                             fallbackBackdrop = glassBackdrop,
                             dropdownColors = dropdownColors,
+                            mode = settingsTab,
                         )
+                    } else {
+                        if (settingsTab == 1 && extraSections != null) {
+                            extraSections.invoke()
+                        } else {
+                            NexioText(
+                                text = if (settingsTab == 0) "今日页暂无外观项" else "今日页暂无功能项",
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                fontSize = 13.sp,
+                            )
+                        }
                     }
                 }
             }
@@ -1006,6 +1020,35 @@ private fun PreviewPageSwitch(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsTabBar(selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SettingsTabPill(label = "外观", selected = selected == 0) { onSelect(0) }
+        SettingsTabPill(label = "功能", selected = selected == 1) { onSelect(1) }
+    }
+}
+
+@Composable
+private fun SettingsTabPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    val scheme = NexioTheme.colorScheme
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) scheme.primary else scheme.surfaceContainerHigh)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+    ) {
+        NexioText(
+            text = label,
+            color = if (selected) scheme.onPrimary else scheme.onSurface,
+            fontSize = 13.sp,
+        )
     }
 }
 

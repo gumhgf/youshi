@@ -4172,3 +4172,13 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
   - `extra_open_academic` → `AppRoute.QingdanEduAcademic`（本次新增）
 - 验证：`am start --ez extra_open_academic true` 成功打开学业分析页（毕业进度/GPA）；洗澡同机制。
 - 同时**回退**了上一轮未接切换 UI 的外观/功能 mode 拆分（避免功能项消失）。
+
+## v0.6.22（versionCode 65）— 当前页设置：外观/功能分开（可切换、按页隔离）
+
+- `CustomizeSheetContent` 增 `mode`（0=外观 1=功能），把课表项分成两组：
+  外观=卡片高度/圆角/内容对齐/文字颜色/文字缩放/节次时间缩放；
+  功能=显示教室/教师/视图方式(课表/今日)/周次网格线/分界带。
+- `CustomizeScheduleScreen` 面板顶部加「外观 | 功能」切换条（`SettingsTabBar`），按当前预览页渲染：
+  课表 → 对应组；今日 → 功能=首页组件(注入)，外观=空提示。
+- 验证（真机）：课表「当前页设置」外观 tab 显示卡片高度/圆角；功能 tab 显示 显示教师/课表视图/今日页视图。
+- 待做：多页设置独立+一键跟随同步、效果页按页隔离、顶部清单预览页+清单个性化。
