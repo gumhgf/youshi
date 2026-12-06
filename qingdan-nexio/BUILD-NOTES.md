@@ -4131,3 +4131,13 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
   `MainActivity` 通过 `customizeExtraSections` 注入（用 `LocalAppRouter` 取 router）。
 - 撤掉「我的 → 首页组件」单独入口（管理回到首页→更多→课表管理→界面管理）。
 - 状态：编译 + `assembleRelease` 通过；**设备 USB 反复断连，未装机验证**。
+
+## v0.6.17（versionCode 60）— 外观设置：当前页设置按预览页隔离
+
+- 「课表外观」菜单/页名文案 → **「外观设置」**（ChromeStr / SchedStr）。
+- 底部「自定义」→ **「当前页设置」**（SchedStr.customize 文案）；面板内容按顶部预览页隔离：
+  预览「今日」→ 首页组件（`QingdanCustomizeSection` 注入）；预览「课程表」→ 现有课程卡片设置。
+  （`CustomizeScheduleScreen`：`previewPage != 1 && extraSections != null` 时渲染注入区，否则课程设置。）
+- 首页组件区重做：去掉误加的「清单管理」链接，改为清爽列表行（行高48/分隔线/胶囊"显示·隐藏"开关/上下移）。
+- 验证（真机）：今日预览→面板显示首页组件四卡开关；课程表预览→面板显示课程卡片高度/圆角/对齐。按页隔离成立。
+- 未完成（下一增量）：顶部**新增「清单」预览页** + 清单页个性化（要连清单预览渲染一起做）。

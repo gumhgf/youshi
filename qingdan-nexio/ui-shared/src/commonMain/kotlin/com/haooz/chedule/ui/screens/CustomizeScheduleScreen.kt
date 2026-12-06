@@ -596,16 +596,19 @@ fun CustomizeScheduleScreen(
                     fallbackBackdrop = glassBackdrop,
                     onDismiss = { showCustomizeSheet = false },
                 ) {
-                    CustomizeSheetContent(
-                        draft = draft,
-                        scheduleViewMode = scheduleViewMode,
-                        onScheduleViewModeChange = onScheduleViewModeChange,
-                        todayViewMode = todayViewMode,
-                        onTodayViewModeChange = onTodayViewModeChange,
-                        fallbackBackdrop = glassBackdrop,
-                        dropdownColors = dropdownColors,
-                    )
-                    extraSections?.invoke()
+                    if (previewPage != 1 && extraSections != null) {
+                        extraSections.invoke()
+                    } else {
+                        CustomizeSheetContent(
+                            draft = draft,
+                            scheduleViewMode = scheduleViewMode,
+                            onScheduleViewModeChange = onScheduleViewModeChange,
+                            todayViewMode = todayViewMode,
+                            onTodayViewModeChange = onTodayViewModeChange,
+                            fallbackBackdrop = glassBackdrop,
+                            dropdownColors = dropdownColors,
+                        )
+                    }
                 }
             }
         }

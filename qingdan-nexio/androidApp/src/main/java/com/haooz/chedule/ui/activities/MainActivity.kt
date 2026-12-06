@@ -806,10 +806,7 @@ fun AndroidCourseScheduleApp(privacyConsented: Boolean) {
         // IA 二改：把「首页组件 / 清单管理」注入到「界面管理（更多→课表管理）」定制面板底部，
         // 管理首页的设置回到首页路径，不再单独开页。
         customizeExtraSections = {
-            val router = LocalAppRouter.current
-            com.haooz.chedule.qingdan.QingdanCustomizeSection(
-                onOpenLists = { router.navigate(AppRoute.QingdanLists) },
-            )
+            com.haooz.chedule.qingdan.QingdanCustomizeSection()
         },
         // 【清单 fork·0.3.0 搬家步骤 2】清单主 tab 页体：与当日任务共用同一
         // QingdanRepo / 课表仓库（同一数据库连接），页体内的编辑弹窗同样挂

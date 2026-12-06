@@ -57,7 +57,7 @@ object ChromeStr {
     val jumpToWeek = L("跳转周数", "Jump to Week")
     val jumpToDate = L("跳转日期", "Jump to Date")
     val courseManage = L("课程管理", "Course Management")
-    val scheduleAppearance = L("课表外观", "Appearance")
+    val scheduleAppearance = L("外观设置", "Appearance")
     val todayIsDow = L("今天是%s", "Today is %s")
 
     // ── 主内容层 ──

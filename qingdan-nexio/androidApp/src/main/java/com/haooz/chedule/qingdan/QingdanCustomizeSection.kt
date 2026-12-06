@@ -2,7 +2,6 @@ package com.haooz.chedule.qingdan
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,14 +27,13 @@ import com.haooz.chedule.ui.components.text.material.Text
 import com.haooz.nexioui.theme.NexioTheme
 
 /**
- * 注入到「界面管理（CustomizeScheduleScreen 定制面板）底部」的扩展分区（IA 二改）：
- * 首页组件显隐/排序（内联，写盘即时生效）+ 清单管理入口。
+ * 注入到「外观设置 → 当前页设置（预览页=今日）」的分区：首页组件显隐/排序。
  *
- * 这样「管理首页的设置」就回到「更多 → 课表管理 → 界面管理」这条首页路径里，
- * 不再需要单独的管理页/单独入口。
+ * 只在预览「今日」页时出现（课程表页显示课表卡片设置）；改一处即写盘并触发首页重组。
+ * 用与全站设置一致的列表行语言（标题 + 说明 + 行高 48 + 分隔线 + 胶囊开关）。
  */
 @Composable
-fun QingdanCustomizeSection(onOpenLists: () -> Unit) {
+fun QingdanCustomizeSection() {
     val scheme = NexioTheme.colorScheme
     var order by remember { mutableStateOf(QdHomeCards.order()) }
     var enabled by remember { mutableStateOf(QdHomeCards.enabled()) }
@@ -56,76 +54,68 @@ fun QingdanCustomizeSection(onOpenLists: () -> Unit) {
         QdHomeCards.setEnabled(set)
     }
 
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(scheme.surfaceContainerHigh)
-            .padding(16.dp),
-    ) {
-        Text("首页组件", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text("首页组件", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
         Text(
-            "选择显示/排序今日首页的卡片；隐藏的仍可从「我的」进入",
+            "选择今日首页显示哪些卡片，并调整先后顺序",
             fontSize = 11.5.sp,
             color = scheme.onSurfaceVariantSummary,
-            modifier = Modifier.padding(top = 2.dp),
+            modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
         )
-        Spacer(Modifier.height(8.dp))
         order.forEachIndexed { index, id ->
             val on = id in enabled
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                Modifier.fillMaxWidth().height(48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(QdHomeCards.label(id), fontSize = 13.5.sp, color = scheme.onSurface, modifier = Modifier.weight(1f))
+                Text(
+                    QdHomeCards.label(id),
+                    fontSize = 14.sp,
+                    color = scheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
                 Text(
                     "↑",
-                    fontSize = 16.sp,
-                    color = if (index > 0) scheme.onSurface else scheme.onSurfaceVariantSummary.copy(alpha = 0.35f),
+                    fontSize = 15.sp,
+                    color = if (index > 0) scheme.onSurfaceVariantSummary else scheme.onSurfaceVariantSummary.copy(alpha = 0.3f),
                     modifier = Modifier
                         .clip(CircleShape)
                         .clickable(enabled = index > 0) { move(index, index - 1) }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 7.dp, vertical = 4.dp),
                 )
                 Text(
                     "↓",
-                    fontSize = 16.sp,
-                    color = if (index < order.size - 1) scheme.onSurface else scheme.onSurfaceVariantSummary.copy(alpha = 0.35f),
+                    fontSize = 15.sp,
+                    color = if (index < order.size - 1) scheme.onSurfaceVariantSummary else scheme.onSurfaceVariantSummary.copy(alpha = 0.3f),
                     modifier = Modifier
                         .clip(CircleShape)
                         .clickable(enabled = index < order.size - 1) { move(index, index + 1) }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 7.dp, vertical = 4.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(8.dp))
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(50))
                         .background(if (on) scheme.primary else scheme.surface)
                         .clickable { toggle(id) }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
                 ) {
                     Text(
-                        if (on) "显示中" else "已隐藏",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (on) scheme.onPrimary else scheme.onSurface,
+                        if (on) "显示" else "隐藏",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (on) scheme.onPrimary else scheme.onSurfaceVariantSummary,
                     )
                 }
             }
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(onClick = onOpenLists)
-                .padding(horizontal = 4.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("清单管理", fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = scheme.onSurface, modifier = Modifier.weight(1f))
-            Text("全部清单 · 分组 · 标签", fontSize = 11.5.sp, color = scheme.onSurfaceVariantSummary)
-            Spacer(Modifier.width(6.dp))
-            Text("›", fontSize = 16.sp, color = scheme.onSurfaceVariantSummary)
+            if (index < order.size - 1) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(0.5.dp)
+                        .background(scheme.outline.copy(alpha = 0.18f)),
+                )
+            }
         }
     }
 }

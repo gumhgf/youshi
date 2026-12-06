@@ -7,7 +7,7 @@ object SchedStr {
     val onBreak = L("放假中", "On break")
     val semesterNotStarted = L("学期未开始", "Semester not started")
     val jumpToWeek = L("跳转周数", "Jump to Week")
-    val scheduleAppearance = L("课表外观", "Appearance")
+    val scheduleAppearance = L("外观设置", "Appearance")
     val switchSchedule = L("课表切换", "Switch schedule")
 
     // ── 课卡徽标 ──
@@ -40,7 +40,7 @@ object SchedStr {
     val wallpaper = L("壁纸", "Wallpaper")
     val clearWallpaper = L("清除壁纸", "Remove wallpaper")
     val effects = L("效果", "Effects")
-    val customize = L("自定义", "Customize")
+    val customize = L("当前页设置", "Page settings")
     val followApp = L("跟随应用", "Follow app")
     val followSystem = L("跟随系统", "Follow system")
     val defaultTheme = L("默认主题", "Default theme")
