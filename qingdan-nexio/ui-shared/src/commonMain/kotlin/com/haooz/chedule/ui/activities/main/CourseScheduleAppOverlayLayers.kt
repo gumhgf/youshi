@@ -708,11 +708,18 @@ internal fun BoxScope.CourseScheduleAppOverlayLayers(
                         hasWallpaper = wallpaperBitmap != null,
                         // 预览页只有今日(0)/课表(1)两页：课表在 pager 里的下标走
                         // scheduleTabIndex（0.3.3 起两种形态统一为 2，页序契约）。
-                        previewPage = if (selectedTab == scheduleTabIndex) 1 else 0,
+                        // 预览页：今日(0)/课表(1)/清单(2)。清单页在 pager 的下标 = 1。
+                        previewPage = when (selectedTab) {
+                            scheduleTabIndex -> 1
+                            1 -> 2
+                            else -> 0
+                        },
                         onPreviewPageChange = { page ->
-                            // 与底栏同一套切页动画：手机走弹簧平移，平板走交叉淡入缩放。
-                            // 不要自己 snapTo —— rail 下会变成硬切，预览页没有过渡。
-                            val target = if (page == 1) scheduleTabIndex else 0
+                            val target = when (page) {
+                                1 -> scheduleTabIndex
+                                2 -> 1
+                                else -> 0
+                            }
                             if (selectedTab != target) onMainTabSelected(target)
                         },
                     )

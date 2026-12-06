@@ -241,8 +241,8 @@ fun CustomizeScheduleScreen(
     /** 当前「默认主题」档位 */
     themeMode: () -> ThemeMode = { ThemeMode.FOLLOW_WALLPAPER },
     onThemeModePersist: (ThemeMode) -> Unit = {},
-    /** 清单 fork：界面管理面板底部的扩展分区（首页组件 / 清单个性化），由 app 注入。 */
-    extraSections: (@Composable () -> Unit)? = null,
+    /** 清单 fork：界面管理面板底部的扩展分区；参数=当前预览页(0今日/1课表/2清单)。 */
+    extraSections: (@Composable (Int) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val isTablet = isTabletWidth()
@@ -613,7 +613,7 @@ fun CustomizeScheduleScreen(
                         )
                     } else {
                         if (settingsTab == 1 && extraSections != null) {
-                            extraSections.invoke()
+                            extraSections.invoke(previewPage)
                         } else {
                             NexioText(
                                 text = if (settingsTab == 0) "今日页暂无外观项" else "今日页暂无功能项",
@@ -960,7 +960,7 @@ private fun GlassCapsuleButton(
     }
 }
 
-/** 中段「今日 / 课程表」切换胶囊，不参与玻璃采样。 */
+/** 中段「今日 / 课程表 / 清单」切换胶囊，不参与玻璃采样。 */
 @Composable
 private fun PreviewPageSwitch(
     previewPage: Int,
@@ -968,11 +968,11 @@ private fun PreviewPageSwitch(
     containerColor: Color,
 ) {
     val haptics = LocalHapticFeedback.current
-    val resolved = previewPage.coerceIn(0, 1)
-    val thumbProgress = remember { Animatable(if (resolved == 1) 1f else 0f) }
+    val resolved = previewPage.coerceIn(0, 2)
+    val thumbProgress = remember { Animatable(resolved.toFloat()) }
     LaunchedEffect(resolved) {
         thumbProgress.animateTo(
-            targetValue = if (resolved == 1) 1f else 0f,
+            targetValue = resolved.toFloat(),
             animationSpec = tween(
                 durationMillis = 280,
                 easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
@@ -982,7 +982,7 @@ private fun PreviewPageSwitch(
 
     Box(
         modifier = Modifier
-            .width(120.dp)
+            .width(168.dp)
             .height(40.dp)
             .clip(ContinuousCapsule())
             .background(containerColor)
@@ -992,7 +992,7 @@ private fun PreviewPageSwitch(
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .fillMaxWidth(0.5f)
+                    .fillMaxWidth(1f / 3f)
                     .graphicsLayer { translationX = thumbProgress.value * size.width }
                     .clip(ContinuousCapsule())
                     .background(Color.White.copy(alpha = 0.1f))
@@ -1016,6 +1016,16 @@ private fun PreviewPageSwitch(
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         if (resolved != 1) onPreviewPageChange(1)
+                    }
+                )
+                PreviewPageTab(
+                    icon = com.haooz.nexioui.icon.MinimalIcons.Tasks,
+                    description = "清单",
+                    selected = resolved == 2,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        if (resolved != 2) onPreviewPageChange(2)
                     }
                 )
             }
