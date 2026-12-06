@@ -4218,3 +4218,13 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 - 处理：这五步逐一包 `runCatching`，任一步在特定 ROM 失败不再拖垮启动。
 - 叠加 0.6.25 的「默认无材质」（规避平板/部分 ROM 玻璃渲染闪退），作为闪退双保险。
 - 待验证：需在小米/iQOO 真机装 0.6.26 确认；若仍崩需接真机抓崩溃栈（CrashLogHelper 会写 files/crash_logs）。
+
+## v0.6.27（versionCode 70）— 崩溃根因收敛：默认风格改「极简」
+
+- 真机日志确认（vivo V2005A/Android13、一加平板）：均为**原生 RenderThread 栈溢出**
+  （hwui `RenderNode::prepareTreeImpl` 自引用死循环），非 Java 异常，runCatching 拦不住；
+  即使「默认无材质」仍崩 → 说明还有不受材质开关控制、由**玻璃风格包**驱动的 `drawBackdrop` 图层路径成环。
+- 关键对照：一加手机=极简风格 → 正常；vivo/小米/平板=玻璃风格（默认）→ 崩。
+- 处理：**界面风格默认从「玻璃」改为「极简」**（`AppStyleSettings` 初始值 + load 缺省）。极简强制锁无材质、
+  且玻璃 `drawBackdrop` 分支改走实色，规避该渲染环。
+- 待真机验证：vivo 设备中途掉线，未完成装机验证；已在 dist 备 0.6.27。
