@@ -34,7 +34,7 @@ object AppStyleSettings {
     const val MD = "md"
 
     /** 当前风格；组合期可读，写入走 [apply]。 */
-    var style: String by mutableStateOf(GLASS)
+    var style: String by mutableStateOf(MINIMAL)
         private set
 
     fun isMinimal(): Boolean = style == MINIMAL
@@ -144,7 +144,7 @@ object AppStyleSettings {
     /** 启动时从偏好载入（须在 [AppMaterialSettings.load] 之后调用，锁定才压得住）。 */
     fun load() {
         val store = AppStorage.store(PREFS_NAME)
-        style = normalize(store.getString(KEY_APP_STYLE, GLASS))
+        style = normalize(store.getString(KEY_APP_STYLE, MINIMAL))
         cornerTier = normalizeCorner(store.getString(KEY_MINIMAL_CORNER, CORNER_SLIGHT))
         navCornerTier = normalizeNavCorner(store.getString(KEY_MINIMAL_NAV_CORNER, NAV_FOLLOW))
         applyMaterialLock()
