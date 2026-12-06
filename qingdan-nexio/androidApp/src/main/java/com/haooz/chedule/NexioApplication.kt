@@ -86,6 +86,19 @@ class NexioApplication : Application() {
         // 加载界面风格包（0.5.0）：须排在材质载入之后——极简会把材质内存
         // 档位压到 NONE（锁定不落盘），顺序反了锁不住。
         com.haooz.chedule.ui.utils.AppStyleSettings.load()
+        // v0.6.28 一次性迁移：玻璃风格包在多款非一加设备（vivo/小米/平板）上会触发
+        // RenderNode 渲染树自引用 → RenderThread 栈溢出闪退（真机 tombstone 证实）。
+        // 把存量「玻璃」重置为「极简」（线框+锁无材质的安全基线），避免老用户一升级就崩。
+        runCatching {
+            val stylePrefs = AppStorage.store("app_preferences")
+            if (!stylePrefs.getBoolean("style_minimal_migrated_v1", false)) {
+                stylePrefs.edit {
+                    putString("app_style_pack", com.haooz.chedule.ui.utils.AppStyleSettings.MINIMAL)
+                    putBoolean("style_minimal_migrated_v1", true)
+                }
+                com.haooz.chedule.ui.utils.AppStyleSettings.apply(com.haooz.chedule.ui.utils.AppStyleSettings.MINIMAL)
+            }
+        }
         // 加载清单任务页左右滑动作设置。
         com.haooz.chedule.qingdan.QingdanSwipeSettings.load()
         // 加载任务提醒总开关（0.4.0）。

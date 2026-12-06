@@ -4228,3 +4228,12 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 - 处理：**界面风格默认从「玻璃」改为「极简」**（`AppStyleSettings` 初始值 + load 缺省）。极简强制锁无材质、
   且玻璃 `drawBackdrop` 分支改走实色，规避该渲染环。
 - 待真机验证：vivo 设备中途掉线，未完成装机验证；已在 dist 备 0.6.27。
+
+## v0.6.28（versionCode 71）— 闪退兜底：一次性把存量「玻璃」迁移为「极简」
+
+- 实证：vivo(V2005A/Android13) 真机 tombstone = RenderThread `RenderNode::prepareTreeImpl` 自引用栈溢出；
+  `pm clear`（全新默认极简）后**不再崩**，`-r` 保留旧数据则崩 → 存量外观状态（玻璃渲染路径）触发渲染环。
+- 处理：`NexioApplication` 启动加**一次性迁移**（键 `style_minimal_migrated_v1`）：把 `app_style_pack`
+  重置为 `minimal` 并 apply（极简→锁无材质，不走玻璃 drawBackdrop）。老用户升级即回安全基线，免清数据。
+- 验证：vivo 装 0.6.28 全新状态启动正常（MainActivity resumed，无 SIGSEGV）。
+- 说明：这是**规避**（玻璃渲染管线的渲染环是底层 softglass/hwui 兼容问题，需单独深修）；玻璃档在该批设备上暂不可用。
