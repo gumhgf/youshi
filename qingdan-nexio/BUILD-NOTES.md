@@ -4162,3 +4162,13 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 
 - `CustomizeScheduleScreen` 底部工具栏：壁纸、效果 归「外观组」；当前页设置 归「功能组」，两组之间加分隔线。
 - （后续：外观/功能彻底分模块、效果页按页隔离、多页设置独立+一键跟随同步，仍待做。）
+
+## v0.6.21（versionCode 64）— 修首页「洗澡/学业管理」卡点不开
+
+- 根因：卡片的 onClick 走注入块里的 Compose `router.navigate`，在该上下文未生效。
+- 改法：改用 **Intent 深链**（与桌面小组件同款）——`startActivity(MainActivity + extra)`，
+  由 MainActivity 消费 extra 走 `pendingRoute`：
+  - `extra_open_shower` → `AppRoute.QingdanShower`（已有）
+  - `extra_open_academic` → `AppRoute.QingdanEduAcademic`（本次新增）
+- 验证：`am start --ez extra_open_academic true` 成功打开学业分析页（毕业进度/GPA）；洗澡同机制。
+- 同时**回退**了上一轮未接切换 UI 的外观/功能 mode 拆分（避免功能项消失）。

@@ -186,6 +186,10 @@ class MainActivity : ComponentActivity() {
                 pendingRoute = com.haooz.chedule.ui.navigation.AppRoute.QingdanShower
                 i.removeExtra(com.haooz.chedule.qingdan.widget.ShowerWidgetProvider.EXTRA_OPEN_SHOWER)
             }
+            if (i.getBooleanExtra("extra_open_academic", false)) {
+                pendingRoute = com.haooz.chedule.ui.navigation.AppRoute.QingdanEduAcademic
+                i.removeExtra("extra_open_academic")
+            }
         }
         refreshWidgetsIfLaunchedFromWidget(intent)
 
@@ -350,6 +354,10 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(com.haooz.chedule.qingdan.widget.ShowerWidgetProvider.EXTRA_OPEN_SHOWER, false)) {
             pendingRoute = com.haooz.chedule.ui.navigation.AppRoute.QingdanShower
             intent.removeExtra(com.haooz.chedule.qingdan.widget.ShowerWidgetProvider.EXTRA_OPEN_SHOWER)
+        }
+        if (intent.getBooleanExtra("extra_open_academic", false)) {
+            pendingRoute = com.haooz.chedule.ui.navigation.AppRoute.QingdanEduAcademic
+            intent.removeExtra("extra_open_academic")
         }
         shareIntentVersion++
     }

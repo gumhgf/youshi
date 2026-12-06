@@ -26,9 +26,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Intent
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.chedule.data.model.Course
 import com.haooz.chedule.shower.ShowerStore
+import com.haooz.chedule.ui.activities.MainActivity
 import com.haooz.chedule.ui.components.text.material.Text
 import com.haooz.chedule.ui.navigation.AppRoute
 import com.haooz.chedule.ui.navigation.LocalAppRouter
@@ -59,7 +61,7 @@ fun QingdanHostDayTasks(
     val listById = remember(lists) { lists.associateBy { it.id } }
     val tagById = remember(tags) { tags.associateBy { it.id } }
     val coursesById = remember(courses) { courses.associateBy { it.id } }
-    val router = LocalAppRouter.current
+    val context = LocalContext.current
 
     var editorOpen by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<QdTask?>(null) }
@@ -95,10 +97,10 @@ fun QingdanHostDayTasks(
                 "habits" -> HomeCard("习惯打卡") { HomeHabitsRow(habits, checkins) }
                 "countdowns" -> HomeCard("倒数纪念日") { HomeCountdownsRow(countdowns) }
                 "focus" -> HomeCard("今日专注") { HomeFocusRow(focusSessions) }
-                "shower" -> HomeCard("洗澡", onClick = { router.navigate(AppRoute.QingdanShower) }) {
+                "shower" -> HomeCard("洗澡", onClick = { openMainExtra(context, "extra_open_shower") }) {
                     HomeShowerRow()
                 }
-                "academic" -> HomeCard("学业管理", onClick = { router.navigate(AppRoute.QingdanEduAcademic) }) {
+                "academic" -> HomeCard("学业管理", onClick = { openMainExtra(context, "extra_open_academic") }) {
                     HomeAcademicRow()
                 }
             }
@@ -251,6 +253,16 @@ private fun HomeAcademicRow() {
         }.getOrDefault("点开学业分析")
     }
     Text(summary, fontSize = 12.5.sp, color = scheme.onSurfaceVariantSummary)
+}
+
+/** 用 Intent 深链打开主界面并落到指定页（洗澡/学业）——比注入块里走 Compose 路由稳妥。 */
+private fun openMainExtra(context: android.content.Context, extra: String) {
+    context.startActivity(
+        Intent(context, MainActivity::class.java).apply {
+            putExtra(extra, true)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        },
+    )
 }
 
 private fun homeCountdownLabel(days: Int): String = when {
