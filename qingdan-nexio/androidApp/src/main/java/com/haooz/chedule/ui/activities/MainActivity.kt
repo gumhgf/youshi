@@ -181,6 +181,12 @@ class MainActivity : ComponentActivity() {
         consumeQingdanFilterExtra(intent)
         consumeQingdanTaskExtras(intent)
         consumeQingdanQuickAddExtra(intent)
+        intent?.let { i ->
+            if (i.getBooleanExtra(com.haooz.chedule.qingdan.widget.ShowerWidgetProvider.EXTRA_OPEN_SHOWER, false)) {
+                pendingRoute = com.haooz.chedule.ui.navigation.AppRoute.QingdanShower
+                i.removeExtra(com.haooz.chedule.qingdan.widget.ShowerWidgetProvider.EXTRA_OPEN_SHOWER)
+            }
+        }
         refreshWidgetsIfLaunchedFromWidget(intent)
 
         // 默认不启用：只有"退出即隐藏后台"开启时才启用（见 syncBackCallback），
@@ -341,6 +347,10 @@ class MainActivity : ComponentActivity() {
         consumeQingdanFilterExtra(intent)
         consumeQingdanTaskExtras(intent)
         consumeQingdanQuickAddExtra(intent)
+        if (intent.getBooleanExtra(com.haooz.chedule.qingdan.widget.ShowerWidgetProvider.EXTRA_OPEN_SHOWER, false)) {
+            pendingRoute = com.haooz.chedule.ui.navigation.AppRoute.QingdanShower
+            intent.removeExtra(com.haooz.chedule.qingdan.widget.ShowerWidgetProvider.EXTRA_OPEN_SHOWER)
+        }
         shareIntentVersion++
     }
 

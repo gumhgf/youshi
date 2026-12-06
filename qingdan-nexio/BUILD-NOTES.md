@@ -4089,3 +4089,21 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 的 `QingdanMineRoute` 计算并传入；`QingdanExtraPages` 的 `qdCountdownDays` 由 private 改 internal 复用。
 
 状态：编译 + `assembleRelease` 通过；**设备断连，未装机验证**。
+
+## v0.6.14（versionCode 57）— 洗澡桌面小组件 + 习惯页「添加」可见修复
+
+### A. 洗澡桌面小组件（IA 快捷入口）
+- 新增 `qingdan/widget/ShowerWidgetProvider.kt` + `res/layout/widget_shower.xml` + `res/xml/appwidget_shower.xml`
+  + `res/drawable/widget_shower_bg.xml`，manifest 注册。
+- 显示：余额（先显示缓存、后台 `ShowerApi().balance` 刷新）+ 用水/登录状态（本地 `ShowerStore`：
+  未登录 / 用水进行中·待结算 / 已绑定 N 台·空闲 / 未绑定）。
+- 点按任意处 → 经 `EXTRA_OPEN_SHOWER` 深链进洗澡页（MainActivity onCreate/onNewIntent 消费
+  → `pendingRoute = AppRoute.QingdanShower`）。
+- 开/关水是 BLE（需靠近水表），小组件不直接开阀；一按进洗澡页就地操作。
+- 验证：Provider 已在 `dumpsys package` 注册；桌面添加为手势操作，待用户手动添加确认。
+
+### B. 习惯页「添加」按钮看不到（布局 bug）修复
+- 根因：「目标」行（每天 + 每周1..6次）与「颜色 + 添加」行都是单行不滚动，横向溢出把习惯的
+  「添加」按钮挤出屏幕右侧（真机 dump 里习惯表单没有"添加"节点）。
+- 修法：两行改为 `horizontalScroll` 可横滚；颜色色块放进 `weight(1f)` 可滚区域、「添加」按钮固定可见。
+- 验证：真机 dump 习惯表单「添加」位于 [1011,1140]（屏内），倒数日表单「添加」[1011,1882] 正常。

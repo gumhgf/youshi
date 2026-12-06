@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 洗澡小组件（0.6.14）：余额 + 用水态；点按任意处进入洗澡页。 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:background="@drawable/widget_shower_bg"
+    android:gravity="center_vertical">
+
+    <TextView
+        android:id="@+id/shower_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="🚿 洗澡"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:textColor="#FFFFFFFF" />
+
+    <TextView
+        android:id="@+id/shower_balance"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="¥ —"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:textColor="#FFFFFFFF"
+        android:paddingTop="4dp" />
+
+    <TextView
+        android:id="@+id/shower_status"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="未登录"
+        android:textSize="11sp"
+        android:textColor="#B3FFFFFF"
+        android:paddingTop="2dp" />
+
+    <TextView
+        android:id="@+id/shower_open"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="打开洗澡"
+        android:textSize="12sp"
+        android:textColor="#FFFFFFFF"
+        android:gravity="center"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:background="@drawable/widget_shower_bg"
+        android:layout_marginTop="8dp" />
+</LinearLayout>

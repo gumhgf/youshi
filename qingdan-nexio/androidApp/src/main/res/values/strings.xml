@@ -14,4 +14,6 @@
     <string name="mcp_notification_channel">MCP 服务</string>
     <string name="mcp_notification_title">MCP 服务运行中</string>
     <string name="mcp_notification_text">供 AI 助手读取课表</string>
+    <string name="widget_shower">洗澡</string>
+    <string name="widget_shower_desc">趣智校园余额与用水状态，点按进入洗澡</string>
 </resources>

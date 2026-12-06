@@ -2,6 +2,8 @@ package com.haooz.chedule.qingdan
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -441,6 +443,7 @@ fun HabitsPage(
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -467,21 +470,26 @@ fun HabitsPage(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text("颜色", fontSize = 12.5.sp, color = scheme.onSurfaceVariantSummary)
-                        QdPalette.colors.forEach { colorValue ->
-                            Box(
-                                Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(colorValue))
-                                    .clickable { habitColor = colorValue },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (habitColor == colorValue) {
-                                    Text("✓", fontSize = 12.sp, color = Color.White)
+                        Row(
+                            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            QdPalette.colors.forEach { colorValue ->
+                                Box(
+                                    Modifier
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(colorValue))
+                                        .clickable { habitColor = colorValue },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (habitColor == colorValue) {
+                                        Text("✓", fontSize = 12.sp, color = Color.White)
+                                    }
                                 }
                             }
                         }
-                        Spacer(Modifier.weight(1f))
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(50))
