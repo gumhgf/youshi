@@ -166,6 +166,9 @@ fun Switch(
                                 )
                                 callback?.invoke(target)
                             }
+                            // 释放点归本控件：不消费的话，外层 clickable / toggleable 会在同一帧
+                            // 再触发一次，开关被翻两次，表现为「点了没反应」。 [上游 5979984]
+                            change.consume()
                             complete = true
                             break
                         }

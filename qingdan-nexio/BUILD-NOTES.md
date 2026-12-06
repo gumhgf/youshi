@@ -4268,3 +4268,11 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 - 默认风格/材质恢复「玻璃/BEST」，移除 0.6.28 的强制极简迁移（环已根治，玻璃恢复默认）。
 - 实测（vivo V2005A/Android13，pm clear 全新玻璃）：启动、进清单、横滑切页、切今日/课表/我的 —— **pid 不变、总 SIGSEGV=0**（此前玻璃必崩）。
 - 遗留：rail 三页（设置/课管/切课表 1410/1453/1470）为同型「整页录制 + pane 采 chromeBackdrop」，平板专属，需平板真机验证后按 A 原则处理；本次未改（避免无验证改坏平板）。
+
+## v0.6.32（versionCode 75）— 上游 cherry-pick 第1批（🟢四项评估/落地）
+
+- [落地] NexioUI 5979984 Switch.kt：release 点击路径在 callback 后 `change.consume()`，防外层 clickable/toggleable 同帧再触发（开关翻两次/点了没反应）。SwitchPreference 内部用该 Switch，一并覆盖。
+- [不可照搬] NexioUI 661ea48 TabletNavigation：仅 +1 行 `dragSelectState.contentBoundsInRoot = bounds`，但该字段+`containsMenu` 命中机制属后续下拉重构（上游 DropdownPanelDragSelect/ListPopupLayout），本基线无此机制；平板专属，待平板排查。
+- [N/A] NexioSchedule 2012f5d9：改 CourseReminderScreen 的权限 pending 流程，本基线该文件无 pendingPermissionAction/requestNotificationPermission，代码路径不存在；双击意图已由上面 Switch.consume 覆盖。
+- [部分已覆盖] NexioSchedule 33bcf713 回弹重采：MainScheduleScreen/TodayScreen 已读 `overScrollState.offset`（等价覆盖）；CourseScheduleApp app 级 mustRecord 用的是上游 scrolledge `.edge.overScrollPx`，本基线未移植 scrolledge，暂不改。
+- 实测 vivo(V2005A)：启动+今日/清单/课表越界回弹滚动 → pid 稳定、SIGSEGV=0、MainActivity 正常。开关单点因 vivo 玻璃页 dump 不稳未能机上量化（建议人工单击确认）。
