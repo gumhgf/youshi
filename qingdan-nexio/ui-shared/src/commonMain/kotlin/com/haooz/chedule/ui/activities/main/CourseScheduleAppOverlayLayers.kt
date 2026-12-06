@@ -649,6 +649,7 @@ internal fun BoxScope.CourseScheduleAppOverlayLayers(
                         screenCornerRadius = screenCornerRadius,
                         onDismiss = dismissCustomize,
                         onApply = applyCustomize,
+                        extraSections = customizeExtraSections,
                         onThemeModePreview = { mode -> pendingScheduleThemeMode = mode },
                         onPickWallpaper = { onPickWallpaperImage?.invoke(applyPickedWallpaper) },
                         onClearWallpaper = {

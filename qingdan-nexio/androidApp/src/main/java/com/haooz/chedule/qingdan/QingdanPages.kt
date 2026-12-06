@@ -3354,9 +3354,6 @@ fun MinePage(
                         if (onOpenDataManagement != null) {
                             MineNavRow("数据管理", "全量备份 · 导入恢复 · 自动备份", onOpenDataManagement)
                         }
-                        if (onOpenHomeCards != null) {
-                            MineNavRow("首页组件", "选择/排序首页卡片", onOpenHomeCards)
-                        }
                         if (onOpenEdu != null) {
                             MineNavRow(
                                 "教务服务",

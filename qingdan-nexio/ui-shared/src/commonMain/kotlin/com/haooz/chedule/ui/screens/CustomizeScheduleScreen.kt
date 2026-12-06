@@ -239,6 +239,8 @@ fun CustomizeScheduleScreen(
     /** 当前「默认主题」档位 */
     themeMode: () -> ThemeMode = { ThemeMode.FOLLOW_WALLPAPER },
     onThemeModePersist: (ThemeMode) -> Unit = {},
+    /** 清单 fork：界面管理面板底部的扩展分区（首页组件 / 清单个性化），由 app 注入。 */
+    extraSections: (@Composable () -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val isTablet = isTabletWidth()
@@ -603,6 +605,7 @@ fun CustomizeScheduleScreen(
                         fallbackBackdrop = glassBackdrop,
                         dropdownColors = dropdownColors,
                     )
+                    extraSections?.invoke()
                 }
             }
         }

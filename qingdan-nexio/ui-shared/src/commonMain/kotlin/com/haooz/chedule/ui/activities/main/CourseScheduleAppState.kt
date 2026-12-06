@@ -252,6 +252,9 @@ class CourseScheduleAppState {
     var todayAssistantCard: (@Composable (TodayAssistantCardData) -> Unit)? = null
     /** 清单 fork 槽位（搬家阶段 1）：今日页当日附加内容，见 [CourseScheduleApp] 参数说明。 */
     var todayDayExtraContent: (@Composable (LocalDate, GlassBackdrop) -> Unit)? = null
+
+    /** 清单 fork 槽位：界面管理（CustomizeScheduleScreen）底部扩展分区（首页组件/清单个性化）。 */
+    var customizeExtraSections: (@Composable () -> Unit)? = null
     /**
      * 清单 fork 槽位（0.3.0 搬家步骤 2）：清单主 tab 页体，见 [CourseScheduleApp] 参数说明。
      * 参数是弹窗/顶栏玻璃的采样层（宿主 overlayGlassBackdrop），页体内的编辑弹窗

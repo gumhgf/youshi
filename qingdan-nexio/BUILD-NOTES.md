@@ -4119,3 +4119,15 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 - **设计偏差（用户反馈）**：管理入口单独放「我的」不合理，应并入既有「界面管理」页（右上角更多→课表管理）。
   该页在共享层 `ui-shared`（`CustomizeScheduleScreen`），清单/首页管理在 app 层，需加"注入槽"再二改整合——
   列为下一步。
+
+## v0.6.16（versionCode 59）— IA 二改：管理并进「界面管理」注入槽
+
+用户反馈：首页管理不该单独开页/单入口，应并入既有「界面管理」（更多→课表管理）。
+
+- `ui-shared` 给 `CustomizeScheduleScreen` 加 `extraSections: (@Composable () -> Unit)?` 注入槽，
+  在定制 sheet 底部渲染；`CourseScheduleAppState` 加 `customizeExtraSections` 槽，
+  `CourseScheduleApp` 增参并赋值，`CourseScheduleAppOverlayLayers` 传入。
+- app 层新增 `QingdanCustomizeSection`：首页组件「显示/排序」内联控件 + 「清单管理」入口；
+  `MainActivity` 通过 `customizeExtraSections` 注入（用 `LocalAppRouter` 取 router）。
+- 撤掉「我的 → 首页组件」单独入口（管理回到首页→更多→课表管理→界面管理）。
+- 状态：编译 + `assembleRelease` 通过；**设备 USB 反复断连，未装机验证**。
