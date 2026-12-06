@@ -56,7 +56,10 @@ fun QingdanCustomizeSection() {
         QdHomeCards.setEnabled(set)
     }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Column(Modifier.fillMaxWidth()) {
             SmallTitle(text = "首页组件")
             Card(

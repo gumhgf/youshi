@@ -1,6 +1,7 @@
 package com.haooz.chedule.qingdan
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -20,23 +22,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.chedule.data.model.Course
+import com.haooz.chedule.shower.ShowerStore
 import com.haooz.chedule.ui.components.text.material.Text
+import com.haooz.chedule.ui.navigation.AppRoute
+import com.haooz.chedule.ui.navigation.LocalAppRouter
 import com.haooz.nexioui.theme.NexioTheme
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * 原版宿主今日页里的「首页组件」区（IA Step 2）：按 [QdHomeCards] 的配置
- * 顺序 + 显隐，渲染 当日任务 / 习惯打卡 / 倒数纪念日 / 今日专注 四张卡。
- *
- * 组件被藏在首页也没关系——「我的」页保留每个功能的完整入口（兜底）。
- * 编辑器 [TaskEditSheet] 仍挂在这块子树里（组合在宿主 Scaffold 内，弹层走根宿主）。
+ * 原版宿主今日页里的「首页组件」区（IA Step 2）：按 [QdHomeCards] 配置渲染
+ * 当日任务 / 习惯打卡 / 倒数纪念日 / 今日专注 / 洗澡 / 学业管理 六类卡片。
+ * 洗澡、学业管理卡点击可直达对应页。
  */
 @Composable
 fun QingdanHostDayTasks(
@@ -55,12 +59,12 @@ fun QingdanHostDayTasks(
     val listById = remember(lists) { lists.associateBy { it.id } }
     val tagById = remember(tags) { tags.associateBy { it.id } }
     val coursesById = remember(courses) { courses.associateBy { it.id } }
+    val router = LocalAppRouter.current
 
     var editorOpen by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<QdTask?>(null) }
     var presetDueDate by remember { mutableStateOf<LocalDate?>(null) }
 
-    // 订阅「首页组件」配置变化（AppStorage 本身不可观察，用 revision 触发重组）
     @Suppress("UNUSED_EXPRESSION")
     QdHomeCards.revision.value
 
@@ -91,6 +95,12 @@ fun QingdanHostDayTasks(
                 "habits" -> HomeCard("习惯打卡") { HomeHabitsRow(habits, checkins) }
                 "countdowns" -> HomeCard("倒数纪念日") { HomeCountdownsRow(countdowns) }
                 "focus" -> HomeCard("今日专注") { HomeFocusRow(focusSessions) }
+                "shower" -> HomeCard("洗澡", onClick = { router.navigate(AppRoute.QingdanShower) }) {
+                    HomeShowerRow()
+                }
+                "academic" -> HomeCard("学业管理", onClick = { router.navigate(AppRoute.QingdanEduAcademic) }) {
+                    HomeAcademicRow()
+                }
             }
         }
     }
@@ -115,22 +125,22 @@ fun QingdanHostDayTasks(
 }
 
 @Composable
-private fun HomeCard(title: String, content: @Composable () -> Unit) {
+private fun HomeCard(title: String, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val scheme = NexioTheme.colorScheme
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(scheme.surfaceContainerHigh)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                title,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = scheme.onSurface,
-            )
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+            if (onClick != null) {
+                Spacer(Modifier.weight(1f))
+                Text("›", fontSize = 16.sp, color = scheme.onSurfaceVariantSummary)
+            }
         }
         Spacer(Modifier.height(10.dp))
         content()
@@ -144,8 +154,7 @@ private fun HomeHabitsRow(habits: List<QdHabit>, checkins: Set<Pair<String, Long
     val todayEpoch = today.toEpochDay()
     val doneToday = habits.count { (it.id to todayEpoch) in checkins }
     Text(
-        if (habits.isEmpty()) "还没有习惯 · 去「我的 → 习惯」添加"
-        else "今日 $doneToday/${habits.size}",
+        if (habits.isEmpty()) "还没有习惯 · 去「我的 → 习惯」添加" else "今日 $doneToday/${habits.size}",
         fontSize = 12.5.sp,
         color = scheme.onSurfaceVariantSummary,
     )
@@ -205,6 +214,43 @@ private fun HomeFocusRow(sessions: List<QdFocusSession>) {
         fontSize = 12.5.sp,
         color = scheme.onSurfaceVariantSummary,
     )
+}
+
+@Composable
+private fun HomeShowerRow() {
+    val scheme = NexioTheme.colorScheme
+    val context = LocalContext.current
+    val status = remember(context) {
+        runCatching {
+            val store = ShowerStore(context)
+            when {
+                store.auth() == null -> "未登录 · 点开连接趣智校园"
+                (store.bleSession() != null || store.pending()) -> "用水进行中 / 待结算"
+                (store.devices().size) > 0 -> "已绑定 ${store.devices().size} 台水表 · 空闲"
+                else -> "未绑定水表 · 点开绑定"
+            }
+        }.getOrDefault("点开查看")
+    }
+    Text(status, fontSize = 12.5.sp, color = scheme.onSurfaceVariantSummary)
+}
+
+@Composable
+private fun HomeAcademicRow() {
+    val scheme = NexioTheme.colorScheme
+    val context = LocalContext.current
+    val summary = remember(context) {
+        runCatching {
+            val grades = EduGradeRepo.loadGrades(context)
+            if (grades.isEmpty()) {
+                "暂无成绩 · 点开学业分析"
+            } else {
+                val a = EduGradeAnalysis.analyze(grades)
+                val gpa = a.weightedGpa?.let { "GPA ${"%.2f".format(it)}" } ?: "GPA —"
+                "$gpa · ${a.totalCredits.toInt()} 学分"
+            }
+        }.getOrDefault("点开学业分析")
+    }
+    Text(summary, fontSize = 12.5.sp, color = scheme.onSurfaceVariantSummary)
 }
 
 private fun homeCountdownLabel(days: Int): String = when {

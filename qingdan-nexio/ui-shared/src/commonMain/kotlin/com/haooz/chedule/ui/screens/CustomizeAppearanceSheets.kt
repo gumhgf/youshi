@@ -49,6 +49,7 @@ import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.scrollhaptic.scrollEndHaptic
 import com.haooz.nexioui.switchpreference.SwitchPreference
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.softglass.backdrop.GlassBackdrop
 import kotlin.math.roundToInt
 
@@ -364,6 +365,7 @@ internal fun CustomizeSheetContent(
     val config = draft.config
     val isWeekView = scheduleViewMode == ScheduleViewMode.WEEK
 
+    SmallTitle(text = "外观")
     SheetCard {
         Column {
             SliderItem(
@@ -464,6 +466,7 @@ internal fun CustomizeSheetContent(
         }
     }
 
+    SmallTitle(text = "功能")
     SheetCard {
         Column {
             SwitchPreference(

@@ -4148,3 +4148,12 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 - `QingdanCustomizeSection` 重写：用全站设置页同款 `SmallTitle` 分组 + `Card` 容器 +
   `SwitchPreference` 行（显示/隐藏），排序单独一组（Card 内行 + ↑↓）。
 - 验证：真机 dump 结构正常（首页组件 SmallTitle + 四条 SwitchPreference），风格与清单设置页一致。
+
+## v0.6.19（versionCode 62）— 首页加洗澡/学业卡 + 课表设置外观/功能分组 + 贴边修复
+
+- 首页组件新增两张卡：**洗澡**（ShowerStore 本地状态，点进洗澡页）、**学业管理**（成绩 GPA/学分摘要，点进学业分析）。
+- `QdHomeCards` 显隐存储改为「记录隐藏集合」（新卡默认显示；兼容旧 enabled 存储迁移一次）。
+- `QingdanHostPreview` 重写注入区：六类卡（当日任务/习惯/倒数/专注/洗澡/学业），`HomeCard` 支持点击。
+- 课表「当前页设置」内容加「外观 / 功能」分组标题，分开视觉项与功能项。
+- `QingdanCustomizeSection` 外补 `padding(horizontal=16dp)`，与设置页留边一致。
+- 验证：编译/出包通过；今日页为原版自绘 Canvas，uiautomator 读不到卡片文本（需肉眼确认）。
