@@ -4074,3 +4074,18 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 - 复用既有查询 `setTaskDeletedAt`（软删）；无需改 schema。
 
 状态：**编译 + `assembleRelease` 通过；因设备中途断连，尚未装机真机验证**（工具调用待测）。
+
+## v0.6.13（versionCode 56）— IA Step 1：我的页入口带状态
+
+按 `docs/信息架构设计规范.md` §7 第一步（小改，不动物理结构）：
+- 「习惯与倒数日」行 → 迷你卡：今日完成 X/Y + 近 7 天热力条 + 最近两个倒数/纪念日（N天后）。
+- 「洗澡」行 → 显示本机可判断的状态：未登录 / 已绑定 N 台水表 / 用水进行中·待结算（余额是实时查询、
+  不缓存，刻意不展示）。
+- 「教务服务」行 → 显示「已同步 MM-dd HH:mm」或「未登录」（来自 `EduGradeRepo.snapshots().fetchedAt`）。
+- `MineNavRow` 增加可选状态点（`statusColor`）；点按仍跳原页面。
+
+实现：`QingdanPages.kt` 新增 `MineHabitCard` / `buildMineHabitCard` / `HabitMineCard`，`MinePage` 新增
+`habitCard/showerStatus/showerActive/eduStatus/eduSynced` 可空参数（不传回退原静态文案）；`QingdanRoutes.kt`
+的 `QingdanMineRoute` 计算并传入；`QingdanExtraPages` 的 `qdCountdownDays` 由 private 改 internal 复用。
+
+状态：编译 + `assembleRelease` 通过；**设备断连，未装机验证**。

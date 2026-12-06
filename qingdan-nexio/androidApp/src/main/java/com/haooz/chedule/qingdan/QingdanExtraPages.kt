@@ -710,7 +710,7 @@ fun HabitsPage(
 }
 
 /** 倒数日天数：每年的按下一次周年（今天就是 0）；一次性的为目标日减今天（可负）。 */
-private fun qdCountdownDays(cd: QdCountdown, today: LocalDate): Int {
+internal fun qdCountdownDays(cd: QdCountdown, today: LocalDate): Int {
     val target = cd.targetDate
     if (!cd.yearly) {
         return (target.toEpochDay() - today.toEpochDay()).toInt()

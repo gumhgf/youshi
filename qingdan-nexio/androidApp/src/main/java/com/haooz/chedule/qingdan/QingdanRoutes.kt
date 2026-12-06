@@ -49,6 +49,38 @@ fun QingdanMineRoute(router: AppRouter) {
         qdAchievementOf(tasks, checkins.size, focusSessions)
     }
 
+    // ── IA Step 1：入口带状态 ────────────────────────────────────────────
+    val habits by repo.habits.collectAsState()
+    val countdowns by repo.countdowns.collectAsState()
+    val habitCard = buildMineHabitCard(habits, checkins, countdowns)
+
+    // 洗澡：只报本机可判断的状态（余额是实时查询、不缓存）
+    val showerStore = remember { com.haooz.chedule.shower.ShowerStore(context) }
+    val showerState: Pair<String, Boolean> = run {
+        val auth = runCatching { showerStore.auth() }.getOrNull()
+        if (auth == null) {
+            "趣智校园 · 未登录" to false
+        } else {
+            val n = runCatching { showerStore.devices().size }.getOrDefault(0)
+            val using = runCatching { showerStore.bleSession() != null || showerStore.pending() }
+                .getOrDefault(false)
+            if (using) "趣智校园 · 用水进行中/待结算" to true
+            else "趣智校园 · 已绑定 $n 台水表" to (n > 0)
+        }
+    }
+
+    // 教务：本地已有成绩同步快照的时间
+    val eduSnap = runCatching { EduGradeRepo.snapshots(context) }
+        .getOrDefault(emptyList()).firstOrNull()
+    val eduSynced = eduSnap != null && eduSnap.fetchedAt > 0
+    val eduStatus = if (eduSnap != null && eduSnap.fetchedAt > 0) {
+        val dt = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+            .format(java.util.Date(eduSnap.fetchedAt))
+        "临沂大学 · 已同步 $dt"
+    } else {
+        "临沂大学 · 未登录"
+    }
+
     DocumentPageScaffold(
         title = "我的",
         onBack = { router.popBack() },
@@ -79,6 +111,11 @@ fun QingdanMineRoute(router: AppRouter) {
                 onOpenDataManagement = { router.navigate(AppRoute.QingdanData) },
                 onOpenEdu = { router.navigate(AppRoute.QingdanEdu) },
                 onOpenShower = { router.navigate(AppRoute.QingdanShower) },
+                habitCard = habitCard,
+                showerStatus = showerState.first,
+                showerActive = showerState.second,
+                eduStatus = eduStatus,
+                eduSynced = eduSynced,
             )
         }
     }

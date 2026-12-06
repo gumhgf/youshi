@@ -3044,19 +3044,101 @@ fun FocusPage(
 
 // ── 我的页 ───────────────────────────────────────────────
 
-/** 「我的」页导航行（0.4.0 抽出）：标题 + 右侧小字说明 + ›。 */
+/** 「我的」页导航行（0.4.0 抽出）：标题 + 右侧小字说明 + ›。[statusColor] 非空时在说明前加一个状态点。 */
 @Composable
-private fun MineNavRow(title: String, note: String, onClick: () -> Unit) {
+private fun MineNavRow(title: String, note: String, onClick: () -> Unit, statusColor: Color? = null) {
     val scheme = NexioTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        if (statusColor != null) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(statusColor))
+            Spacer(Modifier.width(6.dp))
+        }
         Text(note, fontSize = 12.sp, color = scheme.onSurfaceVariantSummary)
         Spacer(Modifier.width(6.dp))
         Text("›", fontSize = 16.sp, color = scheme.onSurfaceVariantSummary)
     }
+}
+
+/** 「我的」页迷你习惯卡数据（IA Step 1）。 */
+data class MineHabitCard(
+    val todayDone: Int,
+    val todayTotal: Int,
+    /** 近 7 天（含今天）每天是否至少打过一次卡。 */
+    val week: List<Boolean>,
+    /** 最近两个倒数/纪念日：(名称, 天数)。天数可为负（已过）。 */
+    val upcoming: List<Pair<String, Int>>,
+)
+
+/** 从仓库三份数据算迷你卡（供 QingdanMineRoute 调用）。 */
+internal fun buildMineHabitCard(
+    habits: List<QdHabit>,
+    checkins: Set<Pair<String, Long>>,
+    countdowns: List<QdCountdown>,
+    today: LocalDate = LocalDate.now(),
+): MineHabitCard {
+    val todayEpoch = today.toEpochDay()
+    val todayDone = habits.count { (it.id to todayEpoch) in checkins }
+    val week = (6 downTo 0).map { back ->
+        val day = todayEpoch - back
+        habits.any { (it.id to day) in checkins }
+    }
+    val upcoming = countdowns
+        .map { cd -> cd.name to qdCountdownDays(cd, today) }
+        .sortedBy { it.second }
+        .take(2)
+    return MineHabitCard(todayDone, habits.size, week, upcoming)
+}
+
+@Composable
+private fun HabitMineCard(card: MineHabitCard, onClick: () -> Unit) {
+    val scheme = NexioTheme.colorScheme
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        colors = CardDefaults.defaultColors(scheme.surfaceContainerHigh, scheme.onSurface),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("习惯", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "今日 ${card.todayDone}/${card.todayTotal}",
+                    fontSize = 12.sp,
+                    color = scheme.onSurfaceVariantSummary,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("›", fontSize = 16.sp, color = scheme.onSurfaceVariantSummary)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                card.week.forEach { done ->
+                    Box(
+                        Modifier
+                            .size(14.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (done) scheme.primary else scheme.surface),
+                    )
+                }
+            }
+            if (card.upcoming.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    card.upcoming.joinToString("  ·  ") { (name, days) -> "$name ${mineCountdownLabel(days)}" },
+                    fontSize = 12.sp,
+                    color = scheme.onSurfaceVariantSummary,
+                )
+            }
+        }
+    }
+}
+
+private fun mineCountdownLabel(days: Int): String = when {
+    days == 0 -> "今天"
+    days > 0 -> "${days}天后"
+    else -> "已过${-days}天"
 }
 
 @Composable
@@ -3095,6 +3177,17 @@ fun MinePage(
     onOpenEdu: (() -> Unit)? = null,
     /** 洗澡（0.6.3）：趣智校园 · 余额/设备/用水状态（只读，不开阀）。 */
     onOpenShower: (() -> Unit)? = null,
+    // ── IA Step 1：入口带状态（可空，旧调用点不传即走原静态文案）──
+    /** 习惯/倒数日迷你卡数据（今日完成度 + 近7天热力 + 最近两个日子）。 */
+    habitCard: MineHabitCard? = null,
+    /** 洗澡行状态文案（如「已绑定 1 台水表」「用水进行中」「未登录」）。 */
+    showerStatus: String? = null,
+    /** 洗澡是否有可用状态（决定状态点颜色）。 */
+    showerActive: Boolean = false,
+    /** 教务行状态文案（如「已同步 12-05 21:30」「未登录」）。 */
+    eduStatus: String? = null,
+    /** 教务是否已有本地同步数据（决定状态点颜色）。 */
+    eduSynced: Boolean = false,
 ) {
     val scheme = NexioTheme.colorScheme
     var showAbout by remember { mutableStateOf(false) }
@@ -3200,7 +3293,11 @@ fun MinePage(
                 ) {
                     Column {
                         if (onOpenHabits != null) {
-                            MineNavRow("习惯与倒数日", "打卡 · 热力图 · 倒数纪念日", onOpenHabits)
+                            if (habitCard != null) {
+                                HabitMineCard(habitCard, onOpenHabits)
+                            } else {
+                                MineNavRow("习惯与倒数日", "打卡 · 热力图 · 倒数纪念日", onOpenHabits)
+                            }
                         }
                         if (onOpenTemplates != null) {
                             MineNavRow("任务模板", "从模板一键新建任务", onOpenTemplates)
@@ -3256,10 +3353,20 @@ fun MinePage(
                             MineNavRow("数据管理", "全量备份 · 导入恢复 · 自动备份", onOpenDataManagement)
                         }
                         if (onOpenEdu != null) {
-                            MineNavRow("教务服务", "临沂大学 · 成绩查询", onOpenEdu)
+                            MineNavRow(
+                                "教务服务",
+                                eduStatus ?: "临沂大学 · 成绩查询",
+                                onOpenEdu,
+                                statusColor = if (eduSynced) NexioTheme.colorScheme.primary else null,
+                            )
                         }
                         if (onOpenShower != null) {
-                            MineNavRow("洗澡", "趣智校园 · 余额与用水状态", onOpenShower)
+                            MineNavRow(
+                                "洗澡",
+                                showerStatus ?: "趣智校园 · 余额与用水状态",
+                                onOpenShower,
+                                statusColor = if (showerActive) NexioTheme.colorScheme.primary else null,
+                            )
                         }
                     }
                 }
