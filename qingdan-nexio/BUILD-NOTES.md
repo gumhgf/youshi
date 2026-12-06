@@ -4157,3 +4157,8 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 - 课表「当前页设置」内容加「外观 / 功能」分组标题，分开视觉项与功能项。
 - `QingdanCustomizeSection` 外补 `padding(horizontal=16dp)`，与设置页留边一致。
 - 验证：编译/出包通过；今日页为原版自绘 Canvas，uiautomator 读不到卡片文本（需肉眼确认）。
+
+## v0.6.20（versionCode 63）— 底栏分「外观组 | 功能组」
+
+- `CustomizeScheduleScreen` 底部工具栏：壁纸、效果 归「外观组」；当前页设置 归「功能组」，两组之间加分隔线。
+- （后续：外观/功能彻底分模块、效果页按页隔离、多页设置独立+一键跟随同步，仍待做。）

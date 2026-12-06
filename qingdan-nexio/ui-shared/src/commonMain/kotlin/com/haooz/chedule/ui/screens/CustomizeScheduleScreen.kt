@@ -1107,6 +1107,16 @@ private fun CustomizeToolbar(
                 onClick = onWallpaper,
             )
             Spacer(modifier = Modifier.width(4.dp))
+            ToolCircleButton(
+                icon = NexioIcons.Background,
+                description = SchedStr.effects(),
+                color = CapsuleFill,
+                iconSize = 28.dp,
+                blurModifier = blurModifier,
+                onClick = onEffects,
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            // 外观组（壁纸/效果）| 功能组（当前页设置）之间的分隔
             Box(
                 modifier = Modifier
                     .padding(7.dp)
@@ -1121,15 +1131,6 @@ private fun CustomizeToolbar(
                 )
             }
             Spacer(modifier = Modifier.width(4.dp))
-            ToolCircleButton(
-                icon = NexioIcons.Background,
-                description = SchedStr.effects(),
-                color = CapsuleFill,
-                iconSize = 28.dp,
-                blurModifier = blurModifier,
-                onClick = onEffects,
-            )
-            Spacer(modifier = Modifier.width(10.dp))
             ToolCircleButton(
                 icon = NexioIcons.GridView,
                 description = SchedStr.customize(),
