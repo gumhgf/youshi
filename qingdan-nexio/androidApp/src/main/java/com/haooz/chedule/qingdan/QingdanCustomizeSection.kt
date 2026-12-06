@@ -35,8 +35,20 @@ import com.haooz.nexioui.theme.NexioTheme
  * 不再手搓一套样式。只在预览「今日」页时出现。
  */
 @Composable
-fun QingdanCustomizeSection() {
+fun QingdanCustomizeSection(tab: Int) {
     val scheme = NexioTheme.colorScheme
+    if (tab == 0) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            SmallTitle(text = "外观")
+            Text(
+                "今日页的外观主要来自首页组件卡片；卡片样式随全局主题，暂无可单独调节项。",
+                fontSize = 12.5.sp,
+                color = scheme.onSurfaceVariantSummary,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+        }
+        return
+    }
     var order by remember { mutableStateOf(QdHomeCards.order()) }
     var enabled by remember { mutableStateOf(QdHomeCards.enabled()) }
 

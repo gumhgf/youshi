@@ -813,11 +813,11 @@ fun AndroidCourseScheduleApp(privacyConsented: Boolean) {
         },
         // IA 二改：把「首页组件 / 清单管理」注入到「界面管理（更多→课表管理）」定制面板底部，
         // 管理首页的设置回到首页路径，不再单独开页。
-        customizeExtraSections = { page ->
+        customizeExtraSections = { page, tab ->
             if (page == 2) {
-                com.haooz.chedule.qingdan.QingdanListCustomizeSection()
+                com.haooz.chedule.qingdan.QingdanListCustomizeSection(tab)
             } else {
-                com.haooz.chedule.qingdan.QingdanCustomizeSection()
+                com.haooz.chedule.qingdan.QingdanCustomizeSection(tab)
             }
         },
         // 【清单 fork·0.3.0 搬家步骤 2】清单主 tab 页体：与当日任务共用同一

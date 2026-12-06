@@ -241,8 +241,8 @@ fun CustomizeScheduleScreen(
     /** 当前「默认主题」档位 */
     themeMode: () -> ThemeMode = { ThemeMode.FOLLOW_WALLPAPER },
     onThemeModePersist: (ThemeMode) -> Unit = {},
-    /** 清单 fork：界面管理面板底部的扩展分区；参数=当前预览页(0今日/1课表/2清单)。 */
-    extraSections: (@Composable (Int) -> Unit)? = null,
+    /** 清单 fork：界面管理面板底部的扩展分区；参数=(预览页 0今日/1课表/2清单, 标签 0外观/1功能)。 */
+    extraSections: (@Composable (Int, Int) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val isTablet = isTabletWidth()
@@ -611,17 +611,15 @@ fun CustomizeScheduleScreen(
                             dropdownColors = dropdownColors,
                             mode = settingsTab,
                         )
+                    } else if (extraSections != null) {
+                        extraSections.invoke(previewPage, settingsTab)
                     } else {
-                        if (settingsTab == 1 && extraSections != null) {
-                            extraSections.invoke(previewPage)
-                        } else {
-                            NexioText(
-                                text = if (settingsTab == 0) "今日页暂无外观项" else "今日页暂无功能项",
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                                fontSize = 13.sp,
-                            )
-                        }
+                        NexioText(
+                            text = "暂无可调项",
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                            fontSize = 13.sp,
+                        )
                     }
                 }
             }

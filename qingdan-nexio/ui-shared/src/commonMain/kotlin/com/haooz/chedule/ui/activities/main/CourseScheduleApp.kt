@@ -163,8 +163,8 @@ fun CourseScheduleApp(
      * 与原版行为完全一致，其他宿主不传即维持原行为。
      */
     todayDayExtraContent: (@Composable (LocalDate, GlassBackdrop) -> Unit)? = null,
-    /** 清单 fork 槽位：界面管理（CustomizeScheduleScreen）底部扩展分区；参数=当前预览页。 */
-    customizeExtraSections: (@Composable (Int) -> Unit)? = null,
+    /** 清单 fork 槽位：界面管理底部扩展分区；参数=(预览页, 标签 0外观/1功能)。 */
+    customizeExtraSections: (@Composable (Int, Int) -> Unit)? = null,
     /**
      * 清单 fork 追加槽位（0.3.0 搬家步骤 2）：清单主 tab 页体（pager 第 1 页）。
      * 参数是宿主给弹窗/顶栏用的采样源（含底栏的组合层）。null（默认）时该页渲染
