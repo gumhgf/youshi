@@ -59,6 +59,15 @@ class LayerBackdrop internal constructor(
 
     private val contentVersionState = mutableIntStateOf(0)
 
+    /**
+     * 正在把自身内容录制进 [graphicsLayer] 的过程中。
+     *
+     * 用于断开「录制内容里又对同一 backdrop 调 drawBackdrop → drawLayer(本层)」造成的
+     * RenderNode 自引用（部分 hwui 会无限递归 prepareTreeImpl → RenderThread 爆栈闪退）。
+     * 录制期间内部元素跳过采样自身图层（只画底色），录制完成后正常。
+     */
+    internal var isRecordingContent: Boolean = false
+
     internal var layerCoordinates: LayoutCoordinates? by mutableStateOf(null)
 
     private var inverseLayerScope: InverseLayerScope? = null
@@ -70,6 +79,8 @@ class LayerBackdrop internal constructor(
     ) {
         val coordinates = coordinates ?: return
         val layerCoordinates = layerCoordinates ?: return
+        // 重入保护：正在录制本层内容时，内部元素不得再绘制本层（否则 RenderNode 自引用成环）。
+        if (isRecordingContent) return
         withTransform({
             if (layerBlock != null) {
                 with(obtainInverseLayerScope()) { inverseTransform(density, layerBlock) }

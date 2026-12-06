@@ -4237,3 +4237,14 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
   重置为 `minimal` 并 apply（极简→锁无材质，不走玻璃 drawBackdrop）。老用户升级即回安全基线，免清数据。
 - 验证：vivo 装 0.6.28 全新状态启动正常（MainActivity resumed，无 SIGSEGV）。
 - 说明：这是**规避**（玻璃渲染管线的渲染环是底层 softglass/hwui 兼容问题，需单独深修）；玻璃档在该批设备上暂不可用。
+
+## v0.6.29（versionCode 72）— 玻璃渲染环「重入保护」根治尝试（待真机验证）
+
+- 根因（softglass）：`LayerBackdropNode` 把内容录进 `backdrop.graphicsLayer`；若被录内容里又有元素
+  对同一 backdrop 调 `drawBackdrop → drawLayer(该层)`，则 `graphicsLayer` 含自身 → RenderNode 自引用
+  → prepareTreeImpl 无限递归 → RenderThread 爆栈（新 hwui 容忍、vivo/平板不容忍）。
+- 修法：`LayerBackdrop` 加 `isRecordingContent` 标志，`LayerBackdropNode` 录制期间置位（try/finally），
+  `LayerBackdrop.drawBackdrop` 在录制期间直接 return（内部元素不采样自身层，只画底色）→ 打断环。
+- 同时把默认风格/材质恢复为「玻璃/BEST」，移除 v0.6.28 的强制极简迁移（既然要真修玻璃）。
+- **状态：未真机验证**（vivo 拒绝 ADB 安装 `INSTALL_FAILED_ABORTED`，平板未接）。需装 0.6.29 在 vivo/平板
+  打开玻璃并进清单确认不再崩。若仍崩则需继续排。

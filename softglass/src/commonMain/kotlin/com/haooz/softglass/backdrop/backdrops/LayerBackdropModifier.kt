@@ -100,23 +100,28 @@ private class LayerBackdropNode(
             recordedW = w
             recordedH = h
             val rs = recordScale.coerceIn(0.1f, 1f)
-            val recorded = recordLayer(
-                this@LayerBackdropNode,
-                backdrop.graphicsLayer,
-                size = IntSize(
-                    (w * rs).roundToInt().coerceAtLeast(1),
-                    (h * rs).roundToInt().coerceAtLeast(1),
-                ),
-            ) {
-                val canvas = drawContext.canvas
-                if (rs != 1f) {
-                    canvas.save()
-                    canvas.scale(rs, rs)
-                    backdrop.onDraw(this@draw)
-                    canvas.restore()
-                } else {
-                    backdrop.onDraw(this@draw)
+            backdrop.isRecordingContent = true
+            val recorded = try {
+                recordLayer(
+                    this@LayerBackdropNode,
+                    backdrop.graphicsLayer,
+                    size = IntSize(
+                        (w * rs).roundToInt().coerceAtLeast(1),
+                        (h * rs).roundToInt().coerceAtLeast(1),
+                    ),
+                ) {
+                    val canvas = drawContext.canvas
+                    if (rs != 1f) {
+                        canvas.save()
+                        canvas.scale(rs, rs)
+                        backdrop.onDraw(this@draw)
+                        canvas.restore()
+                    } else {
+                        backdrop.onDraw(this@draw)
+                    }
                 }
+            } finally {
+                backdrop.isRecordingContent = false
             }
             if (recorded) {
                 backdrop.contentVersion++
