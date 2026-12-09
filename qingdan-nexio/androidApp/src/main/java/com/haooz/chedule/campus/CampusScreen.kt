@@ -173,8 +173,9 @@ fun CampusScreen(
                     0 -> CampusStatusCard(
                         icon = MinimalIcons.Campus,
                         title = "教务服务",
-                        status = eduGpa?.toString() ?: "—",
-                        detail = if (eduGpa != null) {
+                        heroValue = eduGpa?.toString() ?: "—",
+                        heroSize = 48.sp,
+                        status = if (eduGpa != null) {
                             "GPA · " + (if (eduLoggedIn) "已登录" else "未登录") +
                                 if (eduLastSyncAt > 0) " · 上次同步 " + formatSyncTime(eduLastSyncAt) else ""
                         } else {
@@ -186,14 +187,18 @@ fun CampusScreen(
                     else -> CampusStatusCard(
                         icon = MinimalIcons.Water,
                         title = "洗澡",
-                        status = when {
-                            showerAuth == null -> "未登录"
-                            showerBalance != null -> "¥ ${showerBalance!!.amount}"
-                            showerBalanceFailed -> "余额未更新"
-                            else -> "查询中…"
+                        heroPrefix = if (showerBalance != null) "¥" else null,
+                        heroValue = when {
+                            showerAuth == null -> "—"
+                            showerBalance != null -> showerBalance!!.amount
+                            showerBalanceFailed -> "—"
+                            else -> "…"
                         },
-                        detail = if (showerAuth == null) {
-                            "登录后可查余额与用水"
+                        heroSize = 40.sp,
+                        status = if (showerAuth == null) {
+                            "未登录 · 登录后可查余额与用水"
+                        } else if (showerBalanceFailed) {
+                            "余额未更新 · $showerDeviceStatus"
                         } else {
                             showerDeviceStatus
                         },

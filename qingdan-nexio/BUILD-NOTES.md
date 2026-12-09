@@ -4362,3 +4362,11 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
   未验：GPA 卡面文字读取（该 build 主界面不暴露无障碍节点、无 OCR）、动效观感（无法读图）、
   分段切换（仍未定位到命中区）。
 - APK：`dist/qingdan-nexio-step1-0.7.1.apk` sha256 `8964c0a2…`。
+
+### v0.7.1 补：英雄卡大数字规格（SchedR 口径）
+- `CampusStatusCard` 新增英雄数字位：`heroValue / heroPrefix / heroUnit / heroSize`，等宽数字
+  （`TextStyle(fontFeatureSettings="tnum")`），换值沿用 `Text` 自带的换字过渡（不跳变）。
+- 实际字号：**教务 GPA 48sp Semibold**（半宽卡；全宽 62sp 的等比缩小）、**洗澡余额 40sp**（串更长）、
+  前缀 `¥` 15sp、状态副行 12sp、细节 11sp、卡名 12sp、图标 16dp。
+- 层级：大数字 > 状态副行 > 细节；「已登录/上次同步」降为副行小字。
+- 真机覆盖安装（code 79）：校园页与上一版同页像素差 23.3%（卡片版式改变），pid 稳定、FATAL=0。

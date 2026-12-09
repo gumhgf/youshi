@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -156,8 +159,18 @@ private fun CampusBadge(text: String) {
 fun CampusStatusCard(
     icon: ImageVector,
     title: String,
-    status: String,
-    detail: String?,
+    /** 英雄主数字（大号等宽）。null 时退化为纯状态卡。 */
+    heroValue: String? = null,
+    /** 主数字前缀小单位（如「¥」）。 */
+    heroPrefix: String? = null,
+    /** 主数字后缀小单位（如「kWh」「元」）。 */
+    heroUnit: String? = null,
+    /** 主数字字号：全宽卡 62sp；半宽卡按比例降到 48sp（余额类因串更长取 40sp）。 */
+    heroSize: TextUnit = 48.sp,
+    /** 副行状态小字（如「已登录 · 上次同步 12-05 21:30」）。 */
+    status: String? = null,
+    /** 第三行细节小字（可空）。 */
+    detail: String? = null,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -166,7 +179,8 @@ fun CampusStatusCard(
     val corner: Dp = if (minimal) LocalNexioMinimalCorner.current else 14.dp
     val shape = RoundedCornerShape(corner)
     val surface = if (minimal) scheme.surface else scheme.surfaceContainerHigh
-    val iconTint = scheme.onSurfaceVariant
+    // 等宽数字（tabular）：数字变化时宽度不跳，配合 Text 自带的换字过渡
+    val numberStyle = remember { TextStyle(fontFeatureSettings = "tnum") }
 
     Box(
         modifier = modifier
@@ -181,30 +195,56 @@ fun CampusStatusCard(
                 Image(
                     imageVector = icon,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    colorFilter = ColorFilter.tint(iconTint),
+                    modifier = Modifier.size(16.dp),
+                    colorFilter = ColorFilter.tint(scheme.onSurfaceVariant),
                 )
                 Spacer(Modifier.width(6.dp))
+                Text(text = title, color = scheme.onSurfaceVariant, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(6.dp))
+            if (heroValue != null) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    if (!heroPrefix.isNullOrBlank()) {
+                        Text(
+                            text = heroPrefix,
+                            color = scheme.onSurface,
+                            fontSize = 15.sp,
+                            modifier = Modifier.padding(bottom = heroSize.value.dp * 0.14f, end = 2.dp),
+                        )
+                    }
+                    Text(
+                        text = heroValue,
+                        color = scheme.onSurface,
+                        fontSize = heroSize,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        style = numberStyle,
+                    )
+                    if (!heroUnit.isNullOrBlank()) {
+                        Text(
+                            text = heroUnit,
+                            color = scheme.onSurfaceVariant,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(bottom = heroSize.value.dp * 0.14f, start = 3.dp),
+                        )
+                    }
+                }
+            } else if (!status.isNullOrBlank()) {
                 Text(
-                    text = title,
-                    color = scheme.onSurfaceVariant,
-                    fontSize = 12.sp,
+                    text = status,
+                    color = scheme.onSurface,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = status,
-                color = scheme.onSurface,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            if (!detail.isNullOrBlank()) {
+            if (!status.isNullOrBlank() && heroValue != null) {
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    text = detail,
-                    color = scheme.onSurfaceVariant,
-                    fontSize = 11.sp,
-                )
+                Text(text = status, color = scheme.onSurfaceVariant, fontSize = 12.sp)
+            }
+            if (!detail.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(text = detail, color = scheme.onSurfaceVariant, fontSize = 11.sp)
             }
         }
     }
