@@ -291,6 +291,16 @@ sealed interface AppRoute {
         override val id: String get() = "qingdan_edu_academic"
     }
 
+    /** 宿舍电费（0.7.2）：电精灵免登录链路，级联选房 + 表号直查。 */
+    data object DormPower : AppRoute {
+        override val id: String get() = "dorm_power"
+    }
+
+    /** 空调电费（0.7.2）：管理源 openid 链路，多设备 + 四粒度用量。 */
+    data object AcPower : AppRoute {
+        override val id: String get() = "ac_power"
+    }
+
     /** 洗澡（0.6.3）：趣智校园账号的余额 / 设备 / 用水状态（只读，不开关阀）。 */
     data object QingdanShower : AppRoute {
         override val id: String get() = "qingdan_shower"
@@ -366,6 +376,8 @@ sealed interface AppRoute {
             QingdanEduAcademic.id -> QingdanEduAcademic
             QingdanEduLogin.id -> QingdanEduLogin
             QingdanShower.id -> QingdanShower
+            DormPower.id -> DormPower
+            AcPower.id -> AcPower
             QingdanHomeCards.id -> QingdanHomeCards
             CampusWizard.id -> CampusWizard
             ProfileEdit.id -> ProfileEdit

@@ -33,6 +33,8 @@ import com.haooz.chedule.i18n.SettingsStr
 import com.haooz.chedule.qingdan.QingdanDataRoute
 import com.haooz.chedule.qingdan.QingdanEduAccountRoute
 import com.haooz.chedule.qingdan.QingdanEduExamsRoute
+import com.haooz.chedule.campus.power.DormPowerScreen
+import com.haooz.chedule.campus.power.AcPowerScreen
 import com.haooz.chedule.qingdan.QingdanEduAcademicRoute
 import com.haooz.chedule.qingdan.QingdanEduLoginRoute
 import com.haooz.chedule.qingdan.QingdanEduLabRoute
@@ -127,6 +129,8 @@ fun AppRouteContent(
         AppRoute.QingdanEduAcademic -> QingdanEduAcademicRoute(router)
         AppRoute.QingdanEduLogin -> QingdanEduLoginRoute(router)
         AppRoute.QingdanShower -> QingdanShowerRoute(router)
+        AppRoute.DormPower -> DormPowerScreen(onBack = { router.popBack() })
+        AppRoute.AcPower -> AcPowerScreen(onBack = { router.popBack() })
         AppRoute.QingdanHomeCards -> QingdanHomeCardsRoute(router)
         // 初始化向导：改为渲染 fork 自带 OOBE 复跑（断点重置到第 1 步）
         AppRoute.CampusWizard -> AndroidOobeWizard(onDone = { router.popBack() })

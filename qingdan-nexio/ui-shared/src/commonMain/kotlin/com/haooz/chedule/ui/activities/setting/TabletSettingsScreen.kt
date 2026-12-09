@@ -192,6 +192,8 @@ private fun DefaultTabletSettingsPaneRouteContent(router: AppRouter, route: AppR
         AppRoute.QingdanHomeCards,
         AppRoute.CampusWizard,
         AppRoute.ProfileEdit,
+        AppRoute.DormPower,
+        AppRoute.AcPower,
         -> Box(Modifier.fillMaxSize())
     }
 }

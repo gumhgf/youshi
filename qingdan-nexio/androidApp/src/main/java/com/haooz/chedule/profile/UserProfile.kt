@@ -93,9 +93,6 @@ object UserProfile {
     @Volatile
     private var loaded = false
 
-    @Volatile
-    private var appContext: Context? = null
-
     /** 昵称（默认「亦尔」）。 */
     var nickname: String by mutableStateOf(DEFAULT_NICKNAME)
         private set
@@ -112,10 +109,10 @@ object UserProfile {
      * 首次使用处调用：读回昵称与头像标记，并在 IO 线程解码本地头像。
      * 幂等，可重复调用。
      */
+    @Suppress("UNUSED_PARAMETER")
     fun load(context: Context) {
         if (loaded) return
         loaded = true
-        appContext = context.applicationContext
         val store = runCatching { AppStorage.store(PREFS) }.getOrNull()
         if (store != null) {
             val savedNick = store.getStringOrNull(KEY_NICKNAME)?.trim().orEmpty()
@@ -179,7 +176,7 @@ object UserProfile {
             bitmap.recycle()
             file
         }
-        // 先删旧文件再改状态，避免出现「旧路径已被删但 avatarPath 仍指向它」的中间态。
+        // 新文件已成功写出，再切状态并删旧文件，旧图不会先于新图消失。
         val old = avatarPath
         avatarPath = newFile.absolutePath
         avatarBitmap = withContext(Dispatchers.IO) {

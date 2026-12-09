@@ -321,7 +321,8 @@ fun CampusScreen(
                             StaggerItem(1, Modifier.weight(1f)) {
                                 CampusModuleCard(
                                     icon = MinimalIcons.Customize, title = "宿舍电费", subtitle = "余额与用量",
-                                    badge = "即将推出", enabled = false, modifier = Modifier.fillMaxWidth(),
+                                    onClick = { router.navigate(AppRoute.DormPower) },
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                         }
@@ -329,7 +330,8 @@ fun CampusScreen(
                             StaggerItem(2, Modifier.weight(1f)) {
                                 CampusModuleCard(
                                     icon = MinimalIcons.Customize, title = "空调电费", subtitle = "余额与用量",
-                                    badge = "即将推出", enabled = false, modifier = Modifier.fillMaxWidth(),
+                                    onClick = { router.navigate(AppRoute.AcPower) },
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                             StaggerItem(3, Modifier.weight(1f)) {
