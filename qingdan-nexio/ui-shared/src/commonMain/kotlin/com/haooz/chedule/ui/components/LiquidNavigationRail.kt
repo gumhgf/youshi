@@ -29,6 +29,7 @@ import com.haooz.chedule.i18n.ChromeStr
 import com.haooz.chedule.i18n.CommonStr
 import com.haooz.chedule.ui.qingdan.QingdanRailEntry
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.ContactsBook
 import com.haooz.nexioui.icon.extended.Album
 import com.haooz.nexioui.icon.extended.All
 import com.haooz.nexioui.icon.extended.Backup
@@ -140,11 +141,15 @@ fun LiquidNavigationRail(
             }
             addPage(NexioIcons.Album, CommonStr.today(), 0)
             addPage(NexioIcons.ListView, CommonStr.tasks(), qingdanPageIndex)
-            addPage(NexioIcons.Months, ChromeStr.schedule(), 2)
-            addPage(NexioIcons.Demibold.Settings, CommonStr.settings(), 3)
+            // 0.6.33：校园插入第 2 页，课表与后续设置类页整体顺延一位
+            // （课表 2→3、设置 3→4、课程管理 4→5、切换课表 5→6），
+            // 与手机底栏共用同一套页号语义。
+            addPage(NexioIcons.ContactsBook, CommonStr.campus(), 2)
+            addPage(NexioIcons.Months, ChromeStr.schedule(), 3)
+            addPage(NexioIcons.Demibold.Settings, CommonStr.settings(), 4)
             // 「数据管理」分组照原版机制：分组标题挂在分组首项上。
-            addPage(NexioIcons.Backup, ChromeStr.courseManage(), 4, ChromeStr.dataManagement())
-            addPage(NexioIcons.ConvertFile, ChromeStr.switchSchedule(), 5)
+            addPage(NexioIcons.Backup, ChromeStr.courseManage(), 5, ChromeStr.dataManagement())
+            addPage(NexioIcons.ConvertFile, ChromeStr.switchSchedule(), 6)
             RailNavModel(
                 items = items,
                 pageOfItem = pageOfItem,

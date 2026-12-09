@@ -172,6 +172,11 @@ fun CourseScheduleApp(
      * 一致：今日 0 / 清单 1 / 课表 2），此槽位在两种形态下都会被调用。
      */
     qingdanTabContent: (@Composable (GlassBackdrop, Modifier) -> Unit)? = null,
+    /**
+     * 0.6.33 槽位：校园主 tab 页体（pager 第 2 页）。参数同 [qingdanTabContent]。
+     * 不传时该页渲染空白（其他宿主维持原行为）。
+     */
+    campusTabContent: (@Composable (GlassBackdrop, Modifier) -> Unit)? = null,
     updateController: UpdateController? = null,
     showUpdateSettings: Boolean = true,
 ) {
@@ -237,15 +242,24 @@ fun CourseScheduleApp(
             restore = { mutableIntStateOf(it) },
         )
     ) {
-        // 页序 0.3.3 起两种形态统一为 今日 0 / 清单 1 / 课表 2：
-        // 「课表」主页默认落 2，手机与平板 rail 首启落点一致。
-        mutableIntStateOf(if (defaultHomepage == "今日") 0 else 2)
+        // 页序 0.6.33 起两种形态统一为 今日 0 / 清单 1 / 校园 2 / 课表 3：
+        // 「课表」主页默认落 3，手机与平板 rail 首启落点一致。
+        mutableIntStateOf(if (defaultHomepage == "今日") 0 else 3)
     }
 
     // 0.3.0 页序迁移（一次性）：旧版手机端只有 2 页，存量值 1 的语义是「课表」；
     // 新页序里 1 是「清单」、课表顺延到 2。没有这一步，老存档首开会落错页。
     // 实际存量近乎不存在（原宿主在本 fork 里从未作为入口运行过，rememberSaveable
     // 没有落过盘），这里是防御性迁移：标志位落 app_preferences，只跑一次。
+    // 0.6.33：先判定「是不是老用户」——v2/v3 的守卫位只会在跑过设置页之后存在。
+    // 全新安装两者都 false：本次新增的 v4 迁移必须跳过，否则会把新页序默认值
+    // （课表 3）再顺延成 4（设置）。必须在 v2/v3 写守卫位之前读。
+    val hadLegacyOrderFlags = remember {
+        val p = AppStorage.store("app_preferences")
+        p.getBoolean("qingdan_tab_order_v2", false) ||
+            p.getBoolean("qingdan_rail_order_v3", false)
+    }
+
     remember {
         val prefs = AppStorage.store("app_preferences")
         if (!prefs.getBoolean("qingdan_tab_order_v2", false)) {
@@ -261,7 +275,7 @@ fun CourseScheduleApp(
     // 形态启动时仍能补跑。同样是防御性迁移（rememberSaveable 存量近乎不存在）。
     val isTabletForm = isTabletWidth()
     remember {
-        if (isTabletForm) {
+        if (isTabletForm && hadLegacyOrderFlags) {
             val prefs = AppStorage.store("app_preferences")
             if (!prefs.getBoolean("qingdan_rail_order_v3", false)) {
                 selectedTabState.intValue = when (selectedTabState.intValue) {
@@ -273,6 +287,25 @@ fun CourseScheduleApp(
                 }
                 prefs.edit { putBoolean("qingdan_rail_order_v3", true) }
             }
+        }
+    }
+
+    // 0.6.33 校园页签插入（一次性）：校园落在第 2 页，课表由 2 顺延到 3，
+    // rail 的设置/课程管理/切换课表随之 3/4/5 → 4/5/6。
+    // 手机与 rail 共用同一张映射表（手机不会出现 3–5，取到也原样保留），
+    // 所以这次不分形态，两种形态都要换算。守卫位与 v3 同样落 app_preferences。
+    remember {
+        val prefs = AppStorage.store("app_preferences")
+        if (!prefs.getBoolean("qingdan_campus_order_v4", false)) {
+            // 只有老存档才换算；全新安装的默认值已是新页序。
+            if (hadLegacyOrderFlags) selectedTabState.intValue = when (selectedTabState.intValue) {
+                2 -> 3
+                3 -> 4
+                4 -> 5
+                5 -> 6
+                else -> selectedTabState.intValue
+            }
+            prefs.edit { putBoolean("qingdan_campus_order_v4", true) }
         }
     }
 
@@ -304,6 +337,7 @@ fun CourseScheduleApp(
         this.todayDayExtraContent = todayDayExtraContent
         this.customizeExtraSections = customizeExtraSections
         this.qingdanTabContent = qingdanTabContent
+        this.campusTabContent = campusTabContent
         this.updateController = updateController
         this.showUpdateSettings = showUpdateSettings
     }
@@ -349,6 +383,8 @@ fun CourseScheduleApp(
         switchScheduleContentBackdrop = rememberLayerBackdrop()
         // 清单 fork（0.5.0）：清单页内容层，与各原版页同款一页一层。
         qingdanContentBackdrop = rememberLayerBackdrop()
+        // 0.6.33 校园页内容层，与清单页同款。
+        campusContentBackdrop = rememberLayerBackdrop()
         mainContentBackdrop = rememberCombinedBackdrop(
             wallpaperBackdrop,
             todayContentBackdrop,
@@ -358,6 +394,7 @@ fun CourseScheduleApp(
             courseManageContentBackdrop,
             switchScheduleContentBackdrop,
             qingdanContentBackdrop,
+            campusContentBackdrop,
         )
         // 「回到今日 / 本周」悬浮钮画在底栏之下、同属底部 chrome：「采底栏」的组合层要带上它。
         // 一层只能有一个录制点，所以它单独一层再和底栏层一起进 overlayGlassBackdrop。

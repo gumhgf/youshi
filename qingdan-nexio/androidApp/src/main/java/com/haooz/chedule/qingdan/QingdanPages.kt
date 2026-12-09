@@ -3354,22 +3354,10 @@ fun MinePage(
                         if (onOpenDataManagement != null) {
                             MineNavRow("数据管理", "全量备份 · 导入恢复 · 自动备份", onOpenDataManagement)
                         }
-                        if (onOpenEdu != null) {
-                            MineNavRow(
-                                "教务服务",
-                                eduStatus ?: "临沂大学 · 成绩查询",
-                                onOpenEdu,
-                                statusColor = if (eduSynced) NexioTheme.colorScheme.primary else null,
-                            )
-                        }
-                        if (onOpenShower != null) {
-                            MineNavRow(
-                                "洗澡",
-                                showerStatus ?: "趣智校园 · 余额与用水状态",
-                                onOpenShower,
-                                statusColor = if (showerActive) NexioTheme.colorScheme.primary else null,
-                            )
-                        }
+                        // 0.6.33：教务服务 / 洗澡 已迁到「校园」页签，这里不再重复列出，
+                        // 避免双入口。页面本体与参数保留（onOpenEdu / onOpenShower 仍可被
+                        // 其他形态或深链调用）。
+
                     }
                 }
             }

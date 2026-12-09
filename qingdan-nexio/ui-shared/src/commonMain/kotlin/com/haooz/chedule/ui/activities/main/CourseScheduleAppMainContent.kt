@@ -883,6 +883,21 @@ internal fun CourseScheduleAppMainContent(
                                             }
                                         }
 
+                                        campusTabIndex -> {
+                                            // 0.6.33 校园页：内容区录制下沉到页体内（与清单页同一口径，
+                                            // 避免整页录制带来的自引用采样风险）。
+                                            Box(
+                                                Modifier
+                                                    .fillMaxSize()
+                                                    .then(pageInsetModifier),
+                                            ) {
+                                                campusTabContent?.invoke(
+                                                    overlayGlassBackdrop,
+                                                    pageContentLayer(campusContentBackdrop),
+                                                )
+                                            }
+                                        }
+
                                         scheduleTabIndex -> {
                                             // 内容避让右侧栏；壁纸/页面背景仍然铺到屏幕边缘
                                             Box(Modifier.fillMaxSize().then(pageInsetModifier)) {
@@ -1401,7 +1416,7 @@ internal fun CourseScheduleAppMainContent(
                                             }
                                         }
 
-                                        3 -> {
+                                        4 -> {
                                             // 设置页（仅 rail 有此页；0.3.3 清单插入后由 2 顺延为 3）
                                             // 设置页始终跟应用主题，不被壁纸锁深色
                                             val settingsDark = appSettingDark
@@ -1449,7 +1464,7 @@ internal fun CourseScheduleAppMainContent(
                                             }
                                         }
 
-                                        4 -> {
+                                        5 -> {
                                             // 课程管理（仅 rail；0.3.3 由 3 顺延为 4）
                                             // 组合与否由平板页面宿主决定（按需组合 + 转场时旧页留着交叉），
                                             // 这里不能再按 currentPage 自裁，否则退场中的旧页会变空白。
@@ -1466,7 +1481,7 @@ internal fun CourseScheduleAppMainContent(
                                             }
                                         }
 
-                                        5 -> {
+                                        6 -> {
                                             // 切换课表（仅 rail；0.3.3 由 4 顺延为 5）
                                             val shareRepository =
                                                 remember { CourseRepository() }

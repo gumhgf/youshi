@@ -51,6 +51,11 @@ import com.haooz.chedule.ui.utils.hostVerticalBarEdge
 import com.haooz.chedule.ui.utils.rememberAppSettingDark
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Contacts
+import com.haooz.nexioui.icon.MinimalIcons
+import com.haooz.chedule.ui.utils.AppStyleSettings
+import com.haooz.chedule.ui.navigation.LocalAppRouter
+import com.haooz.chedule.ui.navigation.AppRoute
 import com.haooz.nexioui.icon.basic.FastForward
 import com.haooz.nexioui.icon.extended.Background
 import com.haooz.nexioui.icon.extended.Backup
@@ -359,6 +364,9 @@ internal fun TodayTopBar(
         )
     // 渐变遮罩与按钮玻璃读同一个材质实例
     val material = rememberTopBarMaterialState(scrollBehavior)
+    // 0.6.33：「我的」头像入口（底栏圆钮移除后的替代入口）。
+    val mineRouter = LocalAppRouter.current
+    val mineIcon = if (AppStyleSettings.isMinimal()) MinimalIcons.Mine else NexioIcons.Contacts
 
     ProgressiveBlurTopBar(
         backdrop = backdrop,
@@ -380,8 +388,19 @@ internal fun TodayTopBar(
             titleModifier = titlePadding.then(
                 if (titleEndPadding > 0.dp) Modifier.padding(end = titleEndPadding) else Modifier
             ),
-            // 平板左上角不放返回按钮
-            startAction = null,
+            // 0.6.33：「我的」入口从底栏圆钮迁到顶栏左上角（手机与平板 rail 同一位置）。
+            // 页面本体不改，仍走既有 AppRoute.QingdanMine 路由。
+            startAction = { backdropAlpha, shadowAlpha ->
+                IconButton(
+                    onClick = { mineRouter.navigate(AppRoute.QingdanMine) },
+                    backdrop = backdrop,
+                    icon = mineIcon,
+                    contentDescription = CommonStr.mine(),
+                    iconSize = 23.dp,
+                    backdropAlpha = backdropAlpha,
+                    shadowAlpha = shadowAlpha,
+                )
+            },
             onAlphaChanged = { backdropAlpha, _ -> onMoreMaterial(backdropAlpha) },
             endAction = { backdropAlpha, shadowAlpha ->
                 if (visible) {

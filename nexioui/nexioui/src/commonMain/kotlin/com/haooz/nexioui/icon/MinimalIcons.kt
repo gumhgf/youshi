@@ -285,6 +285,29 @@ object MinimalIcons {
             lineTo(19.8f, 14.6f)
         }
     }
+
+    /** 校园（0.6.33）：教学楼外轮廓 + 坡屋顶 + 窗格 + 门（与线框语言一致）。 */
+    val Campus: ImageVector by lazy {
+        strokeIcon("MinimalCampus") {
+            roundedRect(4.4f, 9.6f, 19.6f, 20.2f, 1.6f)
+            // 屋顶
+            moveTo(4.4f, 9.6f)
+            lineTo(12f, 4f)
+            lineTo(19.6f, 9.6f)
+            // 三扇窗
+            moveTo(8.4f, 12.6f)
+            lineTo(8.4f, 15.2f)
+            moveTo(12f, 12.6f)
+            lineTo(12f, 15.2f)
+            moveTo(15.6f, 12.6f)
+            lineTo(15.6f, 15.2f)
+            // 门
+            moveTo(10.6f, 20.2f)
+            lineTo(10.6f, 17.4f)
+            lineTo(13.4f, 17.4f)
+            lineTo(13.4f, 20.2f)
+        }
+    }
 }
 
 /** 全套统一的描边规格（见 [MinimalIcons] 定版说明）：1.8 线宽、方端点、圆转角。 */

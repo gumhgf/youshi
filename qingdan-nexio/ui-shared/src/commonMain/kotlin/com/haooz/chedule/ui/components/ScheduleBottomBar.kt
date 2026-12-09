@@ -34,6 +34,8 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.haooz.nexioui.icon.MinimalIcons
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Contacts
+import com.haooz.nexioui.icon.extended.ContactsBook
 import com.haooz.nexioui.icon.extended.Album
 import com.haooz.nexioui.icon.extended.ListView
 import com.haooz.nexioui.icon.extended.Months
@@ -78,9 +80,9 @@ fun ScheduleBottomBar(
 ) {
     if (navBarStyle == "rail") return
 
-    // 每格占屏 0.21，3 格占 0.63 —— 正是本组件注释里预设的密度
-    // （清单 fork 0.3.0 起手机端三页签：今日 / 清单 / 课表；排班模式仍 1 格）。
-    val tabCount = if (isShiftMode) 1 else 3
+    // 每格占屏 0.21，4 格占 0.84（0.6.33 起手机端四页签：今日 / 清单 / 校园 / 课表，
+    // 圆钮已按「我的改顶栏头像」方案移除；排班模式仍 1 格）。
+    val tabCount = if (isShiftMode) 1 else 4
     val bottomPadding = bottomFloatingPadding()
 
     if (liquidGlassBackdrop == null) return
@@ -100,8 +102,8 @@ fun ScheduleBottomBar(
             .height(BOTTOM_BAR_CIRCLE),
     ) {
         val pillWidth = maxWidth * tabsWidthFraction
-        // 居中按「胶囊 + 间距 + 圆钮」算；两块独立玻璃，不需要额外拖动余量
-        val visibleWidth = pillWidth + BOTTOM_BAR_GAP + BOTTOM_BAR_CIRCLE
+        // 0.6.33：圆钮移除后只剩胶囊一块玻璃，整组居中，不再预留间距与圆钮宽度。
+        val visibleWidth = pillWidth
         val nodeWidth = visibleWidth
         val nodeLeft = (maxWidth - visibleWidth) / 2
 
@@ -111,6 +113,7 @@ fun ScheduleBottomBar(
         val todayIcon = if (minimalBarIcons) MinimalIcons.Today else NexioIcons.Album
         val tasksIcon = if (minimalBarIcons) MinimalIcons.Tasks else NexioIcons.ListView
         val scheduleIcon = if (minimalBarIcons) MinimalIcons.Schedule else NexioIcons.Months
+        val campusIcon = if (minimalBarIcons) MinimalIcons.Campus else NexioIcons.ContactsBook
 
         if (liquidTier) {
             LiquidGlassBottomBar(
@@ -159,6 +162,15 @@ fun ScheduleBottomBar(
                     LiquidGlassBottomTab(onClick = { onTabSelected(2) }) {
                         Image(
                             modifier = Modifier.size(24.dp),
+                            imageVector = campusIcon,
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(iconTint)
+                        )
+                        Text(CommonStr.campus(), fontSize = 11.sp, color = iconTint)
+                    }
+                    LiquidGlassBottomTab(onClick = { onTabSelected(3) }) {
+                        Image(
+                            modifier = Modifier.size(24.dp),
                             imageVector = scheduleIcon,
                             contentDescription = null,
                             colorFilter = ColorFilter.tint(iconTint)
@@ -167,18 +179,6 @@ fun ScheduleBottomBar(
                     }
                 }
             }
-            IconButton(
-                onClick = openSettings,
-                backdrop = liquidGlassBackdrop,
-                icon = actionIcon,
-                contentDescription = actionContentDescription ?: CommonStr.settings(),
-                modifier = Modifier
-                    .offset(x = nodeLeft + pillWidth + BOTTOM_BAR_GAP)
-                    .size(BOTTOM_BAR_CIRCLE),
-                buttonHeight = BOTTOM_BAR_CIRCLE,
-                iconSize = 28.dp,
-                iconTint = iconTint,
-            )
         } else {
             val items = if (isShiftMode) {
                 listOf(
@@ -198,6 +198,10 @@ fun ScheduleBottomBar(
                         label = CommonStr.tasks(),
                     ),
                     BottomBarItem(
+                        icon = campusIcon,
+                        label = CommonStr.campus(),
+                    ),
+                    BottomBarItem(
                         icon = scheduleIcon,
                         label = ChromeStr.schedule(),
                     ),
@@ -210,11 +214,6 @@ fun ScheduleBottomBar(
                 backdrop = liquidGlassBackdrop,
                 modifier = Modifier.fillMaxWidth(),
                 height = BOTTOM_BAR_CIRCLE,
-                action = BottomBarAction(
-                    icon = actionIcon,
-                    contentDescription = actionContentDescription ?: CommonStr.settings(),
-                    onClick = openSettings,
-                ),
             )
         }
     }

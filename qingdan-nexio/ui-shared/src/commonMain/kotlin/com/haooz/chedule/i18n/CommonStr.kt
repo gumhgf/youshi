@@ -50,6 +50,8 @@ object CommonStr {
     // 清单 fork（0.3.0 搬家）新增：底栏页签与「我的」页标题。
     val tasks = L("清单", "Tasks")
     val mine = L("我的", "Mine")
+    /** 0.6.33 校园页签文案。 */
+    val campus = L("校园", "Campus")
     val week = L("周", "Week")
     val weekdayMon = L("周一", "Mon")
     val weekdayTue = L("周二", "Tue")

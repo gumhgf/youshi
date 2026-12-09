@@ -47,6 +47,7 @@ import com.haooz.chedule.i18n.AndroidMiscStr
 import com.haooz.chedule.i18n.ImportStr
 import com.haooz.chedule.qingdan.QingdanHostDayTasks
 import com.haooz.chedule.qingdan.QingdanTabContent
+import com.haooz.chedule.campus.CampusScreen
 import com.haooz.chedule.qingdan.QingdanRepo
 import com.haooz.chedule.qingdan.QingdanScheduleRepo
 import com.haooz.chedule.reminder.CourseReminderHelper
@@ -828,6 +829,13 @@ fun AndroidCourseScheduleApp(privacyConsented: Boolean) {
                 repo = qingdanRepo,
                 courses = qingdanSchedule.courses,
                 backdrop = hostBackdrop,
+                contentRecordModifier = recordModifier,
+            )
+        },
+        // 0.6.33 校园页（pager 第 2 页）：入口聚合 + 占位，实现全部走既有路由。
+        campusTabContent = { hostBackdrop, recordModifier ->
+            CampusScreen(
+                hostBackdrop = hostBackdrop,
                 contentRecordModifier = recordModifier,
             )
         },

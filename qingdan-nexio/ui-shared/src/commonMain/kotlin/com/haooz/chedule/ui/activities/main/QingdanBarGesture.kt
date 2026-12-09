@@ -118,14 +118,13 @@ fun Modifier.qingdanTabSwipeGesture(state: CourseScheduleAppState): Modifier =
                 val downPos = down.position
                 val downId = down.id
                 val downTime = down.uptimeMillis
-                val gap = 10.dp.toPx()
-                val circle = 56.dp.toPx()
-                val pill = size.width * 0.21f * 3f
-                val capsuleLeft = ((size.width - pill - gap - circle) / 2f).coerceAtLeast(0f)
+                // 0.6.33：底栏改 4 格等宽且移除圆钮，几何同步（0.21×4 居中，无 gap/circle）。
+                val pill = size.width * 0.21f * 4f
+                val capsuleLeft = ((size.width - pill) / 2f).coerceAtLeast(0f)
                 val tab = if (!state.isShiftMode && state.qingdanMenuTab == null && pill > 0f &&
                     downPos.x >= capsuleLeft && downPos.x < capsuleLeft + pill
                 ) {
-                    ((downPos.x - capsuleLeft) / (pill / 3f)).toInt().coerceIn(0, 2)
+                    ((downPos.x - capsuleLeft) / (pill / 4f)).toInt().coerceIn(0, 3)
                 } else {
                     -1
                 }

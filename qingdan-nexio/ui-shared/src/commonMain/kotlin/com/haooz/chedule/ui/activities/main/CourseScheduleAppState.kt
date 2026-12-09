@@ -142,6 +142,8 @@ class CourseScheduleAppState {
      * 底栏切到清单页时采不到任何像素、材质渲染为空（无材质档走实色填充
      * 反而正常）；补上与各原版页同款的一页一层后底栏三页口径一致。 */
     lateinit var qingdanContentBackdrop: LayerBackdrop
+    /** 校园页内容层（0.6.33）：与各页同款一页一层，底栏切到校园时采得到像素。 */
+    lateinit var campusContentBackdrop: LayerBackdrop
     /** 壁纸 + 所有页面内容；底栏、侧栏、详情浮层采样用，不含顶栏/菜单以免循环采样。 */
     lateinit var mainContentBackdrop: GlassBackdrop
     /** 底栏自身的采样层（底栏是玻璃，采 [mainContentBackdrop]）；宿主自绘底栏时不创建。 */
@@ -261,6 +263,8 @@ class CourseScheduleAppState {
      * 与顶栏都采它，与原版页面同一口径。
      */
     var qingdanTabContent: (@Composable (GlassBackdrop, Modifier) -> Unit)? = null
+    /** 0.6.33 槽位：校园主 tab 页体，见 [CourseScheduleApp] 参数说明。 */
+    var campusTabContent: (@Composable (GlassBackdrop, Modifier) -> Unit)? = null
     var updateController: UpdateController? = null
     var showUpdateSettings: Boolean = true
 
@@ -345,7 +349,7 @@ class CourseScheduleAppState {
             qingdanMenuSuppressClick = false
             return
         }
-        if (index == selectedTab && !isShiftMode) {
+        if (index == selectedTab && !isShiftMode && index != campusTabIndex) {
             val mark = qingdanLastSwitchMark
             if (qingdanLastSwitchIndex == index && mark != null &&
                 mark.elapsedNow().inWholeMilliseconds < 400
@@ -841,23 +845,26 @@ class CourseScheduleAppState {
     // 排班模式 1 页；平板 rail 6 页（0.3.3 起清单进 rail：今日 / 清单 / 课表 /
     // 设置 / 课程管理 / 切换课表）。
     val mainPagerPageCount get() = when {
-        navBarStyle == "rail" -> if (isShiftMode) 2 else 6
+        navBarStyle == "rail" -> if (isShiftMode) 2 else 7
         isShiftMode -> 1
-        else -> 3
+        else -> 4
     }
 
     /**
-     * 清单页签的 pager 下标。0.3.3 起手机与 rail 共用同一页序
-     * （今日 0 / 清单 1 / 课表 2），本量恒为 1。
-     * ⚠ 页序是跨形态契约：rail 与手机共用 selectedTab 裸 Int，0/1/2 在两种形态下
-     * 语义一致，手机存量值无需换算；旧 rail 页序（1 课表 / 2 设置 / 3 课程管理 /
-     * 4 切换课表）的存量值由 CourseScheduleApp 的 qingdan_rail_order_v3
-     * 一次性迁移换算。凡是按页号分支的地方都必须走这两个辅助量，不许写死 1 / 2。
+     * 清单页签的 pager 下标。0.6.33 起手机与 rail 共用同一页序
+     * （今日 0 / 清单 1 / 校园 2 / 课表 3），本量恒为 1。
+     * ⚠ 页序是跨形态契约：rail 与手机共用 selectedTab 裸 Int，0–3 在两种形态下
+     * 语义一致；0.6.32 及以前的存量值（课表 2）由 CourseScheduleApp 的
+     * qingdan_campus_order_v4 一次性迁移换算（旧 2→3，旧 3/4/5→4/5/6）。
+     * 凡是按页号分支的地方都必须走这几个辅助量，不许写死数字。
      */
     val qingdanTabIndex: Int get() = 1
 
-    /** 课表页签的 pager 下标：0.3.3 起两种形态统一为 2（清单插入后顺延）。 */
-    val scheduleTabIndex: Int get() = 2
+    /** 校园页签的 pager 下标（0.6.33 新增）：手机底栏第 3 格、rail 第 3 项。 */
+    val campusTabIndex: Int get() = 2
+
+    /** 课表页签的 pager 下标：0.6.33 校园插入后由 2 顺延为 3。 */
+    val scheduleTabIndex: Int get() = 3
 
     // 当前可见页背后是不是壁纸，决定高光亮度（见 InteractiveHighlight 的 peak）。
     val pageBehindHasWallpaper

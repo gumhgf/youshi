@@ -176,21 +176,22 @@ fun Modifier.qingdanTabMenuGesture(state: CourseScheduleAppState): Modifier =
                     }
                 }
                 if (!released && !moved) {
-                    val gap = 10.dp.toPx()
-                    val circle = 56.dp.toPx()
-                    val pill = size.width * 0.21f * 3f
-                    val capsuleLeft = ((size.width - pill - gap - circle) / 2f).coerceAtLeast(0f)
+                    // 0.6.33：底栏 4 格几何；校园页签没有二级菜单，长按直接不介入。
+                    val pill = size.width * 0.21f * 4f
+                    val capsuleLeft = ((size.width - pill) / 2f).coerceAtLeast(0f)
                     var fired = false
                     if (!state.isShiftMode && pill > 0f &&
                         downPos.x >= capsuleLeft && downPos.x < capsuleLeft + pill
                     ) {
-                        val idx = ((downPos.x - capsuleLeft) / (pill / 3f)).toInt().coerceIn(0, 2)
-                        state.openQingdanMenu(idx)
-                        QingdanMenuPrefs.markHintSeen()
-                        if (QingdanMenuPrefs.slideSelect()) {
-                            state.qingdanMenuSlideTracking = true
+                        val idx = ((downPos.x - capsuleLeft) / (pill / 4f)).toInt().coerceIn(0, 3)
+                        if (idx != state.campusTabIndex) {
+                            state.openQingdanMenu(idx)
+                            QingdanMenuPrefs.markHintSeen()
+                            if (QingdanMenuPrefs.slideSelect()) {
+                                state.qingdanMenuSlideTracking = true
+                            }
+                            fired = true
                         }
-                        fired = true
                     }
                     // 跟踪本次按压直到松手：触发过长按则逐帧报滑动、松手结算。
                     // 0.5.0 长按可靠性修（真机反馈「长按不是每次都能触发」）：

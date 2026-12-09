@@ -4276,3 +4276,25 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 - [N/A] NexioSchedule 2012f5d9：改 CourseReminderScreen 的权限 pending 流程，本基线该文件无 pendingPermissionAction/requestNotificationPermission，代码路径不存在；双击意图已由上面 Switch.consume 覆盖。
 - [部分已覆盖] NexioSchedule 33bcf713 回弹重采：MainScheduleScreen/TodayScreen 已读 `overScrollState.offset`（等价覆盖）；CourseScheduleApp app 级 mustRecord 用的是上游 scrolledge `.edge.overScrollPx`，本基线未移植 scrolledge，暂不改。
 - 实测 vivo(V2005A)：启动+今日/清单/课表越界回弹滚动 → pid 稳定、SIGSEGV=0、MainActivity 正常。开关单点因 vivo 玻璃页 dump 不稳未能机上量化（建议人工单击确认）。
+
+## v0.6.33（versionCode 76）— 校园页签骨架 + 「我的」入口迁移（P0 施工）
+
+- 页序契约变更：今日 0 / 清单 1 / **校园 2** / 课表 3（手机 4 页；平板 rail 7 项，
+  课表 3、设置 4、课程管理 5、切换课表 6）。
+- 存量迁移 v4（守卫位 `qingdan_campus_order_v4`）：旧 2→3、3→4、4→5、5→6，手机与 rail 共用一张表。
+  新增 `hadLegacyOrderFlags` 前置判定（读 v2/v3 守卫位）：**全新安装跳过 v2/v3/v4 全部换算**，
+  否则会把新默认值（课表 3）再顺延成设置 4。v3 同时加了老用户前置条件。
+- 底栏：4 格等宽（0.21×4），移除「我的」56dp 圆钮；「我的」改为今日页顶栏 `startAction` 头像入口
+  （手机与 rail 同一位置，走既有 `AppRoute.QingdanMine`，页面本体不改）。平板 rail 顶部未单独悬漂头像
+  （侧栏内容自 statusBar+2dp 起排，无可放位置；改由页顶栏同一入口承担）——见汇报「出入」。
+- 校园页（`androidApp/.../campus/CampusScreen.kt`，经 `campusTabContent` 槽注入，与 `qingdanTabContent` 同构）：
+  学习组（成绩/考试/空闲教室灰/体测灰/学业分析/抢课灰）、生活组（洗澡 + `EmptyState` 占位电费/座位/洗衣）、
+  账号与实验组（会话管理/实验室）。全部复用 `Card`/`SmallTitle`/`ArrowPreference`/`EmptyState`，页面**不判风格**。
+- 新增统一空态 `ui-shared/.../ui/components/EmptyState.kt`（双风格由 `Card` 内部形态分支承担）。
+- NexioUI 补 `MinimalIcons.Campus`（极简线框教学楼图标）；玻璃用 `NexioIcons.ContactsBook`。
+- 「我的」页移除「教务服务」「洗澡」两行，避免与校园页双入口（页面与参数保留）。
+- 玻璃采样：校园页新增 `campusContentBackdrop`，内容区录制下沉到页体（沿用 0.6.31 的 A 结论，不做整页录制）。
+- **真机回归：未验**（本机构建时 adb 无设备，vivo/USB 均未识别；SIGSEGV、四页签切换、入口跳转均未机上确认）。
+- 底栏手势/长按胶囊几何同步改 4 格（`QingdanBarGesture.kt`、`QingdanTabMenu.kt` 的 0.21×3 → 0.21×4，
+  并去 gap/圆钮偏移）；校园页签不弹二级菜单（点击与长按两条路径都拦）。
+- APK：`dist/qingdan-nexio-step1-0.6.33.apk` sha256 `5792576f…23fb5d`，签名与前版同证书（`7b69bf55…`）。
