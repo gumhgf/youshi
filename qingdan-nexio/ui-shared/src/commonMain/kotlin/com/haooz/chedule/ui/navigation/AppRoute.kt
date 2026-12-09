@@ -306,6 +306,11 @@ sealed interface AppRoute {
         override val id: String get() = "campus_wizard"
     }
 
+    /** 编辑资料（昵称 + 头像）：入口在「我的」页身份卡。 */
+    data object ProfileEdit : AppRoute {
+        override val id: String get() = "profile_edit"
+    }
+
     companion object {
         /** 按 [id] 还原路由；未知 id 返回 null（版本回退/脏数据时由调用方兜底）。 */
         fun fromId(id: String): AppRoute? = when (id) {
@@ -363,6 +368,7 @@ sealed interface AppRoute {
             QingdanShower.id -> QingdanShower
             QingdanHomeCards.id -> QingdanHomeCards
             CampusWizard.id -> CampusWizard
+            ProfileEdit.id -> ProfileEdit
             else -> null
         }
     }

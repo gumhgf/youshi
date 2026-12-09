@@ -25,8 +25,10 @@ object PrivacyConsent {
      *   以及手环导出与日历同步涉及的蓝牙、日历权限
      * - 3：2026-11-16 设备标识改为平台稳定标识（Android ANDROID_ID 不可逆哈希 / iOS Keychain UUID），
      *   卸载重装后保持，并补充跨重装统计与 AI 额度连续性的说明
+     * - 4：2026-12-09 初始化向导重做（六步：欢迎 / 协议 / 基础设置 / 教务登录 / 生活服务 / 完成），
+     *   协议页文案与同意入口随向导一起调整；全体用户重走一次
      */
-    const val CURRENT_VERSION = 3
+    const val CURRENT_VERSION = 4
 
     /** 隐私政策在线地址（华为/小米等应用商店登记用同一网址） */
     const val POLICY_URL = "https://nexioschedule.icu/privacy.html"

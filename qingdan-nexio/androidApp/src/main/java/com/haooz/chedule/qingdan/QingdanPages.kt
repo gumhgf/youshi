@@ -103,6 +103,10 @@ import com.haooz.nexioui.window.isTabletWidth
 import androidx.compose.ui.platform.LocalContext
 import com.haooz.chedule.ui.components.text.material.Text
 import com.haooz.chedule.ui.qingdan.QingdanMenuBridge
+import com.haooz.chedule.profile.UserAvatar
+import com.haooz.chedule.profile.UserProfile
+import com.haooz.chedule.ui.navigation.AppRoute
+import com.haooz.chedule.ui.navigation.LocalAppRouter
 import com.haooz.chedule.ui.utils.AppStyleSettings
 import com.haooz.softglass.shape.continuousSurface
 import kotlin.math.abs
@@ -3192,6 +3196,10 @@ fun MinePage(
     eduSynced: Boolean = false,
 ) {
     val scheme = NexioTheme.colorScheme
+    val router = LocalAppRouter.current
+    val profileContext = LocalContext.current
+    // 首次使用处加载用户资料（昵称 + 头像）。
+    LaunchedEffect(Unit) { UserProfile.load(profileContext) }
     var showAbout by remember { mutableStateOf(false) }
     LazyColumn(
         pageModifier().then(
@@ -3215,18 +3223,24 @@ fun MinePage(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.defaultColors(scheme.primary.copy(alpha = 0.14f), scheme.onSurface),
             ) {
-                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(52.dp).clip(CircleShape).background(scheme.primary),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("亦", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = scheme.onPrimary)
-                    }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { router.navigate(AppRoute.ProfileEdit) }
+                        .padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    UserAvatar(size = 52.dp)
                     Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text("亦尔", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Column(Modifier.weight(1f)) {
+                        Text(UserProfile.nickname, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                         Text("有事 · v${BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = scheme.onSurfaceVariantSummary)
                     }
+                    Text(
+                        "编辑",
+                        fontSize = 12.sp,
+                        color = scheme.onSurfaceVariantSummary,
+                    )
                 }
             }
         }

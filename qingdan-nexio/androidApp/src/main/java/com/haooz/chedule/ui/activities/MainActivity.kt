@@ -49,6 +49,7 @@ import com.haooz.chedule.qingdan.QingdanHostDayTasks
 import com.haooz.chedule.qingdan.QingdanTabContent
 import com.haooz.chedule.campus.CampusScreen
 import com.haooz.chedule.campus.CampusSetupState
+import com.haooz.chedule.campus.AndroidOobeHostSlots
 import com.haooz.chedule.qingdan.QingdanRepo
 import com.haooz.chedule.qingdan.QingdanScheduleRepo
 import com.haooz.chedule.reminder.CourseReminderHelper
@@ -73,6 +74,7 @@ import com.haooz.chedule.ui.theme.CourseScheduleTheme
 import com.haooz.chedule.ui.utils.AndroidUpdateController
 import com.haooz.chedule.ui.utils.ApiCompat
 import com.haooz.chedule.ui.utils.LocalLocationPermissionRequester
+import com.haooz.chedule.ui.activities.oobe.LocalOobeHostSlots
 import com.haooz.chedule.ui.utils.applyThemeAwareSystemBars
 import com.haooz.chedule.ui.utils.performScheduleShare
 import com.haooz.chedule.ui.utils.saveScheduleImageToGallery
@@ -241,16 +243,10 @@ class MainActivity : ComponentActivity() {
             runCatching { com.haooz.chedule.qingdan.QingdanBackupV2.checkAutoBackupOnStartup(appContext) }
         }
 
-        // 【清单 fork·搬家阶段 0】跳过原版首启隐私引导：引导里展示的是原作者
-        // 应用的隐私政策文本，与本 fork 无关，故在点亮原宿主时直接把同意状态
-        // 置为「已同意当前版本」，引导恒不展示（CourseScheduleApp 的
-        // showOnboarding 因此恒为 false）。同意状态在此只用于放行主界面；
-        // 原作者统计上报已在本 fork 彻底关闭（StatsReporter 公开入口已置空、
-        // 本类原有的上报触发已删除），置同意不会触发任何上报。
-        if (!PrivacyConsent.hasConsented()) {
-            PrivacyConsent.setConsented()
-        }
-        // 同步隐私同意状态到可观察状态：主界面已预加载，依赖同意的副作用据此判断是否可执行。
+        // 【初始化向导 0.7.2】门禁交还 fork 自带 OOBE：不再无条件置「已同意」。
+        // `PrivacyConsent.CURRENT_VERSION` 递增即让全体用户重走一遍向导；
+        // 是否展示由 CourseScheduleApp 的 showOnboarding 读取真实同意状态决定。
+        // 原作者统计上报已在本 fork 彻底关闭，未同意期间不会触发任何上报。
         PrivacyConsent.refresh()
 
 
@@ -279,6 +275,8 @@ class MainActivity : ComponentActivity() {
                 ) { }
                 CompositionLocalProvider(
                     LocalAppRouter provides router,
+                    // 初始化向导的教务登录 / 生活服务两个平台步骤内容
+                    LocalOobeHostSlots provides AndroidOobeHostSlots,
                     LocalLocationPermissionRequester provides {
                         locationPermissionLauncher.launch(
                             arrayOf(

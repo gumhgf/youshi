@@ -18,7 +18,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -50,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.chedule.i18n.OnboardingStr
 import com.haooz.nexioui.background.BgEffectBackgroundWithPreset
+import com.haooz.chedule.ui.components.text.miuix.Text
 import com.haooz.chedule.ui.utils.isAppDarkTheme
 import com.haooz.chedule.uishared.resources.Res
 import com.haooz.chedule.uishared.resources.about_app_icon
@@ -153,6 +156,10 @@ fun OnboardingWelcomeContent(
     interactive: Boolean = true,
     showArrow: Boolean = true,
     shimmer: Boolean = true,
+    /** 字标区「用户协议」入口；null 时不显示。 */
+    onOpenUserAgreement: (() -> Unit)? = null,
+    /** 字标区「隐私政策」入口；null 时不显示。 */
+    onOpenPrivacyPolicy: (() -> Unit)? = null,
 ) {
     val emblemAlpha = remember { Animatable(0f) }
     val emblemScale = remember { Animatable(INTRO_SCALE_FROM) }
@@ -202,6 +209,34 @@ fun OnboardingWelcomeContent(
             scale = { emblemScale.value },
             shimmer = shimmer,
         )
+
+        // 字标区下方：用户协议 / 隐私政策入口（点开与协议页同一份全文覆盖层）
+        if (onOpenUserAgreement != null || onOpenPrivacyPolicy != null) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = maxHeight * 0.41f + 13.dp + 60.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onOpenUserAgreement != null) {
+                    Text(
+                        text = "用户协议",
+                        fontSize = 12.sp,
+                        color = Color(0x99000000),
+                        modifier = Modifier.clickable(onClick = onOpenUserAgreement),
+                    )
+                }
+                if (onOpenPrivacyPolicy != null) {
+                    Text(
+                        text = "隐私政策",
+                        fontSize = 12.sp,
+                        color = Color(0x99000000),
+                        modifier = Modifier.clickable(onClick = onOpenPrivacyPolicy),
+                    )
+                }
+            }
+        }
 
         // 箭头按钮独立成层，morph 时由 OnboardingFlow 复用同一份绘制做淡出
         if (showArrow) {

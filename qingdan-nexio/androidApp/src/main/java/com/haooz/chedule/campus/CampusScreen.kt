@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.chedule.data.storage.AppStorage
 import com.haooz.chedule.qingdan.EduAcademic
+import com.haooz.chedule.profile.UserAvatar
+import com.haooz.chedule.profile.UserProfile
 import com.haooz.chedule.qingdan.EduCredentials
 import com.haooz.chedule.qingdan.EduGradeRepo
 import com.haooz.chedule.shower.ShowerApi
@@ -94,6 +96,9 @@ fun CampusScreen(
     val motion = LocalNexioMotionScale.current
 
     var section by remember { mutableIntStateOf(0) }
+
+    // 首次使用处加载用户资料（昵称 + 头像）。
+    LaunchedEffect(Unit) { UserProfile.load(context) }
 
     // ── 教务：登录态 / 上次同步 / GPA ──────────────────────────────────────
     val eduLoggedIn = remember {
@@ -155,8 +160,16 @@ fun CampusScreen(
                 .padding(horizontal = 16.dp),
         ) {
             Spacer(Modifier.height(14.dp))
-            Text("临沂大学", color = scheme.onSurface, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text("LINYI UNIVERSITY", color = scheme.onSurfaceVariant, fontSize = 11.sp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("临沂大学", color = scheme.onSurface, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text("LINYI UNIVERSITY", color = scheme.onSurfaceVariant, fontSize = 11.sp)
+                }
+                UserAvatar(size = 44.dp)
+            }
             Spacer(Modifier.height(14.dp))
 
             SegmentedControl(

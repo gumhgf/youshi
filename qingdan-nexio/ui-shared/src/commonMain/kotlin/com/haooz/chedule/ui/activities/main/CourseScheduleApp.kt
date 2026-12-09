@@ -57,6 +57,7 @@ import com.haooz.chedule.data.platform.ioDispatcher
 import com.haooz.chedule.data.repo.CourseRepository
 import com.haooz.chedule.i18n.AppLanguage
 import com.haooz.chedule.i18n.LanguageStore
+import com.haooz.chedule.ui.activities.oobe.OobeBookmark
 import com.haooz.chedule.ui.activities.oobe.OnboardingFlow
 import com.haooz.chedule.ui.activities.today.TodayAssistantCardData
 import com.haooz.chedule.ui.components.SharedFileIntent
@@ -183,11 +184,13 @@ fun CourseScheduleApp(
     // 语言偏好只在根组合恢复一次：AppLanguage.set 自己落盘，重建后读回同值。
     remember { AppLanguage.init(LanguageStore.load()) }
 
-    // 隐私同意完全由引导的协议页接管，展示条件与同意状态等价：
-    // 未同意「当前版本」隐私政策就先走一遍引导（政策版本递增即全员重新经历）。
-    var showOnboarding by remember { mutableStateOf(!privacyConsented) }
+    // 隐私同意完全由引导的协议页接管；同时兼顾「向导进度」——
+    // 协议页点继续即落盘同意，但用户可能中途退出，`completed` 未置位时下次仍要从断点续跑，
+    // 因此展示条件 = 未同意当前版本 或 本次向导尚未走完。
+    fun needsOnboarding(): Boolean = !privacyConsented || !OobeBookmark.isCompleted()
+    var showOnboarding by remember { mutableStateOf(needsOnboarding()) }
     LaunchedEffect(privacyConsented) {
-        if (!privacyConsented) showOnboarding = true
+        if (needsOnboarding()) showOnboarding = true
     }
     // 主界面延迟加载：引导走到「欢迎使用 Nexio 课程表」页之前，主内容一个都不组合
     var mainContentReady by remember { mutableStateOf(!showOnboarding) }

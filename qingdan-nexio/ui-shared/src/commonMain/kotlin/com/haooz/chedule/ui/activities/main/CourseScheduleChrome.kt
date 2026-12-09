@@ -3,6 +3,7 @@ package com.haooz.chedule.ui.activities.main
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -20,9 +21,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -65,6 +68,18 @@ import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.nexioui.theme.NexioTheme
+
+/**
+ * 今日页顶栏「我的」入口的头像桥。
+ *
+ * `:ui-shared` 平台中立，不能反向依赖 `:androidApp` 的 `UserProfile`，
+ * 故由 Android 侧在 `UserProfile.load` 时注入渲染器；渲染器内部读取
+ * `UserProfile` 的可观察状态，所以改昵称/头像后顶栏会立即重组。
+ * 为 null 时表示尚无自定义头像，顶栏沿用原固定图标。
+ */
+object TodayAvatarBridge {
+    val renderer = mutableStateOf<(@Composable (Dp, Modifier) -> Unit)?>(null)
+}
 
 /** 页面内「更多」菜单的宿主状态：菜单随页面一起绘制，不再由外层 popup 槽按 pager 位移追顶栏。 */
 class PageMoreMenuState(
@@ -367,6 +382,8 @@ internal fun TodayTopBar(
     // 0.6.33：「我的」头像入口（底栏圆钮移除后的替代入口）。
     val mineRouter = LocalAppRouter.current
     val mineIcon = if (AppStyleSettings.isMinimal()) MinimalIcons.Mine else NexioIcons.Contacts
+    // 有自定义头像时由 Android 侧注入渲染器；无（或尚未注入）则保留原固定图标。
+    val mineAvatar = TodayAvatarBridge.renderer.value
 
     ProgressiveBlurTopBar(
         backdrop = backdrop,
@@ -391,15 +408,28 @@ internal fun TodayTopBar(
             // 0.6.33：「我的」入口从底栏圆钮迁到顶栏左上角（手机与平板 rail 同一位置）。
             // 页面本体不改，仍走既有 AppRoute.QingdanMine 路由。
             startAction = { backdropAlpha, shadowAlpha ->
-                IconButton(
-                    onClick = { mineRouter.navigate(AppRoute.QingdanMine) },
-                    backdrop = backdrop,
-                    icon = mineIcon,
-                    contentDescription = CommonStr.mine(),
-                    iconSize = 23.dp,
-                    backdropAlpha = backdropAlpha,
-                    shadowAlpha = shadowAlpha,
-                )
+                if (mineAvatar != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .clickable { mineRouter.navigate(AppRoute.QingdanMine) }
+                            .semantics { contentDescription = CommonStr.mine() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        mineAvatar(42.dp, Modifier.fillMaxSize())
+                    }
+                } else {
+                    IconButton(
+                        onClick = { mineRouter.navigate(AppRoute.QingdanMine) },
+                        backdrop = backdrop,
+                        icon = mineIcon,
+                        contentDescription = CommonStr.mine(),
+                        iconSize = 23.dp,
+                        backdropAlpha = backdropAlpha,
+                        shadowAlpha = shadowAlpha,
+                    )
+                }
             },
             onAlphaChanged = { backdropAlpha, _ -> onMoreMaterial(backdropAlpha) },
             endAction = { backdropAlpha, shadowAlpha ->

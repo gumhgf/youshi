@@ -1,9 +1,8 @@
 /**
- * 引导宿主：组织欢迎页、语言页、设置页，并负责三者之间的过渡。
+ * 引导宿主：组织欢迎页与六步设置页（协议 / 基础 / 教务 / 生活 / 完成），并负责两者之间的过渡。
  *
- * 欢迎页 → 语言页复用项目已有的「卡片 ⇄ 全屏」形变（rememberMorphTransition + fadeInMorphClip），
- * 源卡片是欢迎页那颗圆形箭头按钮；语言页 → 设置页走 OobeFlipLayer 的横向翻转。
- * 收尾统一按「缩到 0.8 + 模糊 8dp + 淡出」退出，结束后回调宿主。
+ * 欢迎页 → 设置页复用项目已有的「卡片 ⇄ 全屏」形变（rememberMorphTransition + fadeInMorphClip），
+ * 源卡片是欢迎页那颗圆形箭头按钮。收尾统一按「缩到 0.8 + 模糊 8dp + 淡出」退出，结束后回调宿主。
  *
  * 性能约定：所有动画进度只在绘制阶段读取（graphicsLayer / drawWithContent），不触发逐帧重组。
  */
@@ -24,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,7 +37,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
@@ -53,7 +50,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.haooz.chedule.i18n.LanguagePref
 import com.haooz.nexioui.background.BgEffectConfig
 import com.haooz.nexioui.motion.MORPH_BACKGROUND_SHRINK
 import com.haooz.nexioui.motion.MorphTransition
@@ -65,7 +61,6 @@ import com.haooz.nexioui.ripple.supportsWaterRipple
 import com.haooz.chedule.ui.theme.AppNexioTheme
 import com.haooz.chedule.ui.theme.rememberAppThemeColors
 import com.haooz.chedule.ui.utils.LocalForcedDarkTheme
-import com.haooz.chedule.ui.utils.PredictiveBackAnimation
 import com.haooz.chedule.ui.utils.PredictiveBackSettings
 import com.haooz.chedule.ui.utils.ScreenCornerRadiiPx
 import com.haooz.chedule.ui.utils.rememberScreenCornerRadiiPx
@@ -79,9 +74,7 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * 引导页专用流光配色：同一套流光算法，换成淡蓝色调。
- *
- * 颜色按 RGBA 四元组摊平，每组 4 个分量。
+ * 引导页专用流光配色：同一套流光算法，换成淡蓝色调。颜色按 RGBA 四元组摊平，每组 4 个分量。
  */
 internal val OobeBluePresetLight = BgEffectConfig.Config(
     points = floatArrayOf(0.8f, 0.2f, 1.0f, 0.8f, 0.9f, 1.0f, 0.2f, 0.9f, 1.0f, 0.2f, 0.2f, 1.0f),
@@ -124,8 +117,8 @@ internal val OobeBluePresetDark = BgEffectConfig.Config(
     pointOffset = 0.4f,
 )
 
-/** 引导的三个页面。 */
-private enum class OobePage { Welcome, Language, Setup }
+/** 引导的两个页面：欢迎页、设置页（协议起）。 */
+private enum class OobePage { Welcome, Setup }
 
 /** 退场时长（毫秒）：结束后才回调宿主。 */
 internal const val OOBE_FINISH_MILLIS = 360
@@ -156,7 +149,6 @@ fun OnboardingFlow(
 ) {
     // 引导固定浅色，不跟随应用/系统深色模式
     val lightColors = rememberAppThemeColors(isDark = false, monetEnabled = false)
-    // 玻璃按钮等组件读 LocalForcedDarkTheme：一起锁成浅色，避免深色偏好下变黑底
     CompositionLocalProvider(LocalForcedDarkTheme provides false) {
         AppNexioTheme(colors = lightColors) {
             OnboardingFlowContent(onFinish, onReachedFinishPage, mainContentLoaded, onFinishStart)
@@ -171,13 +163,17 @@ private fun OnboardingFlowContent(
     mainContentLoaded: Boolean,
     onFinishStart: () -> Unit,
 ) {
-    // 三页各自独立：每页有自己的组合与状态，页面之间只靠形变 / 翻转叠层过渡
-    var page by remember { mutableStateOf(OobePage.Welcome) }
-    // 每次进入页面都换一份新的形变实例：形变播完后内部状态不能再复用
-    var morphSession by remember { mutableIntStateOf(0) }
-    var flipSession by remember { mutableIntStateOf(0) }
+    // 断点：>=1 表示上次已过欢迎页，直接从设置页续跑
+    val bookmark = remember { OobeBookmark.readStep() }
+    val resumeInSetup = bookmark >= 1
 
-    /** 形变进度，只给内容层在绘制阶段读，避免逐帧重组。 */
+    var page by remember { mutableStateOf(if (resumeInSetup) OobePage.Setup else OobePage.Welcome) }
+    // 首启才走「箭头按钮长成整页」的形变；续跑直接渲染设置页
+    var useMorph by remember { mutableStateOf(!resumeInSetup) }
+    // 每次进入设置页都换一份新的形变实例：形变播完后内部状态不能再复用
+    var morphSession by remember { mutableIntStateOf(0) }
+
+    /** 形变进度，只给背景层在绘制阶段读，避免逐帧重组。 */
     val bgProgress = remember { mutableFloatStateOf(0f) }
 
     val density = LocalDensity.current
@@ -190,34 +186,13 @@ private fun OnboardingFlowContent(
     val rippleSupported = remember { supportsWaterRipple() }
     val rippleProgress = remember { Animatable(0f) }
 
-    // —— 语言页 → 设置页 ——
-    var flipCardRect by remember { mutableStateOf<Rect?>(null) }
-    var flipLanguage by remember { mutableStateOf<LanguagePref?>(null) }
-    var languageOrigin by remember { mutableStateOf(Offset.Zero) }
-    // 翻完停在 1：设置页就住在翻转层里，之后不再换手
-    val flipProgress = remember { Animatable(1f) }
-    // 翻转落定后才恢复玻璃采样层：动画期间整页每帧重画，跟着重录纯属浪费
-    val flipSettled by remember { derivedStateOf { flipProgress.value >= 1f } }
-    // 只有设置页在场（翻转中 / 翻完）才处理语言页背景：flipProgress 平时停在 1，
-    // 直接用会让刚进来的语言页也全屏模糊缩小
-    val flipBackground = remember {
-        { if (page == OobePage.Setup) flipProgress.value else 0f }
-    }
-
-    // 设置页自己的状态（协议 / 基础设置 / 位置 / 完成）
-    val setupState = remember { OobeSetupState() }
+    // 设置页状态：续跑时从断点步开始（全局 N → 本地 N-1；协议=本地 0）
+    val initialLocalStep = if (resumeInSetup) (bookmark - 1).coerceIn(0, 4) else 0
+    val setupState = remember { OobeSetupState(initialLocalStep) }
     val scope = rememberCoroutineScope()
 
-    // 设置页第一页的系统返回：翻转层跟手收回语言页（顶栏按钮的 onBack 也走这里）。
-    // 交互层的 step-- 返回在 OnboardingScreen 内处理，两者按 step 互斥。
-    fun closeFlip() {
-        scope.launch {
-            flipProgress.animateTo(0f, tween(OobeFlipMotionMs, easing = FastOutSlowInEasing))
-            page = OobePage.Language
-            flipLanguage = null
-            flipCardRect = null
-        }
-    }
+    // 欢迎页「用户协议 / 隐私政策」入口就地展开的全文覆盖层
+    var welcomePolicy by remember { mutableStateOf(false) }
 
     // 收尾：缩放走弹簧曲线缩到 0.8，淡出走 SinOut，另叠一层模糊
     var finishing by remember { mutableStateOf(false) }
@@ -241,9 +216,23 @@ private fun OnboardingFlowContent(
         onFinish()
     }
 
+    /** 进入设置页（首启走形变）。 */
+    fun openSetup() {
+        if (page == OobePage.Setup) return
+        morphSession++
+        useMorph = true
+        page = OobePage.Setup
+    }
+
+    /** 请求结束向导：标记完成并开始退场。 */
+    fun requestFinish() {
+        OobeBookmark.markCompleted()
+        finishing = true
+        onFinishStart()
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
-        // 不缩放的整屏浅色底：退场缩小时四角露出的仍是引导底色，而不是下层深色 surface。
-        // background 必须在 graphicsLayer 之后，否则 alpha 管不到它
+        // 不缩放的整屏浅色底：退场缩小时四角露出的仍是引导底色
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -254,7 +243,6 @@ private fun OnboardingFlowContent(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                // 先模糊、再裁屏幕圆角：clip 在外层，裁的是已经糊好的结果
                 .then(
                     if (finishing && finishClipShape != null) {
                         Modifier.clip(finishClipShape)
@@ -262,7 +250,6 @@ private fun OnboardingFlowContent(
                         Modifier
                     },
                 )
-                // 收尾图层：背景、页面、按钮一起走，不会露出下层页面
                 .graphicsLayer {
                     alpha = 1f - finishAlpha
                     val shrink = 1f - OOBE_FINISH_SHRINK * finishScale
@@ -275,8 +262,7 @@ private fun OnboardingFlowContent(
                         null
                     }
                 }
-                // 引导层独占触摸：这一层成为命中目标，下层应用收不到点击。
-                // 只占位、不消费事件——消费会把页内滚动当成「被父级抢走」而取消
+                // 引导层独占触摸，避免点击落到下层应用
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
@@ -286,154 +272,83 @@ private fun OnboardingFlowContent(
             val screenWidth = constraints.maxWidth.toFloat()
             val screenHeight = constraints.maxHeight.toFloat()
 
-            // 停在完成页时，语言页撤掉；流光背景要留着——完成页正是铺在它上面
-            val onFinishPage = page == OobePage.Setup && setupState.isFinishStep()
-            // 翻转未落定时暂停流光：此时下层被缩小 + 模糊 + 压暗盖着，逐帧重绘
-            // 只会让上层那张全屏模糊每帧失效。derivedStateOf 只在落定那一帧重组一次。
-            val flipping = page == OobePage.Setup && !flipSettled
-
-            // 常驻一份实时流光背景：流光不停，进出引导都不会像快照那样闪一下。
-            // 完成页自己带一份（必须落在玻璃采样层里，按钮才采得到），这里就不再叠第二个
-            if (!onFinishPage) {
-                OnboardingWelcomeBackdrop(playing = !flipping)
-            }
+            // 常驻一份实时流光背景：流光不停，进出引导都不闪
+            OnboardingWelcomeBackdrop(playing = page == OobePage.Welcome)
 
             if (rippleSupported && page == OobePage.Welcome) {
                 WaterRippleOverlay(progress = rippleProgress)
             }
 
-            // 欢迎页常驻：形变时随进度缩放 + 模糊地退到背景里。
-            // 完成页会把底色让给流光，此时这层（含箭头）必须撤掉，否则会透出来
-            if (!onFinishPage) {
-                OnboardingWelcomeContent(
-                    onContinue = {
-                        morphSession++
-                        page = OobePage.Language
+            // 欢迎页常驻：形变时随进度缩放 + 模糊退回背景
+            OnboardingWelcomeContent(
+                onContinue = { openSetup() },
+                onOpenUserAgreement = { welcomePolicy = true },
+                onOpenPrivacyPolicy = { welcomePolicy = true },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = bgProgress.floatValue
+                        val scale = 1f + (MORPH_BACKGROUND_SHRINK - 1f) * p
+                        scaleX = scale
+                        scaleY = scale
+                        val radius = morphBlurPx * p
+                        renderEffect = if (blurSupported && radius > 0.01f) {
+                            BlurEffect(null, radius, radius, TileMode.Clamp)
+                        } else {
+                            null
+                        }
                     },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            val p = bgProgress.floatValue
-                            val scale = 1f + (MORPH_BACKGROUND_SHRINK - 1f) * p
-                            scaleX = scale
-                            scaleY = scale
-                            val radius = morphBlurPx * p
-                            renderEffect = if (blurSupported && radius > 0.01f) {
-                                BlurEffect(null, radius, radius, TileMode.Clamp)
-                            } else {
-                                null
-                            }
-                        },
-                    interactive = page == OobePage.Welcome,
-                    showArrow = page == OobePage.Welcome,
-                    // 离开欢迎页后字标流光没人看得到，停掉无限动画
-                    shimmer = page == OobePage.Welcome,
-                )
-            }
+                interactive = page == OobePage.Welcome,
+                showArrow = page == OobePage.Welcome,
+                // 离开欢迎页后字标流光没人看得到，停掉无限动画
+                shimmer = page == OobePage.Welcome,
+            )
 
-            // 语言页：住在形变层里（欢迎页那颗箭头圆长成这一页），返回时反向收回
-            if (page != OobePage.Welcome && !onFinishPage) {
-                key(morphSession) {
-                    PageMorphLayer(
-                        screenWidth = screenWidth,
-                        screenHeight = screenHeight,
-                        density = density.density,
-                        screenCornerRadius = screenCornerRadius,
-                        bgProgress = bgProgress,
-                        onClosed = {
-                            // 回到欢迎页：把翻转相关状态清干净，下次重进语言页才能再翻
-                            bgProgress.floatValue = 0f
-                            flipLanguage = null
-                            flipCardRect = null
+            if (page == OobePage.Setup) {
+                if (useMorph) {
+                    key(morphSession) {
+                        PageMorphLayer(
+                            screenWidth = screenWidth,
+                            screenHeight = screenHeight,
+                            density = density.density,
+                            screenCornerRadius = screenCornerRadius,
+                            bgProgress = bgProgress,
+                            onClosed = {
+                                bgProgress.floatValue = 0f
+                                page = OobePage.Welcome
+                            },
+                        ) { close ->
+                            OnboardingSetupScreen(
+                                state = setupState,
+                                onBack = close,
+                                onFinishRequest = { requestFinish() },
+                                onReachedFinishPage = onReachedFinishPage,
+                                settled = true,
+                                mainContentLoaded = mainContentLoaded,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                } else {
+                    OnboardingSetupScreen(
+                        state = setupState,
+                        onBack = {
                             page = OobePage.Welcome
+                            OobeBookmark.saveStep(0)
                         },
-                    ) { close ->
-                        OnboardingLanguageScreen(
-                            hidden = if (page == OobePage.Setup) flipLanguage else null,
-                            onBack = close,
-                            onPick = { pref, rect ->
-                                if (flipLanguage == null) {
-                                    selectLanguage(
-                                        pref
-                                    )
-                                    flipCardRect = rect
-                                    flipLanguage = pref
-                                    flipSession++
-                                    scope.launch {
-                                        flipProgress.snapTo(0f)
-                                        page = OobePage.Setup
-                                        flipProgress.animateTo(
-                                            1f,
-                                            tween(
-                                                OobeFlipMotionMs,
-                                                easing = FastOutSlowInEasing
-                                            ),
-                                        )
-                                    }
-                                }
-                            },
-                            onRootPositioned = { languageOrigin = it },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                // 与 morph 一致：设置页翻进来时，背后的语言页同步压暗、模糊、缩小
-                                .graphicsLayer {
-                                    val p = flipBackground()
-                                    val shrink = 1f + (MORPH_BACKGROUND_SHRINK - 1f) * p
-                                    scaleX = shrink
-                                    scaleY = shrink
-                                    val radius = morphBlurPx * p
-                                    renderEffect = if (blurSupported && radius > 0.01f) {
-                                        BlurEffect(null, radius, radius, TileMode.Clamp)
-                                    } else {
-                                        null
-                                    }
-                                },
-                        )
-                    }
-                }
-            }
-
-            // 设置页：住在翻转层里，翻完就地留下；返回时反向翻回语言页
-            val flipRect = flipCardRect
-            val flipPref = flipLanguage
-            if (page == OobePage.Setup && flipRect != null && flipPref != null) {
-                key(flipSession) {
-                    // 第一页的系统返回由翻转层跟手收回语言页。注册在 morph handler 之后、
-                    // page handler 之前：step>0 由 page handler 消费 step--，step==0 才轮到这里。
-                    PredictiveBackAnimation(
-                        enabled = setupState.step == 0 && !finishing,
-                        initialProgress = { flipProgress.value },
-                        onProgress = { flipProgress.snapTo(it) },
-                        onDismissed = { closeFlip() },
-                        onCancelled = {
-                            scope.launch {
-                                flipProgress.animateTo(
-                                    1f, tween(OobeFlipMotionMs, easing = FastOutSlowInEasing)
-                                )
-                            }
-                        },
+                        onFinishRequest = { requestFinish() },
+                        onReachedFinishPage = onReachedFinishPage,
+                        settled = true,
+                        mainContentLoaded = mainContentLoaded,
+                        modifier = Modifier.fillMaxSize(),
                     )
-                    OobeFlipLayer(
-                        progress = { flipProgress.value },
-                        cardRect = flipRect,
-                        origin = languageOrigin,
-                        language = flipPref,
-                    ) {
-                        OnboardingSetupScreen(
-                            state = setupState,
-                            onBack = { closeFlip() },
-                            onFinishRequest = {
-                                finishing = true
-                                onFinishStart()
-                            },
-                            onReachedFinishPage = onReachedFinishPage,
-                            settled = flipSettled,
-                            mainContentLoaded = mainContentLoaded,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
                 }
             }
+        }
+
+        // 欢迎页协议全文覆盖层（盖在形变/退场之上，不随收尾缩放）
+        if (welcomePolicy) {
+            PolicyOverlay(onClose = { welcomePolicy = false })
         }
     }
 }
@@ -441,15 +356,10 @@ private fun OnboardingFlowContent(
 /** 淡入在形变 40% 处结束。 */
 private const val FADE_IN_END = 0.4f
 
-/**
- * 内容层与快照箭头共用一条曲线：
- */
 private fun fadeInAlpha(progress: Float): Float =
     ((progress - 0) / (FADE_IN_END - 0)).coerceIn(0f, 1f)
 
-/**
- * 箭头落定时的过冲：沿**实际运动方向**冲过终点、再拉回原位。
- */
+/** 箭头落定时的过冲：沿实际运动方向冲过终点、再拉回原位。 */
 private const val ARROW_LAND_TRIGGER = 0.12f
 private const val ARROW_LAND_OVERSHOOT_DP = 6f
 private const val ARROW_LAND_OUT_MILLIS = 140
@@ -459,21 +369,16 @@ private const val ARROW_LAND_STIFFNESS = 200f
 /**
  * 与形变自身的裁剪区域一致（顶端展开到 `clipBottom`，绘制阶段每帧重算），只改圆角：
  * 淡入完成前（p ≤ [FADE_IN_END]）保持圆形（短边一半），之后线性收敛到屏幕圆角。
- *
- * 不复用 `morph.clipShape` 的 outline：它是连续圆角，返回 Outline.Generic，拿不到矩形，
- * 也做不出严格圆形。
  */
 private fun Modifier.fadeInMorphClip(morph: MorphTransition, screenCornerRadiusPx: Float): Modifier =
     drawWithContent {
         val s = morph.state.value
-        // 形变结束就是全屏直角，不必裁
         if (s.progress >= 1f && s.gesture <= 0f) {
             drawContent()
             return@drawWithContent
         }
         val bottom = s.clipBottom.coerceIn(0f, size.height)
         if (bottom <= 0f) return@drawWithContent
-        // 淡入期间裁成以页面顶边中点为心的正圆（直径 = 短边），淡入结束后展开成整页
         val diameter = min(size.width, bottom)
         val k = ((s.progress - FADE_IN_END) / (1f - FADE_IN_END)).coerceIn(0f, 1f)
         fun lerp(from: Float, to: Float) = from + (to - from) * k
@@ -483,7 +388,6 @@ private fun Modifier.fadeInMorphClip(morph: MorphTransition, screenCornerRadiusP
         val radius = lerp(diameter / 2f, screenCornerRadiusPx)
         val width = right - left
         if (width <= 0f || height <= 0f) return@drawWithContent
-        // G2 连续圆角（squircle），与应用图标、卡片等其它圆角同一套形状
         val shape = ContinuousRoundedRectangle(min(radius, min(width, height) / 2f).toDp())
         val outline = shape.createOutline(Size(width, height), LayoutDirection.Ltr, this)
         clipPath(
@@ -497,10 +401,8 @@ private fun Modifier.fadeInMorphClip(morph: MorphTransition, screenCornerRadiusP
     }
 
 /**
- * 页面 + 形变层。
- *
- * 与课程详情/课程编辑同构：graphicsLayer 做 scale / translation / 锚点，fadeInMorphClip
- * 裁形变形状，页面自身带不透明底色。收起按展开曲线反向播放，所以退出就是进入的倒放。
+ * 页面 + 形变层。与课程详情/课程编辑同构：graphicsLayer 做 scale / translation / 锚点，
+ * fadeInMorphClip 裁形变形状，页面自身带不透明底色。收起按展开曲线反向播放。
  *
  * @param bgProgress 形变进度出口，供宿主在绘制阶段读
  */
@@ -519,15 +421,12 @@ private fun PageMorphLayer(
     val cardTop = center.y - buttonPx / 2f
     val scope = rememberCoroutineScope()
     val overshootPx = ARROW_LAND_OVERSHOOT_DP * density
-    // 过冲幅度 0→1→0 用固定时长播，不跟 progress 的 easing 走；方向是普通字段，不进快照状态
     val land = remember { Animatable(0f) }
     val landDir = remember { floatArrayOf(0f, 1f) }
     val landStarted = remember { booleanArrayOf(false) }
     val landJob = remember { arrayOfNulls<Job>(1) }
-    // 绘制期把当前位移写进来，触发时直接拿来求运动方向，免得再抄一遍几何公式
     val arrowOffset = remember { floatArrayOf(0f, 0f) }
 
-    // 源卡片 = 箭头按钮（圆形），起点圆角取半径
     val morph = rememberMorphTransition(
         cardLeft = center.x - buttonPx / 2f,
         cardTop = cardTop,
@@ -536,11 +435,9 @@ private fun PageMorphLayer(
         screenWidth = screenWidth,
         screenHeight = screenHeight,
         screenCornerRadius = screenCornerRadius,
-        // 起点必须是正圆：半径取按钮可见直径的一半
         startCornerRadiusDp = WelcomeLayout.buttonSize.value / 2f,
         onBackStart = {},
         onBack = {
-            // 等过冲拉回原位再交回常驻层：收起一结束就卸载的话，回弹会被硬截断
             scope.launch {
                 landJob[0]?.join()
                 onClosed()
@@ -550,7 +447,6 @@ private fun PageMorphLayer(
         predictiveBackEnabled = { PredictiveBackSettings.enabled },
     )
 
-    // 进度推给背景层；同时在收起末段触发一次过冲（snapshotFlow 订阅，不引起重组）
     LaunchedEffect(morph) {
         var lastProgress = morph.state.value.progress
         snapshotFlow { morph.state.value.progress }.collect { p ->
@@ -559,7 +455,6 @@ private fun PageMorphLayer(
             lastProgress = p
             if (!closing || landStarted[0] || p > ARROW_LAND_TRIGGER) return@collect
             landStarted[0] = true
-            // 位移向量正缩回原点，沿运动方向冲过终点 = 取反并归一化
             val dx = arrowOffset[0]
             val dy = arrowOffset[1]
             val len = sqrt(dx * dx + dy * dy)
@@ -572,10 +467,7 @@ private fun PageMorphLayer(
                 land.animateTo(1f, tween(ARROW_LAND_OUT_MILLIS))
                 land.animateTo(
                     0f,
-                    spring(
-                        dampingRatio = ARROW_LAND_DAMPING,
-                        stiffness = ARROW_LAND_STIFFNESS,
-                    ),
+                    spring(dampingRatio = ARROW_LAND_DAMPING, stiffness = ARROW_LAND_STIFFNESS),
                 )
             }
         }
@@ -586,9 +478,6 @@ private fun PageMorphLayer(
             modifier = Modifier
                 .fillMaxSize()
                 .drawBehind {
-                    // 与翻转层同一条规矩：压暗随进度单调加深，铺满那一帧直接不画
-                    // （此时页面已不透明地盖住全屏，撤掉没有视觉影响，却能避免
-                    //  这层直角矩形在页面圆角之外露出来）
                     val s = morph.state.value
                     if (s.progress < 1f && s.bgAlpha > 0.001f) {
                         drawRect(Color.Black.copy(alpha = s.bgAlpha))
@@ -609,42 +498,32 @@ private fun PageMorphLayer(
                     translationY = s.translationY
                 }
                 .fadeInMorphClip(morph, screenCornerRadius.maxRadius)
-                // 页面底色常驻，内容另行淡入
                 .background(OobeBackgroundBrush),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    // 40% 进度时内容已完全不透明
                     .graphicsLayer { alpha = fadeInAlpha(morph.state.value.progress) },
             ) {
                 content { morph.close() }
             }
         }
 
-        // 源图快照：页面就是从这个矩形展开的，所以按钮直接跟着「页面左上边缘」走，
-        // 与形变完全同步；倍率只按自身尺寸放大（套整页 scale 会缩成卡片比例）
         WelcomeArrow(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     val s = morph.state.value
-                    // 页面顶边的位置（与页面层同一条变换曲线）
                     val pageTop = s.translationY + screenHeight * 0.5f * (1f - s.scale)
-                    // 页面绕 anchorX 横向缩放，展开区域始终以页面横向中心对称，
-                    // 按钮跟着这个中心走（贴左边缘会一路往左偏）
                     val pageCenterX =
                         s.translationX + (s.anchorX + (0.5f - s.anchorX) * s.scale) * screenWidth
                     val dx = pageCenterX - center.x
                     val dy = pageTop - cardTop
-                    // 绘制期留一份当前位移，供过冲触发时求实际运动方向
                     arrowOffset[0] = dx
                     arrowOffset[1] = dy
-                    // 过冲沿 landDir 冲过终点、再拉回；两个轴都跟着方向走，不是固定 +Y
                     val push = land.value * overshootPx
                     translationX = dx + push * landDir[0]
                     translationY = dy + push * landDir[1]
-                    // 以按钮自身的顶边中点为锚点放大，顶在页面展开处
                     transformOrigin = TransformOrigin(
                         center.x / screenWidth,
                         cardTop / screenHeight,
