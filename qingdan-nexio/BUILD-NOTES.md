@@ -4318,10 +4318,19 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
   → 完成。进度落 `campus_setup`（step/done/seen_version），可续跑；`isDue = !done || seen<78`，
   冷启动且无深链时进入；设置页外观区有「重新运行初始化向导」。
 - 设置新增：英雄卡自动轮播开关、常用工具面板开关（`PreferenceSettingsScreen` 外观区）。
-- **未验**：本机 adb 设备（OnePlus PKR110/Android17）在构建完成时被用户前台使用（抖音在前台），
-  为避免打断只做了安装，未跑 UI 回归；向导全流程、卡组横滑、把手上滑、设置开关、覆盖安装落页
-  均未机上确认。
-- APK：`dist/qingdan-nexio-step1-0.7.0.apk` sha256 `836061c7…`（前 8 位），签名同前版证书。
+- **闪退修复**（用户实测反馈「打开就闪退」）：崩溃栈
+  `IllegalArgumentException: Can't represent a width of 1264 and height of 2147483521 in Constraints`
+  → `nexioui/CollapsibleTopInset.collapsibleTopInset` 被向导页调用，而该页内容在 `verticalScroll`
+  下拿到无限高约束，内部 `constraints.copy()` 溢出。修法：向导页不挂折叠顶栏联动（它不需要），
+  改为纯 `verticalScroll + padding`。
+- **真机已验证**（OnePlus PKR110 / Android 17，覆盖安装 code 78）：
+  冷启动 pid 稳定、`logcat -b crash` FATAL=0；底栏四页签（今日/清单/校园/课程表）存在且切换有效
+  （清单/课程表/校园两两像素差 57–70%）；校园页正常渲染；英雄卡点击进入对应页、返回回到校园；
+  底栏小把手下压可拉起「常用工具」面板（无障碍树实证条目：成绩查询/洗澡/新建任务/宿舍电费/空闲教室/快递）；
+  我的页含「教务服务」与「空调账号（openid）」预留行、已无「洗澡」行。
+- **仍未验**：向导六步全流程（只在机上看到第 5 步，未走完）、学习/生活分段切换（点按命中区未定位到，
+  且该设备主界面不暴露 content 无障碍节点）、双风格并排截图（未能可靠切换风格）、设置里两个开关。
+- APK：`dist/qingdan-nexio-step1-0.7.0.apk` sha256 `6e235f45…`，签名同前版证书。
 
 ### 设计定版（记录用，本轮不写代码）
 - **电费详情页（P1/P2）**：SchedR 电费页式 —— 主数字英雄卡（一页只许一个主数字、大字号等宽、

@@ -182,18 +182,16 @@ fun CampusSetupWizard(
         title = "初始化向导",
         onBack = { if (step > 0) goTo(step - 1) else onDone() },
     ) { scrollBehavior, _ ->
-        val scrollBehaviorModifier = remember(scrollBehavior) {
-            Modifier
-                .collapsibleTopInset(scrollBehavior)
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-        }
+        // ⚠ 不要在这里挂 collapsibleTopInset：它内部 `constraints.copy(...)` 在
+        // verticalScroll 下拿到的是无限高约束，会抛
+        // "Can't represent a width of X and height of 2147483521 in Constraints"。
+        // 向导页不需要折叠顶栏联动，直接滚动即可。
         Scaffold(topBar = {}) { paddingValues ->
             Box(Modifier.fillMaxSize()) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .then(scrollBehaviorModifier)
                         .padding(horizontal = 16.dp)
                         .padding(
                             top = paddingValues.calculateTopPadding() +
