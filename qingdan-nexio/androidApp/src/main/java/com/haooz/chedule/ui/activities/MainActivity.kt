@@ -220,11 +220,9 @@ class MainActivity : ComponentActivity() {
         updateFreeformWindowState()
         handleReminderSettingsIntent(intent)
 
-        // 六步初始化向导：仅冷启动（onCreate 路径）且需要时触发；
-        // 不覆盖已有深链 extra —— 只有 pendingRoute 为空才落到向导。
-        if (pendingRoute == null && CampusSetupState.isDue(this)) {
-            pendingRoute = com.haooz.chedule.ui.navigation.AppRoute.CampusWizard
-        }
+        // 0.7.1：初始化向导暂缓（等重做规格）。**不自动弹出**，只保留设置里的
+        // 「重新运行初始化向导」入口；流程与动画都不再投入。
+        // if (pendingRoute == null && CampusSetupState.isDue(this)) { … }
 
         // 提醒调度与超级岛 Shizuku 初始化与首帧无关，放到 IO，不抢主线程
         val appContext = applicationContext

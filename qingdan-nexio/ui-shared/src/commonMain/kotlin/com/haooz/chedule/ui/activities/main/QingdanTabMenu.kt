@@ -65,6 +65,7 @@ import com.haooz.softglass.glass.SOFT_GLASS_LIVE_SHADER
 import com.haooz.softglass.glass.applySoftGlass
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.chedule.data.storage.AppStorage
+import com.haooz.chedule.ui.components.CampusOverlayState
 import com.haooz.chedule.ui.components.text.material.Text
 import com.haooz.chedule.ui.glass.ScheduleSoftGlassStyle
 import com.haooz.chedule.ui.navigation.AppRoute
@@ -383,9 +384,12 @@ fun BoxScope.QingdanTabMenuOverlay(state: CourseScheduleAppState) {
     // 菜单开着先关菜单；清单过滤清过滤；不在今日页先回今日；都没有则不启用，
     // 放行给宿主默认行为（与原版一致）。子页（路由栈）打开时不启用，出栈由
     // AppNavHost/子页自己的 handler 负责。
-    val backEnabled = state.qingdanMenuTab != null ||
-        (!router.hasOverlay &&
-            (QingdanMenuBridge.currentFilter != null || state.selectedTab != 0))
+    // 0.7.1 返回优先级：面板打开时全局返回必须让位（面板自己的 handler 先关面板），
+    // 避免「面板里按返回却回了今日页」。
+    val backEnabled = !CampusOverlayState.toolsPanelOpen &&
+        (state.qingdanMenuTab != null ||
+            (!router.hasOverlay &&
+                (QingdanMenuBridge.currentFilter != null || state.selectedTab != 0)))
     NavigationBackHandlerFor(
         enabled = backEnabled,
         onBackCompleted = {
