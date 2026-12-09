@@ -434,5 +434,7 @@ internal fun NexioIosRouteContent(router: AppRouter, route: AppRoute) {
         )
         AppRoute.AiEduImportHistory -> AiEduImportHistoryRoute(router)
         AppRoute.AiEduPreview -> AiEduPreviewRoute(router)
+        // 初始化向导是 Android 专有页面（依赖 Android SharedPreferences/Context），iOS 不渲染。
+        AppRoute.CampusWizard -> Unit
     }
 }

@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.haooz.chedule.calendar.rememberCalendarSyncAction
+import com.haooz.chedule.campus.CampusSetupWizard
 import com.haooz.chedule.data.platform.showToast
 import com.haooz.chedule.i18n.AboutStr
 import com.haooz.chedule.i18n.AndroidMiscStr
@@ -126,6 +127,10 @@ fun AppRouteContent(
         AppRoute.QingdanEduLogin -> QingdanEduLoginRoute(router)
         AppRoute.QingdanShower -> QingdanShowerRoute(router)
         AppRoute.QingdanHomeCards -> QingdanHomeCardsRoute(router)
+        AppRoute.CampusWizard -> CampusSetupWizard(
+            onDone = { router.popBack() },
+            onOpenRoute = { router.navigate(it) },
+        )
         AppRoute.License -> LicenseRoute(router)
         AppRoute.PrivacyPolicy -> PrivacyPolicyRoute(router)
         AppRoute.Communication -> CommunicationRoute(router)

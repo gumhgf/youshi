@@ -48,6 +48,7 @@ import com.haooz.chedule.i18n.ImportStr
 import com.haooz.chedule.qingdan.QingdanHostDayTasks
 import com.haooz.chedule.qingdan.QingdanTabContent
 import com.haooz.chedule.campus.CampusScreen
+import com.haooz.chedule.campus.CampusSetupState
 import com.haooz.chedule.qingdan.QingdanRepo
 import com.haooz.chedule.qingdan.QingdanScheduleRepo
 import com.haooz.chedule.reminder.CourseReminderHelper
@@ -218,6 +219,12 @@ class MainActivity : ComponentActivity() {
         extractIntentData(intent)
         updateFreeformWindowState()
         handleReminderSettingsIntent(intent)
+
+        // 六步初始化向导：仅冷启动（onCreate 路径）且需要时触发；
+        // 不覆盖已有深链 extra —— 只有 pendingRoute 为空才落到向导。
+        if (pendingRoute == null && CampusSetupState.isDue(this)) {
+            pendingRoute = com.haooz.chedule.ui.navigation.AppRoute.CampusWizard
+        }
 
         // 提醒调度与超级岛 Shizuku 初始化与首帧无关，放到 IO，不抢主线程
         val appContext = applicationContext

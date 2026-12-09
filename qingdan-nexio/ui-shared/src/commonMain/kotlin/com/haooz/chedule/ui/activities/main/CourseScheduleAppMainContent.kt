@@ -111,6 +111,9 @@ import com.haooz.chedule.ui.components.LocalChromeStartInset
 import com.haooz.chedule.ui.components.LocalPageStartPadding
 import com.haooz.chedule.ui.components.PublishNativeBottomBar
 import com.haooz.chedule.ui.components.ScheduleBottomBar
+import com.haooz.chedule.ui.components.CampusToolPrefs
+import com.haooz.chedule.ui.components.CampusToolsHandle
+import com.haooz.chedule.ui.components.CampusToolsPanel
 import com.haooz.chedule.ui.components.scheduleBottomBarHeight
 import com.haooz.chedule.ui.components.ShareImportDialog
 import com.haooz.chedule.ui.components.TabletNavSamplingTracker
@@ -410,6 +413,8 @@ internal fun CourseScheduleAppMainContent(
                     onEnterCustomize = enterCustomizePage,
                 )
             }
+            // 0.7.0：常用工具面板（手机形态）。平板 rail 本轮不做。
+            var showCampusTools by remember { mutableStateOf(false) }
             // 底栏语义发布点：和顶栏一样放在 Scaffold **之外**。
             // 宿主接管时 Scaffold 的 bottomBar 槽里只有一个空 Box（ScheduleBottomBar 根本不组合），
             // 把发布写进那个分支等于一次都不发 —— 宿主拿不到状态就是整条不画。
@@ -440,6 +445,8 @@ internal fun CourseScheduleAppMainContent(
             // 今日页的「跳转日期」弹窗状态在页内：必须上报到这一层，
             // 底栏采样层才会为它挂上，弹窗才采得到底栏。
             var todayDatePickerShowing by remember { mutableStateOf(false) }
+            // 面板总开关：false 时把手与面板都不出现。现读现用（外部开关改动后随重组生效）。
+            val campusToolsEnabled = runCatching { CampusToolPrefs.enabled() }.getOrDefault(true)
             val otherGlassWanted = showJumpWeekDialog ||
                 showAddDialog ||
                 notice != null ||
@@ -479,10 +486,21 @@ internal fun CourseScheduleAppMainContent(
                                         .height(scheduleBottomBarHeight())
                                 )
                             } else {
-                                // 底栏再录一层：弹窗层的玻璃（下拉菜单 / OverlayDialog）要采到它。
-                                // 只在真有浮层在采时挂——没挂时 backdrop.layerCoordinates 恒 null，
-                                // 组合采样自动退化成「只有内容」那一层，即收起态的行为。
-                                Box(
+                                // 手机形态：底栏之上先放一个居中的小把手（点按/上滑拉起常用工具面板）。
+                                // 外层 if (navBarStyle != "rail") 已把平板 rail 排除，这里天然只服务手机；
+                                // 把手独立于 ScheduleBottomBar、也在 qingdan 手势 Box 之外，不拦截页签点击、
+                                // 也不会误触页签上滑动作。
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    if (campusToolsEnabled) {
+                                        CampusToolsHandle(
+                                            onOpen = { showCampusTools = true },
+                                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                                        )
+                                    }
+                                    // 底栏再录一层：弹窗层的玻璃（下拉菜单 / OverlayDialog）要采到它。
+                                    // 只在真有浮层在采时挂——没挂时 backdrop.layerCoordinates 恒 null，
+                                    // 组合采样自动退化成「只有内容」那一层，即收起态的行为。
+                                    Box(
                                     modifier = (if (overlayGlassActive) {
                                         // 底栏层必须用自己那份 mustRecord：liquidGlassMustRecord
                                         // 带强制续录帧计数，两个节点共用会双倍扣减。
@@ -525,6 +543,7 @@ internal fun CourseScheduleAppMainContent(
                                         actionContentDescription = CommonStr.mine(),
                                         liquidGlassBackdrop = chromeBackdrop,
                                     )
+                                }
                                 }
                             }
                         }
@@ -2208,6 +2227,31 @@ internal fun CourseScheduleAppMainContent(
                                 .fillMaxSize()
                                 .padding(start = startInsetDp)
                                 .zIndex(22f),
+                        )
+                    }
+                    // 手机底栏上方「常用工具」面板浮层（平板 rail 本轮不做：rail 形态跳过）。
+                    // 放在 scaffoldContent 之后、最外层 Box 内，半透明 scrim 才能盖住底栏与页面。
+                    if (navBarStyle != "rail" && campusToolsEnabled) {
+                        CampusToolsPanel(
+                            show = showCampusTools,
+                            onDismiss = { showCampusTools = false },
+                            onTool = { id ->
+                                when (id) {
+                                    "grades" -> router.navigate(AppRoute.QingdanEduGrades)
+                                    "shower" -> router.navigate(AppRoute.QingdanShower)
+                                    "new_task" -> {
+                                        QingdanMenuBridge.requestNewTask()
+                                        onMainTabSelected(qingdanTabIndex)
+                                    }
+                                    "add_course" -> {
+                                        viewModel.showAddDialog()
+                                        onMainTabSelected(scheduleTabIndex)
+                                    }
+                                    // classroom / dorm_power / air_power / express：占位，无动作
+                                    else -> Unit
+                                }
+                                showCampusTools = false
+                            },
                         )
                     }
                 }

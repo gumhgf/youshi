@@ -30,6 +30,8 @@ import com.haooz.chedule.i18n.SchedStr
 import com.haooz.chedule.ui.activities.classschedule.ScheduleViewMode
 import com.haooz.chedule.ui.basic.OverlayDropdownMenu
 import com.haooz.chedule.ui.components.sheetContentBottomInset
+import com.haooz.chedule.ui.navigation.AppRoute
+import com.haooz.chedule.ui.navigation.LocalAppRouter
 import com.haooz.chedule.ui.utils.TodayViewMode
 import com.haooz.chedule.ui.utils.isAppDarkTheme
 import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
@@ -37,6 +39,7 @@ import com.haooz.nexioui.blurbottomsheet.BlurBottomSheetTablet
 import com.haooz.nexioui.blurbottomsheet.LocalBlurBottomSheetContentExpanded
 import com.haooz.nexioui.blurbottomsheet.LocalSheetContentBackdrop
 import com.haooz.nexioui.blurbottomsheet.LocalSheetTopBarMaterial
+import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.dropdown.DropdownColors
@@ -467,6 +470,20 @@ internal fun CustomizeSheetContent(
                 }
             )
         }
+    }
+
+    SmallTitle(text = "初始化")
+    SheetCard {
+        val appRouter = LocalAppRouter.current
+        ArrowPreference(
+            title = "重新运行初始化向导",
+            summary = "重新走一遍六步设置",
+            onClick = {
+                // 本组件在 commonMain，没有 Android Context，无法直接调 CampusSetupState.reset；
+                // 重置由向导入口按 done 状态完成，这里只负责导航。
+                appRouter.navigate(AppRoute.CampusWizard)
+            },
+        )
     }
     }
 

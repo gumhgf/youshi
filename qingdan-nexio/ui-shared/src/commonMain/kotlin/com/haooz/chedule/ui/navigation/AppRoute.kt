@@ -301,6 +301,11 @@ sealed interface AppRoute {
         override val id: String get() = "qingdan_home_cards"
     }
 
+    /** 六步初始化向导（Android 专有页面，入口：冷启动与设置页「重新运行」）。 */
+    data object CampusWizard : AppRoute {
+        override val id: String get() = "campus_wizard"
+    }
+
     companion object {
         /** 按 [id] 还原路由；未知 id 返回 null（版本回退/脏数据时由调用方兜底）。 */
         fun fromId(id: String): AppRoute? = when (id) {
@@ -357,6 +362,7 @@ sealed interface AppRoute {
             QingdanEduLogin.id -> QingdanEduLogin
             QingdanShower.id -> QingdanShower
             QingdanHomeCards.id -> QingdanHomeCards
+            CampusWizard.id -> CampusWizard
             else -> null
         }
     }

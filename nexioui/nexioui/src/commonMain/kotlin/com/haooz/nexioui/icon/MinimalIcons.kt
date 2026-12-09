@@ -308,6 +308,45 @@ object MinimalIcons {
             lineTo(13.4f, 20.2f)
         }
     }
+
+    /** 成绩/学业分析（0.6.34）：三根柱 + 基线。 */
+    val Grades: ImageVector by lazy {
+        strokeIcon("MinimalGrades") {
+            moveTo(4.2f, 20.2f)
+            lineTo(19.8f, 20.2f)
+            moveTo(7.6f, 20.2f)
+            lineTo(7.6f, 13.6f)
+            moveTo(12f, 20.2f)
+            lineTo(12f, 8.2f)
+            moveTo(16.4f, 20.2f)
+            lineTo(16.4f, 11.2f)
+        }
+    }
+
+    /** 考试/成绩单（0.6.34）：纸张 + 三行。 */
+    val Exam: ImageVector by lazy {
+        strokeIcon("MinimalExam") {
+            roundedRect(5.2f, 4.2f, 18.8f, 19.8f, 1.6f)
+            moveTo(8.4f, 9.4f)
+            lineTo(15.6f, 9.4f)
+            moveTo(8.4f, 13f)
+            lineTo(15.6f, 13f)
+            moveTo(8.4f, 16.6f)
+            lineTo(12.6f, 16.6f)
+        }
+    }
+
+    /** 洗澡/用水（0.6.34）：水滴。 */
+    val Water: ImageVector by lazy {
+        strokeIcon("MinimalWater") {
+            moveTo(12f, 4.2f)
+            curveTo(9.4f, 8.2f, 6.8f, 11.2f, 6.8f, 14.2f)
+            curveTo(6.8f, 17.1f, 9.1f, 19.4f, 12f, 19.4f)
+            curveTo(14.9f, 19.4f, 17.2f, 17.1f, 17.2f, 14.2f)
+            curveTo(17.2f, 11.2f, 14.6f, 8.2f, 12f, 4.2f)
+            close()
+        }
+    }
 }
 
 /** 全套统一的描边规格（见 [MinimalIcons] 定版说明）：1.8 线宽、方端点、圆转角。 */

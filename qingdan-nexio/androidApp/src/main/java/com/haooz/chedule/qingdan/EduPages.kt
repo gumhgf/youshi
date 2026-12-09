@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.SolidColor
@@ -34,10 +35,12 @@ import androidx.compose.ui.window.Dialog
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.smalltitle.SmallTitle
+import com.haooz.nexioui.icon.MinimalIcons
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.chedule.data.platform.showToast
 import com.haooz.chedule.ui.components.DocumentPageScaffold
 import com.haooz.chedule.ui.components.text.material.Text
+import com.haooz.chedule.ui.components.CampusModuleCard
 import com.haooz.chedule.ui.navigation.AppRoute
 import com.haooz.chedule.ui.navigation.AppRouter
 import kotlinx.coroutines.Dispatchers
@@ -58,15 +61,16 @@ private data class EduModule(
     val title: String,
     val desc: String,
     val available: Boolean,
+    val icon: ImageVector,
 )
 
 private val EDU_MODULES = listOf(
-    EduModule("成绩查询", "按学期查看成绩、学分与绩点", true),
-    EduModule("考试信息", "考试安排与考场", true),
-    EduModule("空闲教室", "空闲教室查询（即将推出）", false),
-    EduModule("体测成绩", "体质测试成绩（即将推出）", false),
-    EduModule("学业分析", "毕业学分进度、缺口预测", true),
-    EduModule("教务实验室", "抓取页面结构，用于分析教务全部功能", true),
+    EduModule("成绩查询", "按学期查看成绩、学分与绩点", true, MinimalIcons.Grades),
+    EduModule("考试信息", "考试安排与考场", true, MinimalIcons.Exam),
+    EduModule("空闲教室", "空闲教室查询", false, MinimalIcons.Today),
+    EduModule("体测成绩", "体质测试成绩", false, MinimalIcons.Exam),
+    EduModule("学业分析", "毕业学分进度、缺口预测", true, MinimalIcons.Grades),
+    EduModule("教务实验室", "抓取页面结构，用于分析教务全部功能", true, MinimalIcons.Campus),
 )
 
 // ──────────────────────────────── Hub ────────────────────────────────
@@ -154,9 +158,13 @@ fun EduHubPage(
                         EDU_MODULES.chunked(2).forEach { rowModules ->
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 rowModules.forEach { module ->
-                                    EduModuleCard(
-                                        module = module,
-                                        modifier = Modifier.weight(1f),
+                                    // 0.6.34：卡片抽成共享组件，教务 hub 与校园页同一套卡片。
+                                    CampusModuleCard(
+                                        icon = module.icon,
+                                        title = module.title,
+                                        subtitle = module.desc,
+                                        badge = if (module.available) null else "即将推出",
+                                        enabled = module.available,
                                         onClick = {
                                             when (module.title) {
                                                 "成绩查询" -> onOpenGrades()
@@ -165,6 +173,7 @@ fun EduHubPage(
                                                 "教务实验室" -> onOpenLab()
                                             }
                                         },
+                                        modifier = Modifier.weight(1f),
                                     )
                                 }
                                 if (rowModules.size == 1) Spacer(Modifier.weight(1f))
@@ -172,37 +181,6 @@ fun EduHubPage(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EduModuleCard(
-    module: EduModule,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val scheme = NexioTheme.colorScheme
-    Box(
-        modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(scheme.surfaceContainerHigh)
-            .then(if (module.available) Modifier.clickable { onClick() } else Modifier)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
-    ) {
-        Column {
-            Text(
-                module.title,
-                color = if (module.available) scheme.onSurface else scheme.onSurfaceVariant,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(module.desc, color = scheme.onSurfaceVariant, fontSize = 12.sp)
-            if (!module.available) {
-                Spacer(Modifier.height(6.dp))
-                Text("即将推出", color = scheme.primary, fontSize = 11.sp)
             }
         }
     }

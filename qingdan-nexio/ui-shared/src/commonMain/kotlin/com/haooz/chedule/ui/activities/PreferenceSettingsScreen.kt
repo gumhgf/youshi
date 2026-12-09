@@ -407,6 +407,39 @@ fun PreferenceSettingsScreen(
                                     }
                                 )
                             }
+                            // ── 0.7.0 校园相关开关（键在 app_preferences，与校园页/工具面板同源）──
+                            var heroAutoplay by remember {
+                                mutableStateOf(
+                                    AppStorage.store("app_preferences")
+                                        .getBoolean("campus_hero_autoplay", false)
+                                )
+                            }
+                            SwitchPreference(
+                                title = "英雄卡自动轮播",
+                                summary = "校园页顶部卡片自动翻页（默认关）",
+                                checked = heroAutoplay,
+                                onCheckedChange = { on ->
+                                    heroAutoplay = on
+                                    AppStorage.store("app_preferences")
+                                        .edit { putBoolean("campus_hero_autoplay", on) }
+                                },
+                            )
+                            var toolPanel by remember {
+                                mutableStateOf(
+                                    AppStorage.store("app_preferences")
+                                        .getBoolean("campus_tool_panel_enabled", true)
+                                )
+                            }
+                            SwitchPreference(
+                                title = "常用工具面板",
+                                summary = "底栏上方小把手，上滑或点按展开常用工具",
+                                checked = toolPanel,
+                                onCheckedChange = { on ->
+                                    toolPanel = on
+                                    AppStorage.store("app_preferences")
+                                        .edit { putBoolean("campus_tool_panel_enabled", on) }
+                                },
+                            )
                         }
                     }
                 }

@@ -3354,9 +3354,23 @@ fun MinePage(
                         if (onOpenDataManagement != null) {
                             MineNavRow("数据管理", "全量备份 · 导入恢复 · 自动备份", onOpenDataManagement)
                         }
-                        // 0.6.33：教务服务 / 洗澡 已迁到「校园」页签，这里不再重复列出，
-                        // 避免双入口。页面本体与参数保留（onOpenEdu / onOpenShower 仍可被
-                        // 其他形态或深链调用）。
+                        // 0.7.0：教务服务在「设置区」恢复为单一入口（其内已含会话管理与
+                        // 教务实验室）；洗澡只在校园页出现，这里不重复列。
+                        if (onOpenEdu != null) {
+                            MineNavRow(
+                                "教务服务",
+                                eduStatus ?: "临沂大学 · 成绩查询 · 会话管理",
+                                onOpenEdu,
+                                statusColor = if (eduSynced) NexioTheme.colorScheme.primary else null,
+                            )
+                        }
+                        // 0.7.0 预留位：空调（管理源 openid）等凭据设置，P2 再实装。
+                        MineNavRow(
+                            "空调账号（openid）",
+                            "凭据设置 · P2 再实装",
+                            {},
+                            statusColor = null,
+                        )
 
                     }
                 }

@@ -4298,3 +4298,34 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 - 底栏手势/长按胶囊几何同步改 4 格（`QingdanBarGesture.kt`、`QingdanTabMenu.kt` 的 0.21×3 → 0.21×4，
   并去 gap/圆钮偏移）；校园页签不弹二级菜单（点击与长按两条路径都拦）。
 - APK：`dist/qingdan-nexio-step1-0.6.33.apk` sha256 `5792576f…23fb5d`，签名与前版同证书（`7b69bf55…`）。
+
+## v0.7.0（versionCode 78）— 校园页定稿 + 工具面板 + 六步向导 + 账号归位
+
+- 校园页（`androidApp/.../campus/CampusScreen.kt` 重写）：文字印章式校名 + 英文小字 →
+  学习/生活 `SegmentedControl`（选中块滑动过渡走组件自带）→ 英雄卡组（`HorizontalPager`
+  + 圆点，自动轮播读 `app_preferences/campus_hero_autoplay`，默认关）→ 模块瓷砖网格。
+  英雄卡本期每段只注册 1 张真实数据卡（学习=教务状态、生活=洗澡），考试卡与电费双卡留注册位。
+- `CampusModuleCard` 定型为大图标块（40dp 圆角淡彩底 + 22dp 图标）+ 名称 + 用途副标题 + 角标；
+  双风格在组件内部分支（玻璃=14dp 圆角+surfaceContainerHigh，极简=线框圆角+surface+1dp outline）。
+  教务 hub 同步改用该组件（行为不变），原私有 `EduModuleCard` 删除。
+- 常用工具面板（`ui-shared/.../ui/components/CampusToolsPanel.kt` 新增）：底栏上方居中小把手，
+  点按/上滑展开；双列瓷砖；编辑模式增减与上移下移；配置键 `campus_tool_panel_enabled` /
+  `campus_tool_items`；下压/点外/返回可关。**平板 rail 形态本轮不做**（代码里显式跳过）。
+- 账号归位：`MinePage` 设置区恢复「教务服务」单一入口（其内含会话管理与实验室）；
+  新增「空调账号（openid）」预留行（P2 再实装）；校园页不再出现账号类条目。
+- 六步初始化向导（`androidApp/.../campus/CampusSetupWizard.kt` 新增 + `AppRoute.CampusWizard`）：
+  欢迎/协议（复用 `PrivacyConsent`）→ 教务登录 → 课表确认 → 生活服务 → 个性化（风格/材质/两开关）
+  → 完成。进度落 `campus_setup`（step/done/seen_version），可续跑；`isDue = !done || seen<78`，
+  冷启动且无深链时进入；设置页外观区有「重新运行初始化向导」。
+- 设置新增：英雄卡自动轮播开关、常用工具面板开关（`PreferenceSettingsScreen` 外观区）。
+- **未验**：本机 adb 设备（OnePlus PKR110/Android17）在构建完成时被用户前台使用（抖音在前台），
+  为避免打断只做了安装，未跑 UI 回归；向导全流程、卡组横滑、把手上滑、设置开关、覆盖安装落页
+  均未机上确认。
+- APK：`dist/qingdan-nexio-step1-0.7.0.apk` sha256 `836061c7…`（前 8 位），签名同前版证书。
+
+### 设计定版（记录用，本轮不写代码）
+- **电费详情页（P1/P2）**：SchedR 电费页式 —— 主数字英雄卡（一页只许一个主数字、大字号等宽、
+  单位小字、低量语义色胶囊、底部「更新于 HH:mm + 刷新」）+ 自绘趋势图（低段转红、充值点标记、
+  按日均消耗推算「还能用 X 天」）；绑房走级联选择（校区→楼栋→楼层→房间逐级列表）。
+- **空闲教室（后续）**：顶部筛选胶囊 + 底部筛选弹层、按楼栋懒加载、刷新保留旧结果只挂顶部
+  「正在刷新」、骨架屏只在真无数据时出现。
