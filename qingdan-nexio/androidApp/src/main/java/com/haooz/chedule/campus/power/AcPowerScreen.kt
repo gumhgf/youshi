@@ -644,6 +644,10 @@ internal class AcPowerController(private val context: Context, private val scope
                 // 0.7.3：写剩余电量缓存（失败不置空，保留上一次）
                 PowerCache.writeAc(state?.remainKwh)
                 usage = io { api.usage(granularity, id) }
+                // 0.7.3：日粒度序列落缓存，校园页英雄卡直接画折线（数据来自真实接口，不需本地积累）
+                if (granularity == AcGranularity.Day) {
+                    PowerCache.writeAcSeries(usage.takeLast(14).map { it.value.toFloat() })
+                }
             } else {
                 details = null; state = null; usage = emptyList()
             }

@@ -71,6 +71,26 @@ object PowerCache {
         return CachedPower(v, at)
     }
 
+    private const val K_AC_SERIES = "ac_series"
+    private const val K_AC_SERIES_AT = "ac_series_at"
+
+    /** 空调「最近若干天每日用电」序列（来自 /devices/daily/consume/history，真实数据）。 */
+    fun readAcSeries(): List<Float> {
+        val raw = prefs().getString(K_AC_SERIES, "").orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return raw.split(",").mapNotNull { it.toFloatOrNull() }
+    }
+
+    fun writeAcSeries(values: List<Float>) {
+        if (values.size < 2) return
+        prefs().edit {
+            putString(K_AC_SERIES, values.joinToString(","))
+            putLong(K_AC_SERIES_AT, System.currentTimeMillis())
+        }
+    }
+
+    fun acSeriesAt(): Long = prefs().getLong(K_AC_SERIES_AT, 0L)
+
     /** 缓存是否仍在有效期内（按分钟档位）。 */
     fun isFresh(atMillis: Long, ttlMinutes: Int): Boolean =
         System.currentTimeMillis() - atMillis < ttlMinutes * 60_000L

@@ -251,6 +251,9 @@ fun CampusScreen(
                             heroValue = acCache?.value?.let { fmt2(it) } ?: "—",
                             heroUnit = if (acCache?.value != null) "kWh" else null,
                             heroSize = 38.sp,
+                            sparkline = remember(acBound) {
+                                runCatching { PowerCache.readAcSeries() }.getOrNull()?.takeIf { it.size >= 2 }
+                            },
                             status = acCache?.let {
                                 val money = "≈¥" + fmt2(it.value!! * 0.54) + "（估算）"
                                 val fresh = if (PowerCache.isFresh(it.atMillis, powerTtl)) "更新于 ${PowerCache.formatTime(it.atMillis)}"
