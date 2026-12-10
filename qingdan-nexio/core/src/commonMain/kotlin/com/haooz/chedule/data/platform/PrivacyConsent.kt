@@ -28,7 +28,10 @@ object PrivacyConsent {
      * - 4：2026-12-09 初始化向导重做（六步：欢迎 / 协议 / 基础设置 / 教务登录 / 生活服务 / 完成），
      *   协议页文案与同意入口随向导一起调整；全体用户重走一次
      */
-    const val CURRENT_VERSION = 4
+    // 0.7.2-hotfix：v4 向导完成页必闪退会把人锁在软件外。
+    // 版本号回退到 3：已落盘 4 或 3 的安装升级后都算已同意，直接进首页（自救，无需清数据）。
+    // 向导改为仅「设置 → 外观 → 重新运行初始化向导」可达；修好完成页交接后再升 5。
+    const val CURRENT_VERSION = 3
 
     /** 隐私政策在线地址（华为/小米等应用商店登记用同一网址） */
     const val POLICY_URL = "https://nexioschedule.icu/privacy.html"

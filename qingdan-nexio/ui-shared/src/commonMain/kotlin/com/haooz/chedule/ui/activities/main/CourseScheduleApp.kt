@@ -187,7 +187,9 @@ fun CourseScheduleApp(
     // 隐私同意完全由引导的协议页接管；同时兼顾「向导进度」——
     // 协议页点继续即落盘同意，但用户可能中途退出，`completed` 未置位时下次仍要从断点续跑，
     // 因此展示条件 = 未同意当前版本 或 本次向导尚未走完。
-    fun needsOnboarding(): Boolean = !privacyConsented || !OobeBookmark.isCompleted()
+    // 0.7.2-hotfix：向导完成页崩溃期间，绝不能再因「completed 未置位」把用户反复弹回向导。
+    // 门禁只认隐私同意；向导只能从设置里手动重跑。
+    fun needsOnboarding(): Boolean = !privacyConsented
     var showOnboarding by remember { mutableStateOf(needsOnboarding()) }
     LaunchedEffect(privacyConsented) {
         if (needsOnboarding()) showOnboarding = true
