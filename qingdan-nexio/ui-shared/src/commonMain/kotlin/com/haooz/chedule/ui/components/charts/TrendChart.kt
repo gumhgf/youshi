@@ -2,6 +2,12 @@
 
 package com.haooz.chedule.ui.components.charts
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
+import com.haooz.chedule.ui.components.text.miuix.Text
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,11 +58,16 @@ fun TrendChart(
     lowThresholdColor: Color? = null,
     markers: List<Int> = emptyList(),
     lowThreshold: Float? = null,
+    /** 是否标注具体数值（峰值 + 末点）；详情页打开。 */
+    showValueLabels: Boolean = true,
+    /** 数值格式化（默认一位小数）。 */
+    labelFormat: (Float) -> String = { String.format(java.util.Locale.US, "%.1f", it) },
 ) {
     val gridColor = NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.12f)
     val ringColor = NexioTheme.colorScheme.surface
 
-    Canvas(modifier = modifier.fillMaxWidth().height(160.dp)) {
+    Box(modifier = modifier.fillMaxWidth().height(160.dp)) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
         if (points.isEmpty()) return@Canvas
 
         val padX = 4.dp.toPx()
@@ -164,5 +175,24 @@ fun TrendChart(
                 drawCircle(lineColor, radius = 4.dp.toPx(), center = p, style = Stroke(width = 1.5.dp.toPx()))
             }
         }
+    }
+    // 具体数值：峰值与末点各标一处（用 Compose Text 叠在 Canvas 上，跨平台、不依赖 nativeCanvas）
+    if (showValueLabels && points.isNotEmpty()) {
+        val peakIdx = points.indices.maxByOrNull { points[it].second } ?: 0
+        val peakText = labelFormat(points[peakIdx].second)
+        val lastText = labelFormat(points.last().second)
+        Text(
+            text = peakText,
+            color = NexioTheme.colorScheme.onSurfaceVariant,
+            fontSize = 10.sp,
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 2.dp),
+        )
+        Text(
+            text = lastText,
+            color = NexioTheme.colorScheme.onSurface,
+            fontSize = 10.sp,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 2.dp),
+        )
+    }
     }
 }
