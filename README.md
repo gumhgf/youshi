@@ -1,10 +1,17 @@
 <div align="center">
 
+<img src="docs/picture/app-icon.png" width="120" alt="有事" />
+
 # 有事
 
 **本地优先的清单 + 课表 + 校园生活应用**
 
-数据默认只存在本机；清单、课表、校园三块在一个应用里打通。
+清单、课表、校园三块在一个应用里打通；数据默认只存在本机。
+
+[![License](https://img.shields.io/badge/license-AGPL--3.0--only-blue?style=flat-square)](qingdan-nexio/LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Android%2026%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](README.md#构建方法)
+[![Version](https://img.shields.io/badge/version-0.7.2-informational?style=flat-square)](qingdan-nexio/BUILD-NOTES.md)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](README.md#项目结构)
 
 </div>
 
