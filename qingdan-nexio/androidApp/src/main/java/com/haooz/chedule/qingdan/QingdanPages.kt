@@ -3378,13 +3378,6 @@ fun MinePage(
                                 statusColor = if (eduSynced) NexioTheme.colorScheme.primary else null,
                             )
                         }
-                        // 0.7.0 预留位：空调（管理源 openid）等凭据设置，P2 再实装。
-                        MineNavRow(
-                            "空调账号（openid）",
-                            "凭据设置 · P2 再实装",
-                            {},
-                            statusColor = null,
-                        )
 
                     }
                 }
