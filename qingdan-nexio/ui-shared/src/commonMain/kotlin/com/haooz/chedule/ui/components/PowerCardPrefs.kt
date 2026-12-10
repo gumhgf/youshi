@@ -1,0 +1,90 @@
+// Copyright (C) 2026 Haooz · AGPL-3.0-only
+
+package com.haooz.chedule.ui.components
+
+import com.haooz.chedule.data.storage.AppStorage
+
+/**
+ * 电费卡显示偏好 + 余额缓存（0.7.3）。放在 common，供校园页与设置页共用同一份数据。
+ *
+ * - 卡组显示四档：都显示 / 只宿舍 / 只空调 / 都不进卡组（只留瓷砖入口），即时生效；
+ * - 缓存：两个电费页刷新成功写一条「值 + 时间」，校园页卡片先显缓存并标更新时间；
+ *   缓存时长四档（1/5/15/30 分钟，默认 5）；手动刷新永远绕缓存；刷新失败不覆盖旧值。
+ */
+object PowerCardPrefs {
+    const val MODE_BOTH = "both"
+    const val MODE_DORM = "dorm"
+    const val MODE_AC = "ac"
+    const val MODE_NONE = "none"
+
+    private const val PREFS = "power_card_prefs"
+    private const val KEY_MODE = "card_mode"
+    private const val KEY_TTL = "cache_minutes"
+
+    private fun prefs() = AppStorage.store(PREFS)
+
+    fun mode(): String = prefs().getString(KEY_MODE, MODE_BOTH).orEmpty().ifBlank { MODE_BOTH }
+
+    fun setMode(mode: String) {
+        prefs().edit { putString(KEY_MODE, mode) }
+    }
+
+    fun ttlMinutes(): Int = prefs().getInt(KEY_TTL, 5).let { if (it in listOf(1, 5, 15, 30)) it else 5 }
+
+    fun setTtlMinutes(minutes: Int) {
+        prefs().edit { putInt(KEY_TTL, minutes) }
+    }
+
+    fun modeLabel(mode: String): String = when (mode) {
+        MODE_DORM -> "只显示宿舍电费"
+        MODE_AC -> "只显示空调电费"
+        MODE_NONE -> "都不进卡组（只留瓷砖）"
+        else -> "都显示"
+    }
+}
+
+/** 一条余额/电量的本地缓存。 */
+data class CachedPower(val value: Double?, val atMillis: Long)
+
+object PowerCache {
+    private const val PREFS = "power_cache"
+    private const val K_DORM_VALUE = "dorm_value"
+    private const val K_DORM_AT = "dorm_at"
+    private const val K_AC_VALUE = "ac_value"
+    private const val K_AC_AT = "ac_at"
+
+    private fun prefs() = AppStorage.store(PREFS)
+
+    fun readDorm(): CachedPower? = read(K_DORM_VALUE, K_DORM_AT)
+
+    fun writeDorm(yuan: Double?) = write(K_DORM_VALUE, K_DORM_AT, yuan)
+
+    fun readAc(): CachedPower? = read(K_AC_VALUE, K_AC_AT)
+
+    fun writeAc(kwh: Double?) = write(K_AC_VALUE, K_AC_AT, kwh)
+
+    private fun read(valueKey: String, atKey: String): CachedPower? {
+        val p = prefs()
+        val at = p.getLong(atKey, 0L)
+        if (at <= 0L) return null
+        val v = p.getFloat(valueKey, 0f).toDouble()
+        return CachedPower(v, at)
+    }
+
+    /** 缓存是否仍在有效期内（按分钟档位）。 */
+    fun isFresh(atMillis: Long, ttlMinutes: Int): Boolean =
+        System.currentTimeMillis() - atMillis < ttlMinutes * 60_000L
+
+    /** 缓存时间展示（MM-dd HH:mm）。 */
+    fun formatTime(atMillis: Long): String =
+        java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+            .format(java.util.Date(atMillis))
+
+    private fun write(valueKey: String, atKey: String, value: Double?) {
+        if (value == null) return
+        prefs().edit {
+            putFloat(valueKey, value.toFloat())
+            putLong(atKey, System.currentTimeMillis())
+        }
+    }
+}

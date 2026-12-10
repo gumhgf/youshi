@@ -44,6 +44,7 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.MinimalIcons
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.smalltitle.SmallTitle
+import com.haooz.chedule.ui.components.PowerCache
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.chedule.qingdan.QingdanWidthLimited
 import com.haooz.chedule.qingdan.qingdanDocPadding
@@ -595,7 +596,7 @@ private fun AcButton(text: String, enabled: Boolean, onClick: () -> Unit) {
  * 请求预算：首次进入 `devices + details + state + usage(Hour) + recharges`（+必要时 login）≤ 6 次；
  * 切换设备 3 次、切换粒度 1 次（年 3 次）。不轮询、不自动刷新。
  */
-internal class AcPowerController(context: Context, private val scope: CoroutineScope) {
+internal class AcPowerController(private val context: Context, private val scope: CoroutineScope) {
     private val store = AcPowerStore(context)
     private val api = AcPowerApi(store)
 
@@ -640,6 +641,8 @@ internal class AcPowerController(context: Context, private val scope: CoroutineS
             if (id.isNotBlank()) {
                 details = io { api.details(id) }
                 state = io { api.state(id) }
+                // 0.7.3：写剩余电量缓存（失败不置空，保留上一次）
+                PowerCache.writeAc(state?.remainKwh)
                 usage = io { api.usage(granularity, id) }
             } else {
                 details = null; state = null; usage = emptyList()

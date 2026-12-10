@@ -46,6 +46,7 @@ import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.smalltitle.SmallTitle
+import com.haooz.chedule.ui.components.PowerCache
 import com.haooz.nexioui.theme.NexioTheme
 import kotlinx.coroutines.launch
 import java.time.YearMonth
@@ -89,6 +90,8 @@ fun DormPowerScreen(onBack: () -> Unit) {
                 .onSuccess {
                     dashboard = it
                     samples = repo.store.samples()
+                    // 0.7.3：写余额缓存（校园页卡片先显缓存，过期才拉新；失败不置空）
+                    PowerCache.writeDorm(it.reading.balanceYuan)
                 }
                 .onFailure { error = it.message ?: "刷新失败" }
             loading = false

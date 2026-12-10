@@ -50,6 +50,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.haooz.chedule.campus.power.AcPowerStore
+import com.haooz.chedule.campus.power.DormPowerStore
+import com.haooz.chedule.ui.components.PowerCache
+import com.haooz.chedule.ui.components.PowerCardPrefs
 import com.haooz.chedule.data.storage.AppStorage
 import com.haooz.chedule.qingdan.EduAcademic
 import com.haooz.chedule.profile.UserAvatar
@@ -139,7 +143,30 @@ fun CampusScreen(
     }
 
     val autoplay = remember { AppStorage.store("app_preferences").getBoolean("campus_hero_autoplay", false) }
-    val heroCount = 1
+    // ── 电费卡数据（0.7.3）：绑定/录 openid 后才出现，数字只取真实缓存 ─────────────
+    val powerMode = remember { PowerCardPrefs.mode() }
+    val powerTtl = remember { PowerCardPrefs.ttlMinutes() }
+    val dormBound = remember { runCatching { DormPowerStore(context).loadConfig() != null }.getOrDefault(false) }
+    val acBound = remember { runCatching { AcPowerStore(context).hasOpenid() }.getOrDefault(false) }
+    val dormCache = remember(dormBound) { runCatching { PowerCache.readDorm() }.getOrNull() }
+    val acCache = remember(acBound) { runCatching { PowerCache.readAc() }.getOrNull() }
+    val showDormCard = dormBound && powerMode != PowerCardPrefs.MODE_AC && powerMode != PowerCardPrefs.MODE_NONE
+    val showAcCard = acBound && powerMode != PowerCardPrefs.MODE_DORM && powerMode != PowerCardPrefs.MODE_NONE
+    // 紧急度：折算成元后从低到高（取不到值的排最后）
+    fun urgencyOf(yuan: Double?): Double = yuan ?: Double.MAX_VALUE
+    val lifeCards = remember(section, showDormCard, showAcCard, dormCache, acCache) {
+        if (section == 0) emptyList() else buildList {
+            add("shower")
+            val dormYuan = dormCache?.value
+            val acYuan = acCache?.value?.let { it * 0.54 }
+            val pair = listOfNotNull(
+                if (showDormCard) "dorm" to urgencyOf(dormYuan) else null,
+                if (showAcCard) "ac" to urgencyOf(acYuan) else null,
+            ).sortedBy { it.second }
+            addAll(pair.map { it.first })
+        }
+    }
+    val heroCount = if (section == 0) 1 else lifeCards.size.coerceAtLeast(1)
     val pagerState = rememberPagerState(pageCount = { heroCount })
     LaunchedEffect(autoplay, section, heroCount) {
         if (autoplay && heroCount > 1) {
@@ -181,7 +208,7 @@ fun CampusScreen(
             Spacer(Modifier.height(12.dp))
 
             // ── 英雄卡组 ───────────────────────────────────────────────
-            HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth()) {
+            HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth()) { page ->
                 when (section) {
                     0 -> CampusStatusCard(
                         icon = MinimalIcons.Campus,
@@ -197,27 +224,57 @@ fun CampusScreen(
                         onClick = { router.navigate(AppRoute.QingdanEduAcademic) },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    else -> CampusStatusCard(
-                        icon = MinimalIcons.Water,
-                        title = "洗澡",
-                        heroPrefix = if (showerBalance != null) "¥" else null,
-                        heroValue = when {
-                            showerAuth == null -> "—"
-                            showerBalance != null -> showerBalance!!.amount
-                            showerBalanceFailed -> "—"
-                            else -> "…"
+                    else -> when (lifeCards.getOrNull(page) ?: "shower") {
+                        "dorm" -> CampusStatusCard(
+                            icon = MinimalIcons.Customize,
+                            title = "宿舍电费",
+                            heroPrefix = if (dormCache?.value != null) "¥" else null,
+                            heroValue = dormCache?.value?.let { fmt2(it) } ?: "—",
+                            heroSize = 40.sp,
+                            status = dormCache?.let {
+                                if (PowerCache.isFresh(it.atMillis, powerTtl)) "更新于 ${PowerCache.formatTime(it.atMillis)}"
+                                else "缓存已过期 · 更新于 ${PowerCache.formatTime(it.atMillis)}"
+                            } ?: "尚未刷新 · 进页面查询",
+                            onClick = { router.navigate(AppRoute.DormPower) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        "ac" -> CampusStatusCard(
+                            icon = MinimalIcons.Customize,
+                            title = "空调电费",
+                            heroValue = acCache?.value?.let { fmt2(it) } ?: "—",
+                            heroUnit = if (acCache?.value != null) "kWh" else null,
+                            heroSize = 38.sp,
+                            status = acCache?.let {
+                                val money = "≈¥" + fmt2(it.value!! * 0.54) + "（估算）"
+                                val fresh = if (PowerCache.isFresh(it.atMillis, powerTtl)) "更新于 ${PowerCache.formatTime(it.atMillis)}"
+                                else "缓存已过期 · 更新于 ${PowerCache.formatTime(it.atMillis)}"
+                                money + " · " + fresh
+                            } ?: "尚未刷新 · 进页面查询",
+                            onClick = { router.navigate(AppRoute.AcPower) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        else -> CampusStatusCard(
+                            icon = MinimalIcons.Water,
+                            title = "洗澡",
+                            heroPrefix = if (showerBalance != null) "¥" else null,
+                            heroValue = when {
+                                showerAuth == null -> "—"
+                                showerBalance != null -> showerBalance!!.amount
+                                showerBalanceFailed -> "—"
+                                else -> "…"
+                            },
+                            heroSize = 40.sp,
+                            status = if (showerAuth == null) {
+                                "未登录 · 登录后可查余额与用水"
+                            } else if (showerBalanceFailed) {
+                                "余额未更新 · $showerDeviceStatus"
+                            } else {
+                                showerDeviceStatus
                         },
-                        heroSize = 40.sp,
-                        status = if (showerAuth == null) {
-                            "未登录 · 登录后可查余额与用水"
-                        } else if (showerBalanceFailed) {
-                            "余额未更新 · $showerDeviceStatus"
-                        } else {
-                            showerDeviceStatus
-                        },
-                        onClick = { router.navigate(AppRoute.QingdanShower) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                            onClick = { router.navigate(AppRoute.QingdanShower) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
             AnimatedVisibility(visible = heroCount > 1, enter = fadeIn(), exit = fadeOut()) {
@@ -393,3 +450,6 @@ private fun StaggerItem(index: Int, modifier: Modifier = Modifier, content: @Com
 private fun formatSyncTime(at: Long): String =
     java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
         .format(java.util.Date(at))
+
+/** 两位小数（卡片数字统一口径）。 */
+private fun fmt2(v: Double): String = String.format(java.util.Locale.US, "%.2f", v)
