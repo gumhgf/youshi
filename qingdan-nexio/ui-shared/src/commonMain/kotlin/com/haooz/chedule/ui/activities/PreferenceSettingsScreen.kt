@@ -65,6 +65,7 @@ import com.haooz.nexioui.dropdown.DropdownDefaults
 import com.haooz.nexioui.dropdown.DropdownEntry
 import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.scaffold.Scaffold
+import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
@@ -438,6 +439,36 @@ fun PreferenceSettingsScreen(
                                     toolPanel = on
                                     AppStorage.store("app_preferences")
                                         .edit { putBoolean("campus_tool_panel_enabled", on) }
+                                },
+                            )
+                            // ── 0.7.3 电费卡显示与缓存时长（四档循环切换）──
+                            var powerMode by remember {
+                                mutableStateOf(com.haooz.chedule.ui.components.PowerCardPrefs.mode())
+                            }
+                            ArrowPreference(
+                                title = "电费卡显示",
+                                summary = com.haooz.chedule.ui.components.PowerCardPrefs.modeLabel(powerMode),
+                                onClick = {
+                                    val order = listOf(
+                                        com.haooz.chedule.ui.components.PowerCardPrefs.MODE_BOTH,
+                                        com.haooz.chedule.ui.components.PowerCardPrefs.MODE_DORM,
+                                        com.haooz.chedule.ui.components.PowerCardPrefs.MODE_AC,
+                                        com.haooz.chedule.ui.components.PowerCardPrefs.MODE_NONE,
+                                    )
+                                    powerMode = order[(order.indexOf(powerMode) + 1) % order.size]
+                                    com.haooz.chedule.ui.components.PowerCardPrefs.setMode(powerMode)
+                                },
+                            )
+                            var cacheTtl by remember {
+                                mutableStateOf(com.haooz.chedule.ui.components.PowerCardPrefs.ttlMinutes())
+                            }
+                            ArrowPreference(
+                                title = "电费缓存时长",
+                                summary = "$cacheTtl 分钟（过期才拉新）",
+                                onClick = {
+                                    val order = listOf(1, 5, 15, 30)
+                                    cacheTtl = order[(order.indexOf(cacheTtl) + 1) % order.size]
+                                    com.haooz.chedule.ui.components.PowerCardPrefs.setTtlMinutes(cacheTtl)
                                 },
                             )
                         }
