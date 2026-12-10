@@ -171,6 +171,8 @@ fun CampusStatusCard(
     status: String? = null,
     /** 第三行细节小字（可空）。 */
     detail: String? = null,
+    /** 迷你走势（英雄卡上的折线）；点不足 2 个不画。 */
+    sparkline: List<Float>? = null,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -245,6 +247,16 @@ fun CampusStatusCard(
             if (!detail.isNullOrBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Text(text = detail, color = scheme.onSurfaceVariant, fontSize = 11.sp)
+            }
+            if (sparkline != null && sparkline.size >= 2) {
+                Spacer(Modifier.height(6.dp))
+                com.haooz.chedule.ui.components.charts.TrendChart(
+                    points = sparkline.mapIndexed { i, v -> i.toFloat() to v },
+                    kind = com.haooz.chedule.ui.components.charts.TrendChartKind.SMOOTH_LINE,
+                    modifier = Modifier.height(38.dp),
+                    lineColor = scheme.primary,
+                    showValueLabels = false,
+                )
             }
         }
     }

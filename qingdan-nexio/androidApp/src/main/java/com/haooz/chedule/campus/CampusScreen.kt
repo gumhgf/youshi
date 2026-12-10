@@ -231,6 +231,13 @@ fun CampusScreen(
                             heroPrefix = if (dormCache?.value != null) "¥" else null,
                             heroValue = dormCache?.value?.let { fmt2(it) } ?: "—",
                             heroSize = 40.sp,
+                            sparkline = remember(dormBound) {
+                                runCatching {
+                                    DormPowerStore(context).samples()
+                                        .takeLast(14)
+                                        .mapNotNull { it.balanceYuan.toFloat() }
+                                }.getOrNull()?.takeIf { it.size >= 2 }
+                            },
                             status = dormCache?.let {
                                 if (PowerCache.isFresh(it.atMillis, powerTtl)) "更新于 ${PowerCache.formatTime(it.atMillis)}"
                                 else "缓存已过期 · 更新于 ${PowerCache.formatTime(it.atMillis)}"
