@@ -24,3 +24,6 @@ captures/
 
 # 本机 Gradle 发行包（148MB，不入库）
 tools/gradle-9.5.1-bin.zip
+
+# 本机构建工具（maven shim / 本机 gradle 分发包），不入库
+tools/
