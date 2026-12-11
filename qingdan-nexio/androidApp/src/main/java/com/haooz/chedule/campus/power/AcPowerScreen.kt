@@ -647,6 +647,12 @@ internal class AcPowerController(private val context: Context, private val scope
                 // 0.7.3：日粒度序列落缓存，校园页英雄卡直接画折线（数据来自真实接口，不需本地积累）
                 if (granularity == AcGranularity.Day) {
                     PowerCache.writeAcSeries(usage.takeLast(14).map { it.value.toFloat() })
+                } else {
+                    // 首屏默认「时」粒度时，也要为校园页卡片准备日用量序列（多 1 次请求）
+                    runCatching {
+                        val daily = io { api.usage(AcGranularity.Day, id) }
+                        PowerCache.writeAcSeries(daily.takeLast(14).map { it.value.toFloat() })
+                    }
                 }
             } else {
                 details = null; state = null; usage = emptyList()

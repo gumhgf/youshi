@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -175,6 +176,8 @@ fun CampusStatusCard(
     sparkline: List<Float>? = null,
     /** 迷你图类型：smooth / line / bar。 */
     sparklineKind: String = "smooth",
+    /** 卡片右上角小刷新（等效页内刷新）；null 不显示。 */
+    onRefresh: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -194,7 +197,7 @@ fun CampusStatusCard(
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .padding(horizontal = 14.dp, vertical = 14.dp),
     ) {
-        Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(
                     imageVector = icon,
@@ -204,6 +207,18 @@ fun CampusStatusCard(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(text = title, color = scheme.onSurfaceVariant, fontSize = 12.sp)
+                Spacer(Modifier.weight(1f))
+                if (onRefresh != null) {
+                    Text(
+                        text = "刷新",
+                        color = scheme.primary,
+                        fontSize = 11.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onRefresh() }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
             }
             Spacer(Modifier.height(6.dp))
             if (heroValue != null) {
@@ -251,7 +266,8 @@ fun CampusStatusCard(
                 Text(text = detail, color = scheme.onSurfaceVariant, fontSize = 11.sp)
             }
             if (sparkline != null && sparkline.size >= 2) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(4.dp))
                 com.haooz.chedule.ui.components.charts.TrendChart(
                     points = sparkline.mapIndexed { i, v -> i.toFloat() to v },
                     kind = com.haooz.chedule.ui.components.charts.TrendChartKind.SMOOTH_LINE,

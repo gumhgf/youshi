@@ -50,6 +50,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.haooz.chedule.campus.power.DormPowerRepository
+import com.haooz.chedule.campus.power.AcPowerApi
+import com.haooz.chedule.campus.power.AcGranularity
 import com.haooz.chedule.campus.power.AcPowerStore
 import com.haooz.chedule.campus.power.DormPowerStore
 import com.haooz.chedule.ui.components.PowerCache
@@ -142,6 +147,38 @@ fun CampusScreen(
         }
     }
 
+    var cacheTick by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    // 卡片「刷新」= 页内刷新的等价物：直接打接口 → 写同一份缓存 → tick 触发重读
+    fun refreshDormCard() {
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    DormPowerRepository(context).refresh(java.time.YearMonth.now().toString())
+                }
+            }.getOrNull()?.let { PowerCache.writeDorm(it.reading.balanceYuan) }
+            cacheTick++
+        }
+    }
+
+    fun refreshAcCard() {
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val store = AcPowerStore(context)
+                    val api = AcPowerApi(store)
+                    val id = store.selectedDeviceId().ifBlank { api.devices().firstOrNull()?.deviceId.orEmpty() }
+                    if (id.isBlank()) return@withContext null
+                    api.state(id) to api.usage(AcGranularity.Day, id)
+                }
+            }.getOrNull()?.let { (st, daily) ->
+                PowerCache.writeAc(st.remainKwh)
+                PowerCache.writeAcSeries(daily.takeLast(14).map { it.value.toFloat() })
+            }
+            cacheTick++
+        }
+    }
+
     val autoplay = remember { AppStorage.store("app_preferences").getBoolean("campus_hero_autoplay", false) }
     // ── 电费卡数据（0.7.3）：绑定/录 openid 后才出现，数字只取真实缓存 ─────────────
     val powerMode = remember { PowerCardPrefs.mode() }
@@ -152,8 +189,8 @@ fun CampusScreen(
     // 不能 remember，否则页面常驻组合时永远读不到新绑定。
     val dormBound = runCatching { DormPowerStore(context).loadConfig() != null }.getOrDefault(false)
     val acBound = runCatching { AcPowerStore(context).hasOpenid() }.getOrDefault(false)
-    val dormCache = remember(dormBound) { runCatching { PowerCache.readDorm() }.getOrNull() }
-    val acCache = remember(acBound) { runCatching { PowerCache.readAc() }.getOrNull() }
+    val dormCache = remember(dormBound, cacheTick) { runCatching { PowerCache.readDorm() }.getOrNull() }
+    val acCache = remember(acBound, cacheTick) { runCatching { PowerCache.readAc() }.getOrNull() }
     val showDormCard = dormBound && powerMode != PowerCardPrefs.MODE_AC && powerMode != PowerCardPrefs.MODE_NONE
     val showAcCard = acBound && powerMode != PowerCardPrefs.MODE_DORM && powerMode != PowerCardPrefs.MODE_NONE
     // 紧急度：折算成元后从低到高（取不到值的排最后）
@@ -256,6 +293,7 @@ fun CampusScreen(
                                 }.getOrNull()?.takeIf { it.size >= 2 }
                             },
                             sparklineKind = heroChart,
+                            onRefresh = { refreshDormCard() },
                             status = dormCache?.let {
                                 if (PowerCache.isFresh(it.atMillis, powerTtl)) "更新于 ${PowerCache.formatTime(it.atMillis)}"
                                 else "缓存已过期 · 更新于 ${PowerCache.formatTime(it.atMillis)}"
@@ -274,6 +312,7 @@ fun CampusScreen(
                                 else runCatching { PowerCache.readAcSeries() }.getOrNull()?.takeIf { it.size >= 2 }
                             },
                             sparklineKind = heroChart,
+                            onRefresh = { refreshAcCard() },
                             status = acCache?.let {
                                 val money = "≈¥" + fmt2(it.value!! * 0.54) + "（估算）"
                                 val fresh = if (PowerCache.isFresh(it.atMillis, powerTtl)) "更新于 ${PowerCache.formatTime(it.atMillis)}"
