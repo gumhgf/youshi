@@ -445,56 +445,155 @@ fun PreferenceSettingsScreen(
                             var powerMode by remember {
                                 mutableStateOf(com.haooz.chedule.ui.components.PowerCardPrefs.mode())
                             }
-                            ArrowPreference(
+                            OverlayDropdownMenu(
                                 title = "电费卡显示",
+                                entry = DropdownEntry(items = listOf(
+                                            DropdownItem(
+                                                text = "都显示",
+                                                selected = powerMode == "both",
+                                                onClick = {
+                                                    powerMode = "both"
+                                                    com.haooz.chedule.ui.components.PowerCardPrefs.setMode("both")
+                                                },
+                                            ),
+                                            DropdownItem(
+                                                text = "只显示宿舍电费",
+                                                selected = powerMode == "dorm",
+                                                onClick = {
+                                                    powerMode = "dorm"
+                                                    com.haooz.chedule.ui.components.PowerCardPrefs.setMode("dorm")
+                                                },
+                                            ),
+                                            DropdownItem(
+                                                text = "只显示空调电费",
+                                                selected = powerMode == "ac",
+                                                onClick = {
+                                                    powerMode = "ac"
+                                                    com.haooz.chedule.ui.components.PowerCardPrefs.setMode("ac")
+                                                },
+                                            ),
+                                )),
                                 summary = com.haooz.chedule.ui.components.PowerCardPrefs.modeLabel(powerMode),
-                                onClick = {
-                                    val order = listOf(
-                                        com.haooz.chedule.ui.components.PowerCardPrefs.MODE_BOTH,
-                                        com.haooz.chedule.ui.components.PowerCardPrefs.MODE_DORM,
-                                        com.haooz.chedule.ui.components.PowerCardPrefs.MODE_AC,
-                                        com.haooz.chedule.ui.components.PowerCardPrefs.MODE_NONE,
-                                    )
-                                    powerMode = order[(order.indexOf(powerMode) + 1) % order.size]
-                                    com.haooz.chedule.ui.components.PowerCardPrefs.setMode(powerMode)
-                                },
+                                collapseOnSelection = true,
+                                liquidGlassBackdrop = liquidGlassBackdrop,
+                                dropdownColors = liquidGlassDropdownColors,
                             )
-                            var cacheTtl by remember {
-                                mutableStateOf(com.haooz.chedule.ui.components.PowerCardPrefs.ttlMinutes())
+                            var cacheTtlStr by remember {
+                                mutableStateOf(com.haooz.chedule.ui.components.PowerCardPrefs.ttlMinutes().toString())
                             }
-                            ArrowPreference(
+                            OverlayDropdownMenu(
                                 title = "电费缓存时长",
-                                summary = "$cacheTtl 分钟（过期才拉新）",
-                                onClick = {
-                                    val order = listOf(1, 5, 15, 30)
-                                    cacheTtl = order[(order.indexOf(cacheTtl) + 1) % order.size]
-                                    com.haooz.chedule.ui.components.PowerCardPrefs.setTtlMinutes(cacheTtl)
-                                },
+                                entry = DropdownEntry(items = listOf(
+                                            DropdownItem(
+                                                text = "1 分钟",
+                                                selected = cacheTtlStr == "1",
+                                                onClick = {
+                                                    cacheTtlStr = "1"
+                                                    com.haooz.chedule.ui.components.PowerCardPrefs.setTtlMinutes(1)
+                                                },
+                                            ),
+                                            DropdownItem(
+                                                text = "5 分钟",
+                                                selected = cacheTtlStr == "5",
+                                                onClick = {
+                                                    cacheTtlStr = "5"
+                                                    com.haooz.chedule.ui.components.PowerCardPrefs.setTtlMinutes(5)
+                                                },
+                                            ),
+                                            DropdownItem(
+                                                text = "15 分钟",
+                                                selected = cacheTtlStr == "15",
+                                                onClick = {
+                                                    cacheTtlStr = "15"
+                                                    com.haooz.chedule.ui.components.PowerCardPrefs.setTtlMinutes(15)
+                                                },
+                                            ),
+                                            DropdownItem(
+                                                text = "30 分钟",
+                                                selected = cacheTtlStr == "30",
+                                                onClick = {
+                                                    cacheTtlStr = "30"
+                                                    com.haooz.chedule.ui.components.PowerCardPrefs.setTtlMinutes(30)
+                                                },
+                                            ),
+                                )),
+                                summary = "$cacheTtlStr 分钟（过期才拉新）",
+                                collapseOnSelection = true,
+                                liquidGlassBackdrop = liquidGlassBackdrop,
+                                dropdownColors = liquidGlassDropdownColors,
                             )
                             // ── 0.7.3 英雄卡迷你图：类型 + 数据源 ──
                             var heroChart by remember {
                                 mutableStateOf(com.haooz.chedule.ui.components.PowerCardPrefs.heroChart())
                             }
-                            ArrowPreference(
+                            OverlayDropdownMenu(
                                 title = "英雄卡图形",
+                                entry = DropdownEntry(items = listOf(
+                                            DropdownItem(
+                                                text = "平滑曲线",
+                                                selected = heroChart == "smooth",
+                                                onClick = {
+                                                    heroChart = "smooth"
+                                                    com.haooz.chedule.ui.components.PowerCardPrefs.setHeroChart("smooth")
+                                                },
+                                            ),
+                                            DropdownItem(
+                                                text = "折线",
+                                                selected = heroChart == "line",
+                                                onClick = {
+                                                    heroChart = "line"
+                                                    com.haooz.chedule.ui.components.PowerCardPrefs.setHeroChart("line")
+                                                },
+                                            ),
+                                            DropdownItem(
+                                                text = "柱状",
+                                                selected = heroChart == "bar",
+                                                onClick = {
+                                                    heroChart = "bar"
+                                                    com.haooz.chedule.ui.components.PowerCardPrefs.setHeroChart("bar")
+                                                },
+                                            ),
+                                            DropdownItem(
+                                                text = "不显示",
+                                                selected = heroChart == "none",
+                                                onClick = {
+                                                    heroChart = "none"
+                                                    com.haooz.chedule.ui.components.PowerCardPrefs.setHeroChart("none")
+                                                },
+                                            ),
+                                )),
                                 summary = com.haooz.chedule.ui.components.PowerCardPrefs.heroChartLabel(heroChart),
-                                onClick = {
-                                    val order = listOf("smooth", "line", "bar", "none")
-                                    heroChart = order[(order.indexOf(heroChart) + 1) % order.size]
-                                    com.haooz.chedule.ui.components.PowerCardPrefs.setHeroChart(heroChart)
-                                },
+                                collapseOnSelection = true,
+                                liquidGlassBackdrop = liquidGlassBackdrop,
+                                dropdownColors = liquidGlassDropdownColors,
                             )
                             var heroSource by remember {
                                 mutableStateOf(com.haooz.chedule.ui.components.PowerCardPrefs.heroSource())
                             }
-                            ArrowPreference(
+                            OverlayDropdownMenu(
                                 title = "图形数据源",
+                                entry = DropdownEntry(items = listOf(
+                                            DropdownItem(
+                                                text = "每日用电量",
+                                                selected = heroSource == "usage",
+                                                onClick = {
+                                                    heroSource = "usage"
+                                                    com.haooz.chedule.ui.components.PowerCardPrefs.setHeroSource("usage")
+                                                },
+                                            ),
+                                            DropdownItem(
+                                                text = "余额采样",
+                                                selected = heroSource == "balance",
+                                                onClick = {
+                                                    heroSource = "balance"
+                                                    com.haooz.chedule.ui.components.PowerCardPrefs.setHeroSource("balance")
+                                                },
+                                            ),
+                                )),
                                 summary = com.haooz.chedule.ui.components.PowerCardPrefs.heroSourceLabel(heroSource),
-                                onClick = {
-                                    val order = listOf("usage", "balance")
-                                    heroSource = order[(order.indexOf(heroSource) + 1) % order.size]
-                                    com.haooz.chedule.ui.components.PowerCardPrefs.setHeroSource(heroSource)
-                                },
+                                collapseOnSelection = true,
+                                liquidGlassBackdrop = liquidGlassBackdrop,
+                                dropdownColors = liquidGlassDropdownColors,
                             )
                         }
                     }
