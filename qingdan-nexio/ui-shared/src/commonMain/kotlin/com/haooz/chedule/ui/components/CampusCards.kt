@@ -171,8 +171,10 @@ fun CampusStatusCard(
     status: String? = null,
     /** 第三行细节小字（可空）。 */
     detail: String? = null,
-    /** 迷你走势（英雄卡上的折线）；点不足 2 个不画。 */
+    /** 迷你走势（英雄卡上的折线/柱状）；点不足 2 个不画。 */
     sparkline: List<Float>? = null,
+    /** 迷你图类型：smooth / line / bar。 */
+    sparklineKind: String = "smooth",
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {

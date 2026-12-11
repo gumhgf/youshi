@@ -20,6 +20,8 @@ object PowerCardPrefs {
     private const val PREFS = "power_card_prefs"
     private const val KEY_MODE = "card_mode"
     private const val KEY_TTL = "cache_minutes"
+    private const val KEY_CHART = "hero_chart"
+    private const val KEY_SOURCE = "hero_chart_source"
 
     private fun prefs() = AppStorage.store(PREFS)
 
@@ -33,6 +35,28 @@ object PowerCardPrefs {
 
     fun setTtlMinutes(minutes: Int) {
         prefs().edit { putInt(KEY_TTL, minutes) }
+    }
+
+    /** 英雄卡迷你图：none / smooth / line / bar（默认平滑曲线）。 */
+    fun heroChart(): String = prefs().getString(KEY_CHART, "smooth").orEmpty().ifBlank { "smooth" }
+
+    fun setHeroChart(v: String) { prefs().edit { putString(KEY_CHART, v) } }
+
+    fun heroChartLabel(v: String): String = when (v) {
+        "none" -> "不显示"
+        "line" -> "折线"
+        "bar" -> "柱状"
+        else -> "平滑曲线"
+    }
+
+    /** 迷你图数据源：usage=每日用电量（默认，接口历史）；balance=每次刷新的余额采样。 */
+    fun heroSource(): String = prefs().getString(KEY_SOURCE, "usage").orEmpty().ifBlank { "usage" }
+
+    fun setHeroSource(v: String) { prefs().edit { putString(KEY_SOURCE, v) } }
+
+    fun heroSourceLabel(v: String): String = when (v) {
+        "balance" -> "余额采样"
+        else -> "每日用电量"
     }
 
     fun modeLabel(mode: String): String = when (mode) {
@@ -73,6 +97,20 @@ object PowerCache {
 
     private const val K_AC_SERIES = "ac_series"
     private const val K_AC_SERIES_AT = "ac_series_at"
+
+    private const val K_DORM_SERIES = "dorm_series"
+
+    /** 宿舍「最近若干天每日用电」序列（来自 /electricdetail 日明细，真实数据）。 */
+    fun readDormSeries(): List<Float> {
+        val raw = prefs().getString(K_DORM_SERIES, "").orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return raw.split(",").mapNotNull { it.toFloatOrNull() }
+    }
+
+    fun writeDormSeries(values: List<Float>) {
+        if (values.size < 2) return
+        prefs().edit { putString(K_DORM_SERIES, values.joinToString(",")) }
+    }
 
     /** 空调「最近若干天每日用电」序列（来自 /devices/daily/consume/history，真实数据）。 */
     fun readAcSeries(): List<Float> {

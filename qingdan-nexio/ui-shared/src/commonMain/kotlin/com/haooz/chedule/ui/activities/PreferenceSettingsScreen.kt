@@ -471,6 +471,31 @@ fun PreferenceSettingsScreen(
                                     com.haooz.chedule.ui.components.PowerCardPrefs.setTtlMinutes(cacheTtl)
                                 },
                             )
+                            // ── 0.7.3 英雄卡迷你图：类型 + 数据源 ──
+                            var heroChart by remember {
+                                mutableStateOf(com.haooz.chedule.ui.components.PowerCardPrefs.heroChart())
+                            }
+                            ArrowPreference(
+                                title = "英雄卡图形",
+                                summary = com.haooz.chedule.ui.components.PowerCardPrefs.heroChartLabel(heroChart),
+                                onClick = {
+                                    val order = listOf("smooth", "line", "bar", "none")
+                                    heroChart = order[(order.indexOf(heroChart) + 1) % order.size]
+                                    com.haooz.chedule.ui.components.PowerCardPrefs.setHeroChart(heroChart)
+                                },
+                            )
+                            var heroSource by remember {
+                                mutableStateOf(com.haooz.chedule.ui.components.PowerCardPrefs.heroSource())
+                            }
+                            ArrowPreference(
+                                title = "图形数据源",
+                                summary = com.haooz.chedule.ui.components.PowerCardPrefs.heroSourceLabel(heroSource),
+                                onClick = {
+                                    val order = listOf("usage", "balance")
+                                    heroSource = order[(order.indexOf(heroSource) + 1) % order.size]
+                                    com.haooz.chedule.ui.components.PowerCardPrefs.setHeroSource(heroSource)
+                                },
+                            )
                         }
                     }
                 }

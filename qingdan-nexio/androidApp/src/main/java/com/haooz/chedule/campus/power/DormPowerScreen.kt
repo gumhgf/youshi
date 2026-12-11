@@ -92,6 +92,12 @@ fun DormPowerScreen(onBack: () -> Unit) {
                     samples = repo.store.samples()
                     // 0.7.3：写余额缓存（校园页卡片先显缓存，过期才拉新；失败不置空）
                     PowerCache.writeDorm(it.reading.balanceYuan)
+                    // 日明细（每日用电量）落序列，供英雄卡「每日用电量」数据源使用
+                    runCatching {
+                        PowerCache.writeDormSeries(
+                            it.daily.mapNotNull { d -> d.usedKwh?.toFloat() }.reversed().takeLast(14)
+                        )
+                    }
                 }
                 .onFailure { error = it.message ?: "刷新失败" }
             loading = false

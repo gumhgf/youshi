@@ -146,6 +146,8 @@ fun CampusScreen(
     // ── 电费卡数据（0.7.3）：绑定/录 openid 后才出现，数字只取真实缓存 ─────────────
     val powerMode = remember { PowerCardPrefs.mode() }
     val powerTtl = remember { PowerCardPrefs.ttlMinutes() }
+    val heroChart = remember { PowerCardPrefs.heroChart() }
+    val heroSource = remember { PowerCardPrefs.heroSource() }
     val dormBound = remember { runCatching { DormPowerStore(context).loadConfig() != null }.getOrDefault(false) }
     val acBound = remember { runCatching { AcPowerStore(context).hasOpenid() }.getOrDefault(false) }
     val dormCache = remember(dormBound) { runCatching { PowerCache.readDorm() }.getOrNull() }
@@ -231,13 +233,19 @@ fun CampusScreen(
                             heroPrefix = if (dormCache?.value != null) "¥" else null,
                             heroValue = dormCache?.value?.let { fmt2(it) } ?: "—",
                             heroSize = 40.sp,
-                            sparkline = remember(dormBound) {
-                                runCatching {
-                                    DormPowerStore(context).samples()
-                                        .takeLast(14)
-                                        .mapNotNull { it.balanceYuan.toFloat() }
+                            sparkline = remember(dormBound, heroChart, heroSource) {
+                                if (heroChart == "none") null else runCatching {
+                                    if (heroSource == "balance") {
+                                        DormPowerStore(context).samples()
+                                            .takeLast(14)
+                                            .mapNotNull { it.balanceYuan.toFloat() }
+                                    } else {
+                                        // 每日用电量：来自日明细缓存（下方 PowerCache 序列）
+                                        PowerCache.readDormSeries()
+                                    }
                                 }.getOrNull()?.takeIf { it.size >= 2 }
                             },
+                            sparklineKind = heroChart,
                             status = dormCache?.let {
                                 if (PowerCache.isFresh(it.atMillis, powerTtl)) "更新于 ${PowerCache.formatTime(it.atMillis)}"
                                 else "缓存已过期 · 更新于 ${PowerCache.formatTime(it.atMillis)}"
@@ -251,9 +259,11 @@ fun CampusScreen(
                             heroValue = acCache?.value?.let { fmt2(it) } ?: "—",
                             heroUnit = if (acCache?.value != null) "kWh" else null,
                             heroSize = 38.sp,
-                            sparkline = remember(acBound) {
-                                runCatching { PowerCache.readAcSeries() }.getOrNull()?.takeIf { it.size >= 2 }
+                            sparkline = remember(acBound, heroChart) {
+                                if (heroChart == "none") null
+                                else runCatching { PowerCache.readAcSeries() }.getOrNull()?.takeIf { it.size >= 2 }
                             },
+                            sparklineKind = heroChart,
                             status = acCache?.let {
                                 val money = "≈¥" + fmt2(it.value!! * 0.54) + "（估算）"
                                 val fresh = if (PowerCache.isFresh(it.atMillis, powerTtl)) "更新于 ${PowerCache.formatTime(it.atMillis)}"
