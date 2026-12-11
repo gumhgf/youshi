@@ -210,7 +210,15 @@ fun CampusScreen(
             Spacer(Modifier.height(12.dp))
 
             // ── 英雄卡组 ───────────────────────────────────────────────
-            HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth()) { page ->
+            // 英雄卡组等高（0.7.3）：固定卡组高度，避免轮播容器随当前页内容变高变矮，
+            // 把下方圆点与瓷砖区顶着跳。200dp 为现有三种卡（教务/洗澡/宿舍/空调含迷你图）
+            // 的最高内容 + 余量，卡片内容顶部对齐、不裁切。
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(200.dp),
+            ) {
+            HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
                 when (section) {
                     0 -> CampusStatusCard(
                         icon = MinimalIcons.Campus,
@@ -296,6 +304,7 @@ fun CampusScreen(
                         )
                     }
                 }
+            }
             }
             AnimatedVisibility(visible = heroCount > 1, enter = fadeIn(), exit = fadeOut()) {
                 Row(
