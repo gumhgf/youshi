@@ -30,6 +30,9 @@ class NexioApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // 崩溃现场落盘（0.7.3 诊断用）：把未捕获异常的完整堆栈写到 filesDir/last_crash.txt，
+        // 便于在无法接调试器时取回现场（尤其是渲染/初始化阶段的静默失败）。
+        installCrashLogger()
         // 稳定设备标识要先于任何统计 / AI / 反馈调用接线（ANDROID_ID 需要 ContentResolver）。
         initDeviceIdentity(this)
         // 必须最先初始化。工厂按名转发命名空间，不在此汇总键名。
@@ -237,6 +240,21 @@ class NexioApplication : Application() {
                 // APK 沿用检查更新策略：按 latest_tag 保留完整包，不按 mtime 只留最新。
                 com.haooz.chedule.ui.utils.UpdateChecker.cleanupTransientApks(this@NexioApplication)
             }
+        }
+    }
+
+    private fun installCrashLogger() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching {
+                val f = java.io.File(filesDir, "last_crash.txt")
+                java.io.PrintWriter(f.writer()).use { w ->
+                    w.println("time=${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())}")
+                    w.println("thread=${thread.name}")
+                    error.printStackTrace(w)
+                }
+            }
+            previous?.uncaughtException(thread, error)
         }
     }
 }
