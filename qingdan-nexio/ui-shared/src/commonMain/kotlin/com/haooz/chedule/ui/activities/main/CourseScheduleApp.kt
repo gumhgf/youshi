@@ -189,7 +189,9 @@ fun CourseScheduleApp(
     // 因此展示条件 = 未同意当前版本 或 本次向导尚未走完。
     // 0.7.2-hotfix：向导完成页崩溃期间，绝不能再因「completed 未置位」把用户反复弹回向导。
     // 门禁只认隐私同意；向导只能从设置里手动重跑。
-    fun needsOnboarding(): Boolean = !privacyConsented
+    // 0.7.3-hotfix2：向导目前不可用（本机实测：旧版升级到 0.7.2 后整窗空白、无任何内容可点）。
+    // 在重做完成前，**启动不再进入向导**，只能从「设置 → 外观 → 重新运行初始化向导」手动打开。
+    fun needsOnboarding(): Boolean = false
     var showOnboarding by remember { mutableStateOf(needsOnboarding()) }
     LaunchedEffect(privacyConsented) {
         if (needsOnboarding()) showOnboarding = true
