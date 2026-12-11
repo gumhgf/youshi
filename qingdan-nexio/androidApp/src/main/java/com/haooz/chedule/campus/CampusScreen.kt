@@ -148,8 +148,10 @@ fun CampusScreen(
     val powerTtl = remember { PowerCardPrefs.ttlMinutes() }
     val heroChart = remember { PowerCardPrefs.heroChart() }
     val heroSource = remember { PowerCardPrefs.heroSource() }
-    val dormBound = remember { runCatching { DormPowerStore(context).loadConfig() != null }.getOrDefault(false) }
-    val acBound = remember { runCatching { AcPowerStore(context).hasOpenid() }.getOrDefault(false) }
+    // 每帧现读（prefs 有内存缓存，开销可忽略）：绑房/录 openid 返回本页后立刻出现对应卡，
+    // 不能 remember，否则页面常驻组合时永远读不到新绑定。
+    val dormBound = runCatching { DormPowerStore(context).loadConfig() != null }.getOrDefault(false)
+    val acBound = runCatching { AcPowerStore(context).hasOpenid() }.getOrDefault(false)
     val dormCache = remember(dormBound) { runCatching { PowerCache.readDorm() }.getOrNull() }
     val acCache = remember(acBound) { runCatching { PowerCache.readAc() }.getOrNull() }
     val showDormCard = dormBound && powerMode != PowerCardPrefs.MODE_AC && powerMode != PowerCardPrefs.MODE_NONE
