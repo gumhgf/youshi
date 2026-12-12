@@ -444,6 +444,25 @@ private fun rechargeStatusText(payStatus: Int): String = when (payStatus) {
 // 弹窗 / 输入
 // ────────────────────────────────────────────────────────────────────────────
 
+
+/**
+ * 从粘贴内容里取出 openid（0.7.3）：
+ * - 整条微信链接（`...&openid=oTAJ...&...`）→ 取 query 里的 openid；
+ * - 裸填 → 原样 trim。
+ * 空串表示没找到。
+ */
+internal fun extractOpenid(raw: String): String {
+    val v = raw.trim()
+    if (v.isEmpty()) return ""
+    val m = Regex("[?&]openid=([^&#\\s]+)").find(v)
+    if (m != null) return java.net.URLDecoder.decode(m.groupValues[1], "UTF-8").trim()
+    return if (v.contains("://") || v.contains("?") || v.length > 64) "" else v
+}
+
+/** 只回显末四位。 */
+internal fun maskOpenid(v: String): String =
+    if (v.length <= 4) "…" else "…" + v.takeLast(4)
+
 @Composable
 private fun BindOpenidDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     val scheme = NexioTheme.colorScheme
@@ -459,10 +478,34 @@ private fun BindOpenidDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit)
                     "粘贴管理源小程序的 openid，仅本机加密保存。",
                     fontSize = 12.sp, color = scheme.onSurfaceVariant,
                 )
-                AcField(value = input, onValueChange = { input = it }, placeholder = "openid")
+                AcField(
+                    value = input,
+                    onValueChange = { input = it },
+                    placeholder = "粘贴整条链接或 openid",
+                )
+                val parsed = extractOpenid(input)
+                when {
+                    input.isBlank() -> Text(
+                        "可直接粘贴管理源里复制的整条链接，会自动取出 openid。",
+                        fontSize = 11.sp, color = scheme.onSurfaceVariant,
+                    )
+                    parsed.isBlank() -> Text(
+                        "没找到 openid —— 请确认链接里带 openid= 参数，或直接填 openid。",
+                        fontSize = 11.sp, color = scheme.error,
+                    )
+                    else -> Text(
+                        "将使用 " + maskOpenid(parsed) + " 登录校验（成功后才保存）",
+                        fontSize = 11.sp, color = scheme.onSurfaceVariant,
+                    )
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     AcPill(text = "取消", filled = false, modifier = Modifier.weight(1f)) { onDismiss() }
-                    AcPill(text = "保存", filled = true, modifier = Modifier.weight(1f)) { onConfirm(input) }
+                    AcPill(
+                        text = "校验并保存",
+                        filled = true,
+                        enabled = extractOpenid(input).isNotBlank(),
+                        modifier = Modifier.weight(1f),
+                    ) { onConfirm(input) }
                 }
             }
         }
@@ -553,17 +596,33 @@ private fun AcPill(
     text: String,
     filled: Boolean,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
     Box(
         modifier.clip(RoundedCornerShape(50))
-            .background(if (filled) scheme.primary else scheme.surface)
-            .clickable(onClick = onClick)
+            .background(
+                when {
+                    !enabled -> scheme.surfaceContainerHigh
+                    filled -> scheme.primary
+                    else -> scheme.surface
+                },
+            )
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = if (filled) scheme.onPrimary else scheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(
+            text,
+            color = when {
+                !enabled -> scheme.onSurfaceVariant
+                filled -> scheme.onPrimary
+                else -> scheme.onSurface
+            },
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 
@@ -681,14 +740,37 @@ internal class AcPowerController(private val context: Context, private val scope
         action { usage = io { api.usage(g, id) } }
     }
 
+    /**
+     * 绑定 openid（0.7.3）：**先试登录，成功才写 Keystore**。
+     * 失败时给明确原因，且不留下任何凭据（避免「存了个错的 openid 一直报无效」）。
+     */
     fun bindOpenid(raw: String) {
-        val v = raw.trim()
-        if (v.isBlank()) { notifyError("请输入 openid"); return }
-        if (!store.saveOpenid(v)) { notifyError("openid 保存失败（Keystore 不可用）"); return }
-        store.clearToken()
-        openidBound = true
-        clearMessage()
-        reloadAll()
+        val v = extractOpenid(raw)
+        if (v.isBlank()) { notifyError("没找到 openid，请粘贴带 openid= 的链接或直接填写"); return }
+        action {
+            // 临时写入用于校验；失败立即清除
+            if (!store.saveOpenid(v)) { notifyError("openid 保存失败（Keystore 不可用）"); return@action }
+            store.clearToken()
+            try {
+                api.login()
+            } catch (e: Exception) {
+                store.clearOpenid()
+                store.clearToken()
+                openidBound = false
+                notifyError(
+                    when (e) {
+                        is AcPowerLoginRequired -> "openid 无效或该账号不可用，请重新复制链接"
+                        is java.net.UnknownHostException -> "无法连接空调电费服务，请检查网络后重试"
+                        is java.net.SocketTimeoutException -> "连接超时，请稍后重试"
+                        else -> e.message?.takeIf { it.isNotBlank() } ?: "校验失败，请重试"
+                    },
+                )
+                return@action
+            }
+            openidBound = true
+            notify("openid 已绑定 " + maskOpenid(v))
+            reloadAll()
+        }
     }
 
     fun unbind() {
