@@ -69,6 +69,8 @@ import com.haooz.chedule.qingdan.EduGradeRepo
 import com.haooz.chedule.shower.ShowerApi
 import com.haooz.chedule.shower.ShowerBalance
 import com.haooz.chedule.shower.ShowerStore
+import com.haooz.chedule.ui.components.CampusRegistry
+import com.haooz.chedule.ui.components.CampusModule
 import com.haooz.chedule.ui.components.CampusModuleCard
 import com.haooz.chedule.ui.components.CampusStatusCard
 import com.haooz.chedule.ui.components.text.miuix.Text
@@ -391,106 +393,60 @@ fun CampusScreen(
             ) { sec ->
                 if (sec == 0) {
                     SmallTitle("学习")
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            StaggerItem(0, Modifier.weight(1f)) {
-                                CampusModuleCard(
-                                    icon = MinimalIcons.Grades, title = "成绩查询", subtitle = "成绩、学分与绩点",
-                                    onClick = { router.navigate(AppRoute.QingdanEduGrades) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            StaggerItem(1, Modifier.weight(1f)) {
-                                CampusModuleCard(
-                                    icon = MinimalIcons.Exam, title = "考试信息", subtitle = "考试安排与考场",
-                                    onClick = { router.navigate(AppRoute.QingdanEduExams) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            StaggerItem(2, Modifier.weight(1f)) {
-                                CampusModuleCard(
-                                    icon = MinimalIcons.Grades, title = "学业分析", subtitle = "毕业学分与缺口",
-                                    onClick = { router.navigate(AppRoute.QingdanEduAcademic) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            StaggerItem(3, Modifier.weight(1f)) {
-                                CampusModuleCard(
-                                    icon = MinimalIcons.Today, title = "空闲教室", subtitle = "查找空教室",
-                                    badge = "即将推出", enabled = false, modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            StaggerItem(4, Modifier.weight(1f)) {
-                                CampusModuleCard(
-                                    icon = MinimalIcons.Exam, title = "体测成绩", subtitle = "体测成绩记录",
-                                    badge = "即将推出", enabled = false, modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            StaggerItem(5, Modifier.weight(1f)) {
-                                CampusModuleCard(
-                                    icon = MinimalIcons.Add, title = "抢课", subtitle = "选课与抢课",
-                                    badge = "即将推出", enabled = false, modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-                    }
+                    CampusModuleGrid(
+                        modules = CampusRegistry.ofSection(CampusRegistry.SECTION_STUDY),
+                        onOpen = { route -> router.navigate(route) },
+                        heroChart = heroChart,
+                    )
                 } else {
                     SmallTitle("生活")
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            StaggerItem(0, Modifier.weight(1f)) {
-                                CampusModuleCard(
-                                    icon = MinimalIcons.Water, title = "洗澡", subtitle = "余额与用水",
-                                    onClick = { router.navigate(AppRoute.QingdanShower) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            StaggerItem(1, Modifier.weight(1f)) {
-                                CampusModuleCard(
-                                    icon = MinimalIcons.Customize, title = "宿舍电费", subtitle = "余额与用量",
-                                    onClick = { router.navigate(AppRoute.DormPower) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            StaggerItem(2, Modifier.weight(1f)) {
-                                CampusModuleCard(
-                                    icon = MinimalIcons.Customize, title = "空调电费", subtitle = "余额与用量",
-                                    onClick = { router.navigate(AppRoute.AcPower) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            StaggerItem(3, Modifier.weight(1f)) {
-                                CampusModuleCard(
-                                    icon = MinimalIcons.MoveToList, title = "快递", subtitle = "驿站代取与物流",
-                                    badge = "即将推出", enabled = false, modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            StaggerItem(4, Modifier.weight(1f)) {
-                                CampusModuleCard(
-                                    icon = MinimalIcons.Tasks, title = "图书馆座位", subtitle = "座位预约",
-                                    badge = "即将推出", enabled = false, modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            StaggerItem(5, Modifier.weight(1f)) {
-                                CampusModuleCard(
-                                    icon = MinimalIcons.More, title = "洗衣", subtitle = "洗衣机状态",
-                                    badge = "即将推出", enabled = false, modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-                    }
+                    CampusModuleGrid(
+                        modules = CampusRegistry.ofSection(CampusRegistry.SECTION_LIFE),
+                        onOpen = { route -> router.navigate(route) },
+                        heroChart = heroChart,
+                    )
                 }
             }
 
             Spacer(Modifier.height(96.dp))
+        }
+    }
+}
+
+
+/**
+ * 2 列模块网格（0.7.3）：内容来自 [CampusRegistry]，瓷砖本身仍是 [CampusModuleCard]。
+ * 逐格错峰入场由 [StaggerItem] 负责（幅度收敛在组件内）。
+ */
+@Composable
+private fun CampusModuleGrid(
+    modules: List<com.haooz.chedule.ui.components.CampusModule>,
+    onOpen: (AppRoute) -> Unit,
+    heroChart: String,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        var index = 0
+        modules.chunked(2).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                row.forEach { m ->
+                    val i = index++
+                    StaggerItem(i, Modifier.weight(1f)) {
+                        CampusModuleCard(
+                            icon = m.icon,
+                            title = m.title,
+                            subtitle = m.subtitle,
+                            badge = m.badge,
+                            enabled = m.available,
+                            onClick = m.route?.let { r -> { onOpen(r) } },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
