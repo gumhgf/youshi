@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -164,12 +165,16 @@ fun CampusToolsHandle(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .size(width = 56.dp, height = 22.dp)
+            // 把手是「裸条」：不要背景、不要按压变色（indication = null）
             .graphicsLayer {
                 translationY = peek.value.dp.toPx() + if (motion <= 0f) 0f else dragY.coerceAtMost(0f)
                 scaleX = stretch
                 scaleY = 1f / stretch.coerceAtLeast(0.85f)
             }
-            .clickable { onOpen() }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) { onOpen() }
             .pointerInput(onOpen, motion) {
                 detectDragGestures(
                     onDragStart = { dragging = true; dragY = 0f },
@@ -254,7 +259,11 @@ fun CampusToolsPanel(
                 .fillMaxSize()
                 .graphicsLayer { alpha = p }
                 .background(Color.Black.copy(alpha = 0.35f))
-                .clickable { onDismiss() },
+                // 遮罩不参与按压反馈：indication = null，点按静默关闭
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) { onDismiss() },
         )
         // 面板：以底部把手为锚点「长出来」——纯 transform，不改布局尺寸
         Box(
