@@ -296,6 +296,16 @@ class DormPowerApi(private val baseUrl: String = "http://bd.bdfairy.cn") {
         fun str(k: String): String? = map[k]?.takeIf { it.isNotBlank() && it != "null" }
         fun dbl(k: String): Double? = str(k)?.toDoubleOrNull()
 
+        // price 在页面里是 `const price = ref(parseFloat('0.54'))`，上面那条只认 ref('...')，
+        // 这里补一条包了 parseFloat/Number 的写法（0.7.3 修复「电价显示 —」）。
+        val wrappedRef = Regex(
+            "([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*ref\\(\\s*(?:parseFloat|Number|parseInt)\\(\\s*['\"]([^'\"]*)['\"]\\s*\\)\\s*\\)",
+        )
+        wrappedRef.findAll(html).forEach { m ->
+            val k = m.groupValues[1]
+            if (map[k].isNullOrBlank()) map[k] = m.groupValues[2].trim()
+        }
+
         val prepaid = dbl("yffye")
         val total = dbl("zye")
         if (total == null && prepaid == null) throw IOException("未能解析电表余额")
