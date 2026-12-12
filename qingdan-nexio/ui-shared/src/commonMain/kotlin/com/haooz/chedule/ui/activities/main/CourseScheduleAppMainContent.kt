@@ -1451,7 +1451,7 @@ internal fun CourseScheduleAppMainContent(
                                                 modifier = Modifier
                                                     .fillMaxSize()
                                                     .then(settingsPageClipModifier)
-                                                    .then(pageContentLayer(settingsContentBackdrop))
+                                                    // 平板三页同口径：不整页录制（避免 pane 采样层自引用）
                                             ) {
                                                 AppNexioTheme(colors = settingsThemeColors) {
                                                     // 设置页始终跟应用主题，不受壁纸强制主题影响
@@ -1494,7 +1494,7 @@ internal fun CourseScheduleAppMainContent(
                                             Box(
                                                 Modifier
                                                     .fillMaxSize()
-                                                    .then(pageContentLayer(courseManageContentBackdrop))
+                                                    // 平板三页同口径：不整页录制（避免 pane 采样层自引用）
                                             ) {
                                                 TabletCourseManagePane(
                                                     viewModel = viewModel,
@@ -1511,7 +1511,7 @@ internal fun CourseScheduleAppMainContent(
                                             Box(
                                                 Modifier
                                                     .fillMaxSize()
-                                                    .then(pageContentLayer(switchScheduleContentBackdrop))
+                                                    // 平板三页同口径：不整页录制（避免 pane 采样层自引用）
                                             ) {
                                                 TabletSwitchSchedulePane(
                                                     viewModel = viewModel,
