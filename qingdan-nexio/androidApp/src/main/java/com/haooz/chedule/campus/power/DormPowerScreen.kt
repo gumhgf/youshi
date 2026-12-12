@@ -39,6 +39,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.haooz.chedule.qingdan.qingdanDocScroll
+import com.haooz.chedule.ui.components.DocumentPageScaffold
 import com.haooz.chedule.ui.components.charts.TrendChart
 import com.haooz.chedule.ui.components.charts.TrendChartKind
 import com.haooz.chedule.ui.components.text.miuix.Text
@@ -108,44 +110,27 @@ fun DormPowerScreen(onBack: () -> Unit) {
         if (config?.meters?.isNotEmpty() == true) refresh()
     }
 
-    Column(Modifier.fillMaxSize().background(scheme.background)) {
-        // 标题栏（临时入口，后续由路由统一接管）
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    // 页架与顶栏对齐成绩页 / 空调页：DocumentPageScaffold
+    //（折叠大标题 + 玻璃返回钮 + 渐变遮罩 + 共享滚动与越界回弹）。
+    DocumentPageScaffold(
+        title = "宿舍电费",
+        onBack = onBack,
+        endAction = { _, _, _ ->
             Text(
-                text = "‹",
-                fontSize = 26.sp,
-                color = scheme.onSurface,
+                text = if (loading) "刷新中…" else "刷新",
+                fontSize = 14.sp,
+                color = if (loading) scheme.onSurfaceVariantSummary else scheme.primary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable { onBack() }
-                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(enabled = !loading) { refresh() }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
             )
-            Spacer(Modifier.width(6.dp))
-            Text("宿舍电费", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = scheme.onSurface)
-            Spacer(Modifier.weight(1f))
-            if (loading) {
-                Text("刷新中…", fontSize = 12.sp, color = scheme.onSurfaceVariantSummary)
-            } else {
-                Text(
-                    text = "刷新",
-                    fontSize = 14.sp,
-                    color = scheme.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { refresh() }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-            }
-        }
-
+        },
+    ) { scrollBehavior, _ ->
         Column(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .fillMaxSize()
+                .qingdanDocScroll(scrollBehavior)
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
         ) {
@@ -206,6 +191,7 @@ fun DormPowerScreen(onBack: () -> Unit) {
         }
     }
 
+    // 对话框保持在 scaffold 之外（与空调页同口径）
     if (showThreshold) {
         ThresholdDialog(
             current = threshold,
