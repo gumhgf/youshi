@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -252,10 +253,13 @@ fun CampusScreen(
             // 英雄卡组等高（0.7.3）：固定卡组高度，避免轮播容器随当前页内容变高变矮，
             // 把下方圆点与瓷砖区顶着跳。200dp 为现有三种卡（教务/洗澡/宿舍/空调含迷你图）
             // 的最高内容 + 余量，卡片内容顶部对齐、不裁切。
+            // 卡组高度钉死（0.7.3）：requiredHeight 让约束无条件为 190dp，
+            // 不受外层可滚动 Column 的 wrap 影响；卡片 fillMaxSize 铺满，
+            // 切页时容器高度与下方圆点/瓷砖的 y 坐标都不变。
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(200.dp),
+                    .requiredHeight(HERO_CARD_HEIGHT),
             ) {
             HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
                 when (section) {
@@ -271,7 +275,7 @@ fun CampusScreen(
                             "点刷新同步学业数据"
                         },
                         onClick = { router.navigate(AppRoute.QingdanEduAcademic) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxSize(),
                     )
                     else -> when (lifeCards.getOrNull(page) ?: "shower") {
                         "dorm" -> CampusStatusCard(
@@ -299,7 +303,7 @@ fun CampusScreen(
                                 else "缓存已过期 · 更新于 ${PowerCache.formatTime(it.atMillis)}"
                             } ?: "尚未刷新 · 进页面查询",
                             onClick = { router.navigate(AppRoute.DormPower) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxSize(),
                         )
                         "ac" -> CampusStatusCard(
                             icon = MinimalIcons.Customize,
@@ -320,7 +324,7 @@ fun CampusScreen(
                                 money + " · " + fresh
                             } ?: "尚未刷新 · 进页面查询",
                             onClick = { router.navigate(AppRoute.AcPower) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxSize(),
                         )
                         else -> CampusStatusCard(
                             icon = MinimalIcons.Water,
@@ -341,7 +345,7 @@ fun CampusScreen(
                                 showerDeviceStatus
                         },
                             onClick = { router.navigate(AppRoute.QingdanShower) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
                 }
@@ -520,6 +524,8 @@ private fun StaggerItem(index: Int, modifier: Modifier = Modifier, content: @Com
 private fun formatSyncTime(at: Long): String =
     java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
         .format(java.util.Date(at))
+
+private val HERO_CARD_HEIGHT = 190.dp
 
 /** 两位小数（卡片数字统一口径）。 */
 private fun fmt2(v: Double): String = String.format(java.util.Locale.US, "%.2f", v)
