@@ -4370,3 +4370,76 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
   前缀 `¥` 15sp、状态副行 12sp、细节 11sp、卡名 12sp、图标 16dp。
 - 层级：大数字 > 状态副行 > 细节；「已登录/上次同步」降为副行小字。
 - 真机覆盖安装（code 79）：校园页与上一版同页像素差 23.3%（卡片版式改变），pid 稳定、FATAL=0。
+
+---
+
+## v0.7.2（versionCode 80）— 电费双模块接线 + 仓库公开 + 向导锁死热修
+
+### 电费双模块（按两阶段实测链路实装，不重探接口）
+- **宿舍电费（电精灵）**：`DormPower.kt` 数据层 + `DormPowerScreen.kt` 页面。
+  `GET /?id=57` 建会话 → `POST /selectarea` → `POST /getB` 三级级联（`bID`→`fID`→`rID1`）
+  → `POST /login` 绑房取 `href` → `GET /selectmeter` 抓 `comAddress`
+  → **`POST /phonejcbd` 解绑**（不解绑后续 500）→ 新会话 → `POST /selectmeter` → `GET /meter_main`
+  → `POST /electricbill`（当月空串判空）→ `POST /electricdetail`（form-urlencoded）。
+  内存 CookieJar + 异常自动重建会话，`Mutex` 串行化。
+- **空调电费（管理源）**：`AcPower.kt` + `AcPowerScreen.kt`。openid 走 **Android Keystore AES-GCM**
+  （`ac_power_secure`），登录 `openid + md5(openid)`，token 快过期/30002 自动重登；
+  设备列表、`details`、`state`、时/日/月/年四粒度、充值记录；年粒度由月求和。
+- **通用图表**：`ui-shared/.../ui/components/charts/TrendChart.kt`（Canvas 手绘，平滑/折线/柱状，
+  token 配色，双风格自动跟随）。
+- **路由与入口**：`AppRoute.DormPower / AcPower` + `AppRouteContent` 分发 + 校园页生活段瓷砖可点。
+
+### 仓库公开发布（gumhgf/youshi）
+- README 重写为「有事」自身（功能/截图占位/构建/结构/参考来源/致谢/许可证）、docs 索引页、
+  `docs/picture/app-icon.png`（应用本体启动图标 `ic_qingdan`，非上游素材）。
+- 内部交接/评估/日志类文件从**全部历史**抹除（`filter-branch` + `gc`），提交信息中性化；
+  公开仓库不含 `docs/internal/`、`dist/`、`tools/`、签名材料。
+
+### 向导锁死热修（用户真机反馈「打开就闪退 / 进不去首页」）
+- 现象 A（旧机 0.6.31 覆盖升级 0.7.2）：**整窗空白、无任何可点元素**，`logcat -b crash` 无栈。
+- 现象 B（另一台）：`Fatal signal 11 (SIGSEGV) ... RenderThread` 反复重启。
+- 根因 B：校园页内容区又挂了 `pageContentLayer(campusContentBackdrop)`（整块录制），
+  玻璃卡片采样的组合层含该录制层 → RenderNode 自引用 → RenderThread 爆栈。与 v0.6.31 同类。
+- 修法 B：校园页内容区**不再录制**（按今日页口径传 `Modifier`）。实测该机 SIGSEGV 归零、pid 稳定。
+- 修法 A：`needsOnboarding()` 直接 `false` —— **启动永不进向导**，向导仅保留设置入口。
+  另把 `PrivacyConsent.CURRENT_VERSION` 4→3，已落盘 3/4 的安装升级即视为已同意（不清数据自救）。
+- 诊断埋点：未捕获异常写 `filesDir/last_crash.txt`。
+
+---
+
+## v0.7.3（未发版，滚动提交）— 电费收尾与校园页细节
+
+| 提交 | 内容 |
+|---|---|
+| `3f1badc` | 删「我的」页遗留的空调账号占位行（改到电费页内录入） |
+| `2c9a0a2` | 电费卡注册进生活段轮播：绑定/录 openid 后出现，按紧急度（折元后从低到高）排序，只显真实缓存 |
+| `8e58725` | 设置页：电费卡显示四档 + 缓存时长四档（1/5/15/30 分钟，默认 5） |
+| `952b8da` | 详情页折线标注具体数值（峰值+末点，Compose 叠加层，跨平台） |
+| `98ec7d1` | 宿舍英雄卡迷你折线（本地按天余额样本，≥2 天才画） |
+| `2f64df4` | 空调英雄卡折线改用**真实日用量序列**（`/devices/daily/consume/history` 落缓存），不需要本地积累 |
+| `736ef34` | 启动不再自动进入向导（锁死护栏） |
+| `95adc4b` | 校园页内容区不再挂录制层（SIGSEGV 根因） |
+| `5eef3e8` | 崩溃现场落盘 `last_crash.txt` |
+| `6315eb3` | 英雄卡迷你图可配：类型（平滑/折线/柱状/不显示）+ 数据源（每日用电量/余额采样） |
+| `b383105` | 卡组固定 200dp（首次尝试，**未生效**） |
+| `ec9a7c8` | 绑房/录 openid 后卡片立即出现（绑定态每帧现读，不再 `remember`） |
+| `9171c9f` | 卡片铺满卡组高度、卡上加小刷新（与页内共用同一份缓存）、空调任意粒度都预取日用量 |
+| `853042b` | 四项电费/图形设置改用 `OverlayDropdownMenu` 弹出选项（不再点按循环） |
+| `eaf2b45` | 卡组改 `requiredHeight(190dp)` 钉死 + 卡片 `fillMaxSize`（**未真机验**） |
+| `01d9aa0` | 宿舍电费页改用 `DocumentPageScaffold` + `qingdanDocScroll`，与成绩页/空调页同一页架与顶栏 |
+
+### 真机实测记录
+- 宿舍链路端到端跑通（OnePlus，A1栋/3层/315）：页面显示余额 **13.92 元**、累计 **2881.33 kWh**、
+  当月 10 天 **66.72 kWh**、日明细图上标 **8.6 / 7.1**；与接口直连值（19.77 元 / 2870.49 kWh）
+  按 0.54 元/度换算自洽。
+- 已知缺陷：宿舍页「电价」显示 `—`（`price` 字段解析未命中，待修）。
+- 未验：卡组切页时下方圆点/瓷砖是否零位移（设备多次掉线，像素比对未完成）、四项设置的实际切换效果。
+
+### 待办（下一批）
+- 宿舍页「电价」解析修复；
+- 卡组高度钉死后的**像素级复测**（要求下方 0% 变化）；
+- 洗澡卡「直接开水」按钮；
+- 设计批剩余：三页视觉重排、校园身份头校徽（全彩/极简单色）、openid 链接自动提取、模块注册表单一数据源、
+  工具面板修缮、代码瘦身审计；
+- 昵称/头像三处同步、平板侧栏三页录制层隐患、历史安装包存档；
+- 向导完成页崩溃定行（需设备 + `last_crash.txt`）与品牌替换。
