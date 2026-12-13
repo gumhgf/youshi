@@ -14,6 +14,9 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import com.haooz.nexioui.theme.LocalNexioMinimalStyle
+import com.haooz.chedule.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -235,6 +238,16 @@ fun CampusScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // 校徽（0.7.3）：左徽右名。玻璃/极简用全彩，MD 与极简线框用单色线版。
+                // 素材来自学校官网，已随仓库入库（drawable-nodpi/lyu_emblem_*.png）。
+                val minimal = LocalNexioMinimalStyle.current
+                Image(
+                    painter = androidx.compose.ui.res.painterResource(
+                        if (minimal) R.drawable.lyu_emblem_line else R.drawable.lyu_emblem_color
+                    ),
+                    contentDescription = null,
+                    modifier = Modifier.size(if (minimal) 34.dp else 40.dp).padding(end = 10.dp),
+                )
                 Column(Modifier.weight(1f)) {
                     Text("临沂大学", color = scheme.onSurface, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                     Text("LINYI UNIVERSITY", color = scheme.onSurfaceVariant, fontSize = 11.sp)
