@@ -2,10 +2,8 @@
 
 package com.haooz.chedule.campus.power
 
+import com.haooz.chedule.security.KeystoreAes
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -14,7 +12,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
-import java.security.KeyStore
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
@@ -22,10 +19,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.TimeUnit
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 /**
  * 空调电费 · 数据层（管理源 guanliyuan.vip）。
@@ -107,42 +100,13 @@ class AcPowerSessionExpired : IOException("空调电费登录已失效，请重�
  * openid 的本地加密（与 shower 的 [ShowerCrypto] 同款 Keystore AES-GCM，
  * 但**独立密钥别名**——两套账号互不牵连）。明文永不落盘，也不进备份命名空间。
  */
+/** 空调 openid 的 Keystore 加密（实现统一在 [KeystoreAes]，这里只给独立别名）。 */
 private object AcSecure {
-    private const val KEY_ALIAS = "youshi_ac_power_openid_aes"
+    private val aes = KeystoreAes("youshi_ac_power_openid_aes")
 
-    private fun secretKey(): SecretKey {
-        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
-        val generator = KeyGenerator.getInstance(
-            KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore",
-        )
-        generator.init(
-            KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-            )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build(),
-        )
-        return generator.generateKey()
-    }
+    fun encrypt(plain: String): String = aes.encrypt(plain)
 
-    fun encrypt(plain: String): String {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
-        val body = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
-        return Base64.encodeToString(cipher.iv + body, Base64.NO_WRAP)
-    }
-
-    fun decrypt(encoded: String): String? = runCatching {
-        val raw = Base64.decode(encoded, Base64.NO_WRAP)
-        if (raw.size <= 12) return@runCatching null
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, raw.copyOfRange(0, 12)))
-        String(cipher.doFinal(raw.copyOfRange(12, raw.size)), Charsets.UTF_8)
-    }.getOrNull()
+    fun decrypt(encoded: String): String? = aes.decrypt(encoded)
 }
 
 /**
