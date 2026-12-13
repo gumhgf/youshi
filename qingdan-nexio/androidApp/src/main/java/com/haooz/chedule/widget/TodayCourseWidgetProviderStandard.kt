@@ -214,7 +214,7 @@ class TodayCourseWidgetProviderStandard : AppWidgetProvider() {
 
         fun buildViews(size: WidgetWallpaperRender.WidgetSize): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_today_course_standard)
-        val (insetTopDp, insetBottomDp) = applyWidgetMode(views, context, repository)
+        val (insetTopDp, insetBottomDp) = WidgetShared.applyWidgetMode(views, context, repository)
         // 外层圆角：HyperOS（小米系）按系统规范 24dp，其余 20dp
         val containerBackground = if (WidgetTextSizes.isXiaomi) {
             R.drawable.widget_today_course_background_xiaomi
@@ -308,29 +308,6 @@ class TodayCourseWidgetProviderStandard : AppWidgetProvider() {
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
         appWidgetIds.forEach { WidgetUpdateCache.invalidateWidget("today_std_$it") }
-    }
-
-    private fun applyWidgetMode(
-        views: RemoteViews,
-        context: Context,
-        repository: CourseRepository
-    ): Pair<Float, Float> {
-        // 0=标准(0/0), 1=4×6(12/14), 2=4×7(8/10), 3=4×6无字(21/5), 4=4×7无字(17/2)
-        val (top, bottom) = when (repository.getWidgetPaddingMode()) {
-            1 -> 12f to 14f
-            2 -> 8f to 10f
-            3 -> 21f to 5f
-            4 -> 17f to 2f
-            else -> 0f to 0f
-        }
-        views.setViewPadding(
-            R.id.widget_standard_root,
-            0,
-            WidgetTextSizes.dpToPx(context, top).toInt(),
-            0,
-            WidgetTextSizes.dpToPx(context, bottom).toInt()
-        )
-        return top to bottom
     }
 
     /**
