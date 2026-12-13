@@ -45,6 +45,7 @@ import com.haooz.nexioui.icon.MinimalIcons
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.chedule.ui.components.PowerCache
+import com.haooz.chedule.ui.components.PowerCardPrefs
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.chedule.qingdan.QingdanWidthLimited
 import com.haooz.chedule.qingdan.qingdanDocPadding
@@ -679,13 +680,23 @@ internal class AcPowerController(private val context: Context, private val scope
 
     val selectedDevice: AcDevice?
         get() = devices.firstOrNull { it.deviceId == selectedId } ?: devices.firstOrNull()
-    val remainKwh: Double? get() = state?.remainKwh
+    /** 缓存命中的剩余电量（state 未拉取时先用它显示，避免空白）。 */
+    var remainCached by mutableStateOf<Double?>(null); private set
+    val remainKwh: Double? get() = state?.remainKwh ?: remainCached
     val remainCost: Double? get() = remainKwh?.let { it * PRICE_PER_KWH }
 
     fun openOnce() {
         if (opened) return
         opened = true
-        if (openidBound) reloadAll()
+        if (!openidBound) return
+        // 缓存新鲜（四档时长，默认 5 分钟）就不再打接口；手动「刷新」绕缓存。
+        val cached = runCatching { PowerCache.readAc() }.getOrNull()
+        val ttl = runCatching { PowerCardPrefs.ttlMinutes() }.getOrDefault(5)
+        if (cached != null && PowerCache.isFresh(cached.atMillis, ttl)) {
+            remainCached = cached.value
+            return
+        }
+        reloadAll()
     }
 
     fun reloadAll() {

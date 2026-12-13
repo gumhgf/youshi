@@ -49,6 +49,7 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.chedule.ui.components.PowerCache
+import com.haooz.chedule.ui.components.PowerCardPrefs
 import com.haooz.nexioui.theme.NexioTheme
 import kotlinx.coroutines.launch
 import java.time.YearMonth
@@ -106,8 +107,14 @@ fun DormPowerScreen(onBack: () -> Unit) {
         }
     }
 
+    // 进页面：缓存仍新鲜就不再请求（缓存时长四档在设置里）；手动「刷新」永远绕缓存。
+    // 失败时保留旧 dashboard 与旧缓存，只在下方提示错误（不置空）。
     LaunchedEffect(config) {
-        if (config?.meters?.isNotEmpty() == true) refresh()
+        if (config?.meters?.isNullOrEmpty() != false) return@LaunchedEffect
+        val cached = runCatching { PowerCache.readDorm() }.getOrNull()
+        val ttl = runCatching { PowerCardPrefs.ttlMinutes() }.getOrDefault(5)
+        val fresh = cached != null && PowerCache.isFresh(cached.atMillis, ttl)
+        if (!fresh) refresh()
     }
 
     // 页架与顶栏对齐成绩页 / 空调页：DocumentPageScaffold
