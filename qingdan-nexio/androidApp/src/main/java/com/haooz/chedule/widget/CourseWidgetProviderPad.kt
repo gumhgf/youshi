@@ -127,7 +127,7 @@ class CourseWidgetProviderPad : AppWidgetProvider() {
         val slotSig = displayCourses.joinToString("|") { c ->
             val start = getCourseStartTime(c, repository) ?: ""
             val end = getCourseEndTime(c, repository) ?: ""
-            val remaining = if (showTomorrow) null else getRemainingMinutes(start, end, currentMinutes)
+            val remaining = if (showTomorrow) null else WidgetShared.remainingMinutes(start, end, currentMinutes)
             "${c.id}:${c.name}:$start-$end:${c.colorRes}:${remaining ?: -1}:${buildCourseInfo(c)}"
         }
         val emptyText = if (displayCourses.isEmpty()) {
@@ -179,7 +179,7 @@ class CourseWidgetProviderPad : AppWidgetProvider() {
             val end1 = getCourseEndTime(c1, repository) ?: ""
             views.setTextViewText(R.id.widget_time_start1, start1)
             views.setTextViewText(R.id.widget_time_end1, end1)
-            val remaining1 = if (showTomorrow) null else getRemainingMinutes(start1, end1, currentMinutes)
+            val remaining1 = if (showTomorrow) null else WidgetShared.remainingMinutes(start1, end1, currentMinutes)
             // 色条位图只有胶囊本身，四角透明；填底色会在半透明卡片上露出方角
             views.setBitmap(R.id.widget_color1, "setImageBitmap",
                 createColorBarBitmap(context, c1.colorRes.toInt()))
@@ -199,7 +199,7 @@ class CourseWidgetProviderPad : AppWidgetProvider() {
                 val end2 = getCourseEndTime(c2, repository) ?: ""
                 views.setTextViewText(R.id.widget_time_start2, start2)
                 views.setTextViewText(R.id.widget_time_end2, end2)
-                val remaining2 = if (showTomorrow) null else getRemainingMinutes(start2, end2, currentMinutes)
+                val remaining2 = if (showTomorrow) null else WidgetShared.remainingMinutes(start2, end2, currentMinutes)
                 views.setBitmap(R.id.widget_color2, "setImageBitmap",
                     createColorBarBitmap(context, c2.colorRes.toInt()))
                 views.setViewVisibility(R.id.widget_now2, if (remaining2 != null) View.VISIBLE else View.GONE)
@@ -234,17 +234,6 @@ class CourseWidgetProviderPad : AppWidgetProvider() {
         appWidgetIds.forEach { WidgetUpdateCache.invalidateWidget("course_pad_$it") }
     }
 
-    private fun getRemainingMinutes(startTime: String, endTime: String, currentMinutes: Int): Int? {
-        val startParts = startTime.split(":")
-        val endParts = endTime.split(":")
-        if (startParts.size != 2 || endParts.size != 2) return null
-        val startMinutes = (startParts[0].toIntOrNull() ?: 0) * 60 + (startParts[1].toIntOrNull() ?: 0)
-        val endMinutes = (endParts[0].toIntOrNull() ?: 0) * 60 + (endParts[1].toIntOrNull() ?: 0)
-        // 跨午夜课按下课 + 1440 算，否则 23:30 的「50 分钟后下课」会算成负数
-        return if (CourseTimeSpan.isActiveAt(startMinutes, endMinutes, currentMinutes)) {
-            CourseTimeSpan.endOffsetMinutes(startMinutes, endMinutes) - currentMinutes
-        } else null
-    }
 
     private fun getCourseStartTime(course: Course, repository: CourseRepository): String? =
         CourseTimeResolver.getStartTime(course, repository)

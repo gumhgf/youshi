@@ -158,7 +158,7 @@ class CourseWidgetProviderStandard : AppWidgetProvider() {
         }
 
         // 卡位/课程数随小组件高度变化：2 格=2 / 3 格=3 / 4 格=5
-        val rowCount = widgetRowCount(appWidgetManager.getAppWidgetOptions(appWidgetId))
+        val rowCount = WidgetShared.rowCount(appWidgetManager.getAppWidgetOptions(appWidgetId))
         // ColorOS 拉伸到 3/4 格会把整份内容（字号与间距）一起缩小，按 1.2 倍反补偿
         val contentScale = if (rowCount >= 3 && WidgetTextSizes.isColorOs) COLOR_OS_CONTENT_SCALE else 1f
         val displayCourses = if (showTomorrow) {
@@ -186,7 +186,7 @@ class CourseWidgetProviderStandard : AppWidgetProvider() {
         val slots = displayCourses.map { c ->
             val start = getCourseStartTime(c, repository) ?: ""
             val end = getCourseEndTime(c, repository) ?: ""
-            val remaining = if (showTomorrow) null else getRemainingMinutes(start, end, currentMinutes)
+            val remaining = if (showTomorrow) null else WidgetShared.remainingMinutes(start, end, currentMinutes)
             CourseSlot(c.id, c.name, start, end, buildCourseInfo(c), c.colorRes.toInt(), remaining)
         }
         val emptyText = if (displayCourses.isEmpty()) {
@@ -350,14 +350,6 @@ class CourseWidgetProviderStandard : AppWidgetProvider() {
      * 真机实测 OPTION_APPWIDGET_MIN_HEIGHT：2 格=157dp、3 格=295dp、4 格=412dp，
      * 阈值取相邻两档中点 226/353。
      */
-    private fun widgetRowCount(options: android.os.Bundle): Int {
-        val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 157)
-        return when {
-            heightDp >= 353 -> 5
-            heightDp >= 226 -> 3
-            else -> 2
-        }
-    }
 
     /**
      * 间距随倍率缩放（与字号一起），用于 ColorOS 拉伸后的反补偿。
@@ -399,17 +391,6 @@ class CourseWidgetProviderStandard : AppWidgetProvider() {
         return CourseTimeSpan.isActiveAt(startMinutes, endMinutes, currentMinutes)
     }
 
-    private fun getRemainingMinutes(startTime: String, endTime: String, currentMinutes: Int): Int? {
-        val startParts = startTime.split(":")
-        val endParts = endTime.split(":")
-        if (startParts.size != 2 || endParts.size != 2) return null
-        val startMinutes = (startParts[0].toIntOrNull() ?: 0) * 60 + (startParts[1].toIntOrNull() ?: 0)
-        val endMinutes = (endParts[0].toIntOrNull() ?: 0) * 60 + (endParts[1].toIntOrNull() ?: 0)
-        // 跨午夜课按下课 + 1440 算，否则 23:30 的「50 分钟后下课」会算成负数
-        return if (CourseTimeSpan.isActiveAt(startMinutes, endMinutes, currentMinutes)) {
-            CourseTimeSpan.endOffsetMinutes(startMinutes, endMinutes) - currentMinutes
-        } else null
-    }
 
     private fun getCourseStartTime(course: Course, repository: CourseRepository): String? =
         CourseTimeResolver.getStartTime(course, repository)
