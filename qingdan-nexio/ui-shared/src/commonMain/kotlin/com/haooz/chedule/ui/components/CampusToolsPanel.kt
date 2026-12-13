@@ -109,26 +109,8 @@ object CampusToolPrefs {
     }
 }
 
-data class CampusTool(
-    val id: String,
-    val title: String,
-    val subtitle: String,
-    val icon: ImageVector,
-    val badge: String? = null,
-    val enabled: Boolean = true,
-)
-
-val CampusToolCatalog: List<CampusTool> = listOf(
-    CampusTool("grades", "成绩查询", "成绩、学分与绩点", MinimalIcons.Grades),
-    CampusTool("exams", "考试信息", "考试安排与考场", MinimalIcons.Exam),
-    CampusTool("shower", "洗澡", "余额与用水", MinimalIcons.Water),
-    CampusTool("new_task", "新建任务", "直接记一条待办", MinimalIcons.Add),
-    CampusTool("add_course", "新建课程", "打开添加课程", MinimalIcons.Schedule),
-    CampusTool("dorm_power", "宿舍电费", "余额与用量", MinimalIcons.Customize, badge = "即将推出", enabled = false),
-    CampusTool("air_power", "空调电费", "余额与用量", MinimalIcons.Customize, badge = "即将推出", enabled = false),
-    CampusTool("classroom", "空闲教室", "查找空教室", MinimalIcons.Today, badge = "即将推出", enabled = false),
-    CampusTool("express", "快递", "驿站代取与物流", MinimalIcons.MoveToList, badge = "即将推出", enabled = false),
-)
+/** 工具面板条目取自注册表（单一数据源，0.7.3）。 */
+private val toolCatalog: List<CampusModule> get() = CampusRegistry.toolCandidates()
 
 private object HandleSessionState {
     /** 本次进程内是否已经探头过（避免无限呼吸）。 */
@@ -308,27 +290,59 @@ fun CampusToolsPanel(
                     }
                     Spacer(Modifier.height(12.dp))
                     if (editing) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            CampusToolCatalog.forEach { tool ->
-                                val on = ids.contains(tool.id)
+                        // 编辑页（0.7.3）：已添加项用模块卡渲染 + 上移/下移排序 + 移除；
+                        // 下方列出「全部在册模块」，点 + 添加 —— 与瓷砖全集自动一致（同一张注册表）。
+                        val added = ids.mapNotNull { id -> toolCatalog.firstOrNull { it.id == id } }
+                        Text("已添加（${added.size}）", color = scheme.onSurfaceVariant, fontSize = 11.sp)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            added.forEachIndexed { i, tool ->
                                 Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clickable { ids = if (on) ids - tool.id else ids + tool.id }
-                                        .padding(vertical = 10.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(tool.title, color = scheme.onSurface, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                                    Text(
-                                        text = if (on) "已添加" else "添加",
-                                        color = if (on) scheme.onSurfaceVariant else scheme.primary,
-                                        fontSize = 12.sp,
+                                    CampusModuleCard(
+                                        icon = tool.icon,
+                                        title = tool.title,
+                                        subtitle = tool.subtitle,
+                                        badge = tool.badge,
+                                        enabled = false,
+                                        modifier = Modifier.weight(1f),
                                     )
+                                    MiniArrow("↑", enabled = i > 0) {
+                                        ids = ids.toMutableList().also { it.removeAt(i); it.add(i - 1, tool.id) }
+                                    }
+                                    MiniArrow("↓", enabled = i < added.lastIndex) {
+                                        ids = ids.toMutableList().also { it.removeAt(i); it.add(i + 1, tool.id) }
+                                    }
+                                    MiniArrow("×", enabled = true) { ids = ids - tool.id }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        val rest = toolCatalog.filter { !ids.contains(it.id) }
+                        Text("全部模块（${rest.size}）", color = scheme.onSurfaceVariant, fontSize = 11.sp)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            rest.forEach { tool ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CampusModuleCard(
+                                        icon = tool.icon,
+                                        title = tool.title,
+                                        subtitle = tool.subtitle,
+                                        badge = tool.badge,
+                                        enabled = false,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    MiniArrow("+", enabled = true) { ids = ids + tool.id }
                                 }
                             }
                         }
                     } else {
-                        val tools = ids.mapNotNull { id -> CampusToolCatalog.firstOrNull { it.id == id } }
+                        val tools = ids.mapNotNull { id -> toolCatalog.firstOrNull { it.id == id } }
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             var index = 0
                             tools.chunked(2).forEach { row ->
@@ -344,8 +358,8 @@ fun CampusToolsPanel(
                                                 title = tool.title,
                                                 subtitle = tool.subtitle,
                                                 badge = tool.badge,
-                                                enabled = tool.enabled,
-                                                onClick = if (tool.enabled) {
+                                                enabled = tool.available,
+                                                onClick = if (tool.available) {
                                                     { onDismiss(); onTool(tool.id) }
                                                 } else null,
                                                 modifier = Modifier.fillMaxWidth(),
@@ -386,4 +400,24 @@ private fun PanelTile(
                 scaleY = 0.97f + 0.03f * eased
             },
     ) { content() }
+}
+
+/** 编辑页的小操作按钮（上移/下移/移除/添加）。 */
+@Composable
+private fun MiniArrow(text: String, enabled: Boolean, onClick: () -> Unit) {
+    val scheme = NexioTheme.colorScheme
+    Box(
+        Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(scheme.surfaceContainerHigh)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            color = if (enabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = 0.4f),
+            fontSize = 14.sp,
+        )
+    }
 }
