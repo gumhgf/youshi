@@ -4427,6 +4427,23 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 | `853042b` | 四项电费/图形设置改用 `OverlayDropdownMenu` 弹出选项（不再点按循环） |
 | `eaf2b45` | 卡组改 `requiredHeight(190dp)` 钉死 + 卡片 `fillMaxSize`（**未真机验**） |
 | `01d9aa0` | 宿舍电费页改用 `DocumentPageScaffold` + `qingdanDocScroll`，与成绩页/空调页同一页架与顶栏 |
+| `6a4b2f5` | 电价解析补 `ref(parseFloat('0.54'))` 形式，修复详情页「电价 —」 |
+| `5e057eb` | 平板 rail 三页（设置/课程管理/切换课表）不再整页录制，消除 pane 采样层自引用隐患 |
+| `57cb142` | 工具面板把手改裸条（无背景/无按压变色）、遮罩点按静默关闭 |
+| `dc547c6` | 空调 openid 支持粘贴整条微信链接自动提取、校验登录成功才写 Keystore、回显末四位 |
+| `9517128` | 抽出 `CampusRegistry` 单一数据源，学习/生活两段瓷砖改为注册表驱动渲染 |
+| `3e86e13` | 工具面板改吃 `CampusRegistry`（删掉自带 9 条目录），编辑页重做：模块卡+分区+上移下移+增删+迷你预览 |
+| `809ea48` | 电费进页面先判缓存新鲜度（四档时长，默认 5 分钟），新鲜不请求、手动刷新绕缓存、失败保留旧值 |
+| `99a8911` | 校园身份头加临沂大学校徽（官网原图裁切，全彩/极简单色线双版，配置切换） |
+| `36280dd` | 抽出 `security/KeystoreAes(alias)`，洗澡/空调两份逐字节相同的 AES-GCM 薄壳化（各留独立密钥别名） |
+| `d365ab2` | 数字格式化收口 `PowerFormat`（宿舍 money/twoDecimal/oneDecimal 与校园 fmt2 原本四套） |
+| `cc79b78` | 三个课程小组件共用的 `remainingMinutes`/`rowCount` 收进 `WidgetShared`（逐字节搬移） |
+| `40f4f65` | `applyWidgetMode`(×3)/`createColorBarBitmap`(×3) 收进 `WidgetShared`（逐字节搬移，观感零变化） |
+
+> 瘦身四笔（`36280dd`/`d365ab2`/`cc79b78`/`40f4f65`）是「不改功能/外观/操作」的结构性复用，均整段搬移、
+> 逐字节相同；审计与可继续清单见 `default-workspace/code-slimming-audit.md`。debug 自验 `BUILD SUCCESSFUL`。
+> 构建插曲：`ui-shared/build` 残留「搬家前旧路径」产物曾致 `mergeLibDexDebug` 失败，清 `ui-shared/build`+`androidApp/build`
+> 后 `--no-build-cache` 重编通过（与源码无关）。
 
 ### 真机实测记录
 - 宿舍链路端到端跑通（OnePlus，A1栋/3层/315）：页面显示余额 **13.92 元**、累计 **2881.33 kWh**、
