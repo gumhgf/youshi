@@ -497,4 +497,4 @@ private fun formatSyncTime(at: Long): String =
 private val HERO_CARD_HEIGHT = 190.dp
 
 /** 两位小数（卡片数字统一口径）。 */
-private fun fmt2(v: Double): String = String.format(java.util.Locale.US, "%.2f", v)
+private fun fmt2(v: Double): String = com.haooz.chedule.ui.components.PowerFormat.money(v)

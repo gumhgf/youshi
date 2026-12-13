@@ -146,3 +146,12 @@ object PowerCache {
         }
     }
 }
+
+/** 电费相关数字格式化（唯一实现，0.7.3 合并宿舍/校园两处的重复）。 */
+object PowerFormat {
+    /** 两位小数（金额）。 */
+    fun money(v: Double): String = String.format(java.util.Locale.US, "%.2f", v)
+
+    /** 一位小数（电量/阈值）。 */
+    fun one(v: Float): String = String.format(java.util.Locale.US, "%.1f", v)
+}

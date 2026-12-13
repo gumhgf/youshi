@@ -721,8 +721,8 @@ private fun NodePicker(
 
 // ── 数字格式 ──────────────────────────────────────────────────────────
 
-private fun money(value: Double): String = String.format(Locale.US, "%.2f", value)
+private fun money(value: Double): String = com.haooz.chedule.ui.components.PowerFormat.money(value)
 
-private fun twoDecimal(value: Double): String = String.format(Locale.US, "%.2f", value)
+private fun twoDecimal(value: Double): String = com.haooz.chedule.ui.components.PowerFormat.money(value)
 
-private fun oneDecimal(value: Float): String = String.format(Locale.US, "%.1f", value)
+private fun oneDecimal(value: Float): String = com.haooz.chedule.ui.components.PowerFormat.one(value)
