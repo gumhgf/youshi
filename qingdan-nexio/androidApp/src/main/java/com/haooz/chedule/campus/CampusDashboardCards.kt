@@ -1,6 +1,9 @@
 package com.haooz.chedule.campus
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -11,11 +14,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -32,8 +37,6 @@ import com.haooz.chedule.ui.components.charts.TrendChartKind
 import com.haooz.chedule.ui.components.text.miuix.Text
 import com.haooz.chedule.ui.navigation.AppRoute
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.button.Button
-import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.icon.MinimalIcons
 import com.haooz.nexioui.theme.NexioTheme
 
@@ -42,7 +45,7 @@ internal fun CampusSectionHeading(title: String, subtitle: String) {
     val scheme = NexioTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(title, fontSize = 25.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-        Text(subtitle, fontSize = 13.sp, color = scheme.onSurfaceVariant)
+        if (subtitle.isNotBlank()) Text(subtitle, fontSize = 13.sp, color = scheme.onSurfaceVariant)
     }
 }
 
@@ -99,28 +102,36 @@ internal fun CampusShowerCard(state: CampusDashboardState, onOpen: () -> Unit, o
     val scheme = NexioTheme.colorScheme
     CampusPanel {
         CampusCardHeading(MinimalIcons.Water, "洗澡账户", "趣智校园")
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            CampusMetric(state.showerAmount?.let { "¥ $it" } ?: "—", "账户余额", Modifier.weight(1f), compact = true)
-            Text(
-                when {
-                    snapshot.showerUsing -> "用水中"
-                    !snapshot.showerConnected -> "未登录"
-                    snapshot.showerDevices == 0 -> "待绑定水表"
-                    else -> "已绑定 ${snapshot.showerDevices} 台水表"
-                },
-                fontSize = 12.sp, color = scheme.onSurfaceVariant,
-            )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            CampusMetric(state.showerAmount?.let { "¥ $it" } ?: "—", "账户余额", Modifier.weight(1f))
+            CampusTextAction("账户详情 ›", onClick = onOpen)
         }
-        Text(
-            campusRefreshLabel(service in state.refreshing, service in state.failed, state.showerAmount != null, state.showerUpdatedAt),
-            fontSize = 11.sp, color = scheme.onSurfaceVariant,
-        )
-        CampusAdaptiveGrid(listOf("refresh", "detail", "start"), minCellWidth = 82.dp) { action ->
-            when (action) {
-                "refresh" -> CampusTextAction(if (service in state.refreshing) "刷新中" else "刷新", enabled = snapshot.showerConnected && service !in state.refreshing) { state.refresh(service) }
-                "detail" -> CampusTextAction("账户详情", onClick = onOpen)
-                else -> CampusTextAction(if (snapshot.showerUsing) "用水状态" else "快捷开水", onClick = onStart)
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(scheme.onSurfaceVariant.copy(alpha = 0.12f)))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    when {
+                        snapshot.showerUsing -> "正在用水"
+                        !snapshot.showerConnected -> "未登录"
+                        snapshot.showerDevices == 0 -> "待绑定水表"
+                        else -> "已绑定 ${snapshot.showerDevices} 台水表"
+                    },
+                    fontSize = 12.sp, color = scheme.onSurfaceVariant,
+                )
+                CampusTextAction(
+                    campusRefreshLabel(service in state.refreshing, service in state.failed, state.showerAmount != null, state.showerUpdatedAt) + "  ↻",
+                    enabled = snapshot.showerConnected && service !in state.refreshing,
+                ) { state.refresh(service) }
             }
+            CampusPrimaryAction(
+                text = when {
+                    snapshot.showerUsing -> "用水状态"
+                    !snapshot.showerConnected -> "登录账户"
+                    snapshot.showerDevices == 0 -> "绑定水表"
+                    else -> "快捷开水"
+                },
+                onClick = if (snapshot.showerConnected && snapshot.showerDevices > 0) onStart else onOpen,
+            )
         }
     }
 }
@@ -158,9 +169,9 @@ internal fun CampusPowerCard(state: CampusDashboardState, service: CampusService
             else if (dorm) "绑定宿舍后查看电表余额" else "连接管理源账户后查看用电",
             fontSize = 11.sp, color = scheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             CampusTextAction(if (service in state.refreshing) "刷新中" else "刷新", enabled = bound && service !in state.refreshing) { state.refresh(service) }
-            CampusTextAction(if (bound) "查看详情" else "连接服务", onClick = onOpen)
+            CampusTextAction(if (bound) "查看详情 ›" else "连接服务 ›", onClick = onOpen)
         }
     }
 }
@@ -203,12 +214,29 @@ private fun CampusCardFooter(status: String, action: String, enabled: Boolean = 
 
 @Composable
 internal fun CampusTextAction(text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(
-        onClick = onClick, enabled = enabled, minHeight = 48.dp, minWidth = 0.dp,
-        colors = ButtonDefaults.buttonColors(),
-        insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+    val scheme = NexioTheme.colorScheme
+    Box(
+        modifier = Modifier.heightIn(min = 48.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(text, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+            color = if (enabled) scheme.primary else scheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+internal fun CampusPrimaryAction(text: String, onClick: () -> Unit) {
+    val scheme = NexioTheme.colorScheme
+    Box(
+        modifier = Modifier.heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.background(scheme.primary, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 9.dp)) {
+            Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = scheme.onPrimary)
+        }
     }
 }
 

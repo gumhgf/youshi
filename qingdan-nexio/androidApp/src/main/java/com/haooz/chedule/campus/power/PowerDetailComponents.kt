@@ -44,10 +44,12 @@ internal fun PowerBalanceCard(
                 Text(unit, fontSize = 13.sp, color = scheme.onSurfaceVariant)
             }
             Text(description, fontSize = 13.sp, color = scheme.onSurfaceVariant)
-            Text(status, fontSize = 11.sp, color = scheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(status, fontSize = 11.sp, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                 CampusTextAction(if (loading) "刷新中" else "刷新数据", enabled = !loading, onClick = onRefresh)
-                CampusTextAction(deviceAction, enabled = !loading, onClick = onDevice)
+            }
+            Row {
+                CampusTextAction("$deviceAction ›", enabled = !loading, onClick = onDevice)
             }
         }
     }

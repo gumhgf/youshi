@@ -9,6 +9,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +47,8 @@ import com.haooz.chedule.ui.components.PowerCardPrefs
 import com.haooz.chedule.ui.components.text.miuix.Text
 import com.haooz.chedule.ui.navigation.AppRoute
 import com.haooz.chedule.ui.navigation.LocalAppRouter
+import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
+import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.theme.LocalNexioMinimalStyle
 import com.haooz.nexioui.theme.LocalNexioMotionScale
@@ -76,33 +80,22 @@ fun CampusScreen(
         onFinished = { state.reload() },
     )
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(scheme.surface), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
                 .widthIn(max = 760.dp)
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                .padding(top = 52.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = painterResource(if (minimal) R.drawable.lyu_emblem_line else R.drawable.lyu_emblem_color),
-                    contentDescription = null,
-                    modifier = Modifier.size(38.dp),
-                )
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text("临沂大学", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-                    Text(
-                        "校园工作台 · " + LocalDate.now().format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA)),
-                        fontSize = 12.sp,
-                        color = scheme.onSurfaceVariant,
-                    )
-                }
-                UserAvatar(size = 40.dp)
-            }
+            Text(
+                LocalDate.now().format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA)),
+                fontSize = 12.sp, color = scheme.onSurfaceVariant,
+            )
             SegmentedControl(
                 options = listOf("学习", "生活"),
                 selectedIndex = if (lifeSelected) 1 else 0,
@@ -121,10 +114,9 @@ fun CampusScreen(
                 label = "campus-section",
             ) { life ->
                 Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    CampusSectionHeading(
-                        title = if (life) "生活概览" else "学业概览",
-                        subtitle = if (life) "账户与用量" else "成绩与修读进度",
-                    )
+                    if (!life) {
+                        CampusSectionHeading(title = "学业概览", subtitle = "成绩与修读进度")
+                    }
                     if (life) {
                         CampusShowerCard(state, onOpen = { open(AppRoute.QingdanShower) }, onStart = quickStart)
                         val powerServices = buildList {
@@ -178,6 +170,25 @@ fun CampusScreen(
                 fontSize = 12.sp,
                 color = scheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 120.dp),
+            )
+        }
+        ProgressiveBlurTopBar(backdrop = hostBackdrop, modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
+            CollapsibleTopAppBar(
+                title = "临沂大学",
+                showLargeTitle = false,
+                showSmallTitle = true,
+                startAction = { _, _ ->
+                    Image(
+                        painter = painterResource(if (minimal) R.drawable.lyu_emblem_line else R.drawable.lyu_emblem_color),
+                        contentDescription = "临沂大学校徽",
+                        modifier = Modifier.size(36.dp),
+                    )
+                },
+                endAction = { _, _ ->
+                    Box(Modifier.size(44.dp).clickable { open(AppRoute.QingdanMine) }, contentAlignment = Alignment.Center) {
+                        UserAvatar(size = 36.dp)
+                    }
+                },
             )
         }
     }

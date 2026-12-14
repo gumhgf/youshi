@@ -253,7 +253,7 @@ private fun DailyChartCard(daily: List<DormDailyUsage>) {
                 if (points.isEmpty()) {
                     Text("本月暂无每日用电记录", fontSize = 13.sp, color = scheme.onSurfaceVariantSummary)
                 } else {
-                    TrendChart(points = points, kind = TrendChartKind.BAR, lineColor = scheme.primary)
+                    TrendChart(points = points, kind = TrendChartKind.BAR, lineColor = scheme.primary, modifier = Modifier.height(224.dp))
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = "共 ${points.size} 天 · 合计 " + twoDecimal(total) + " kWh",
@@ -328,6 +328,7 @@ private fun BalanceTrendCard(samples: List<DormSample>, threshold: Float) {
                 TrendChart(
                     points = points,
                     kind = TrendChartKind.SMOOTH_LINE,
+                    modifier = Modifier.height(224.dp),
                     lineColor = scheme.primary,
                     lowThresholdColor = scheme.error,
                     lowThreshold = threshold,

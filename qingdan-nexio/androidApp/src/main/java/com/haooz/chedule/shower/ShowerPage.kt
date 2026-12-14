@@ -223,6 +223,23 @@ fun ShowerPage(onBack: () -> Unit) {
                         }
                     }
                 } else {
+                    item {
+                        Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(18.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("账户余额", fontSize = 14.sp, color = scheme.onSurface, modifier = Modifier.weight(1f))
+                                    Text("趣智校园", fontSize = 11.sp, color = scheme.onSurfaceVariant)
+                                }
+                                Text(ctrl.balance?.let { "¥ ${it.amount}" } ?: "—", fontSize = 36.sp,
+                                    fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                                Text(ctrl.balanceUpdatedAt.takeIf { it > 0 }?.let { "更新于 ${PowerCache.formatTime(it)} · 余额缓存 30 分钟" }
+                                    ?: "尚无余额快照", fontSize = 11.sp, color = scheme.onSurfaceVariant)
+                                ctrl.balanceError?.let { Text("余额更新失败，保留上次结果", fontSize = 12.sp, color = scheme.error) }
+                                ShowerPill(text = if (ctrl.busy) "刷新中" else "↻ 刷新余额与状态", filled = false, enabled = !ctrl.busy) { ctrl.refresh() }
+                            }
+                        }
+                    }
+
                     item { SmallTitle("用水") }
                     item {
                         Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
@@ -261,23 +278,6 @@ fun ShowerPage(onBack: () -> Unit) {
                         }
                     }
 
-
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(18.dp)) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("账户余额", fontSize = 14.sp, color = scheme.onSurface, modifier = Modifier.weight(1f))
-                                    Text("趣智校园", fontSize = 11.sp, color = scheme.onSurfaceVariant)
-                                }
-                                Text(ctrl.balance?.let { "¥ ${it.amount}" } ?: "—", fontSize = 36.sp,
-                                    fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-                                Text(ctrl.balanceUpdatedAt.takeIf { it > 0 }?.let { "更新于 ${PowerCache.formatTime(it)} · 余额缓存 30 分钟" }
-                                    ?: "尚无余额快照", fontSize = 11.sp, color = scheme.onSurfaceVariant)
-                                ctrl.balanceError?.let { Text("余额更新失败，保留上次结果", fontSize = 12.sp, color = scheme.error) }
-                                ShowerPill(text = if (ctrl.busy) "刷新中" else "刷新余额与状态", enabled = !ctrl.busy) { ctrl.refresh() }
-                            }
-                        }
-                    }
 
                     if (ctrl.message != null) {
                         item {
@@ -448,9 +448,13 @@ private fun ShowerPill(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    Button(onClick = onClick, modifier = modifier, enabled = enabled, minHeight = 48.dp,
+    if (!filled) {
+        com.haooz.chedule.campus.CampusTextAction(text, enabled, onClick)
+        return
+    }
+    Button(onClick = onClick, modifier = modifier, enabled = enabled, minHeight = 0.dp,
         colors = if (filled) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
-        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 7.dp)) {
         Text(text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
@@ -463,6 +467,8 @@ private fun ShowerButton(
     onClick: () -> Unit,
 ) {
     Button(onClick = onClick, modifier = modifier.fillMaxWidth(), enabled = enabled,
+        minHeight = 0.dp, cornerRadius = 12.dp,
+        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         colors = ButtonDefaults.buttonColorsPrimary()) {
         Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }

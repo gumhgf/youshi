@@ -236,13 +236,13 @@ private fun ChartCard(ctrl: AcPowerController, backdrop: GlassBackdrop) {
                     AcPairing.OnlyUsage -> TrendChart(
                         points = points,
                         kind = ctrl.lineKind.chartKind,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().height(224.dp),
                         lineColor = scheme.primary,
                     )
                     AcPairing.Overlay -> TrendChart(
                         points = points,
                         kind = ctrl.lineKind.chartKind,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().height(224.dp),
                         lineColor = scheme.primary,
                         // 余额与用量同为 kWh，可在同一纵轴叠加一条「当前剩余」虚线；
                         // 传同一主色避免低值点被额外着色，只保留参考线。
@@ -254,14 +254,14 @@ private fun ChartCard(ctrl: AcPowerController, backdrop: GlassBackdrop) {
                         TrendChart(
                             points = points,
                             kind = ctrl.lineKind.chartKind,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().height(224.dp),
                             lineColor = scheme.primary,
                         )
                         Text("累计用量", fontSize = 11.sp, color = scheme.onSurfaceVariant)
                         TrendChart(
                             points = cumulative(points),
                             kind = ctrl.lineKind.chartKind,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().height(224.dp),
                             lineColor = scheme.onSurface,
                         )
                     }
