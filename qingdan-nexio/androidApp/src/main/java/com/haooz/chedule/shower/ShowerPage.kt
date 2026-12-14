@@ -46,6 +46,9 @@ import androidx.compose.ui.window.Dialog
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.button.Button
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.chedule.ui.components.PowerCache
 import com.haooz.chedule.qingdan.QingdanWidthLimited
 import com.haooz.chedule.qingdan.qingdanDocPadding
 import com.haooz.chedule.qingdan.qingdanDocScroll
@@ -72,6 +75,7 @@ fun ShowerPage(onBack: () -> Unit) {
     var codeInput by remember { mutableStateOf("") }
     var showBind by remember { mutableStateOf(false) }
     var confirmOpen by remember { mutableStateOf(false) }
+    var accountExpanded by remember { mutableStateOf(false) }
 
     // 蓝牙开关水：先要 BLUETOOTH_CONNECT，再确认蓝牙已开。
     val enableBtForControl = rememberLauncherForActivityResult(
@@ -147,7 +151,7 @@ fun ShowerPage(onBack: () -> Unit) {
                         ShowerPill(text = "取消", filled = false, modifier = Modifier.weight(1f)) { confirmOpen = false }
                         ShowerPill(text = "开阀", filled = true, modifier = Modifier.weight(1f)) {
                             confirmOpen = false
-                            ctrl.start()
+                            requestStart()
                         }
                     }
                 }
@@ -159,7 +163,8 @@ fun ShowerPage(onBack: () -> Unit) {
         QingdanWidthLimited {
             LazyColumn(
                 Modifier.qingdanDocScroll(scrollBehavior),
-                contentPadding = qingdanDocPadding(hasSmallTitle = true),
+                contentPadding = qingdanDocPadding(),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (!ctrl.loggedIn) {
                     item { SmallTitle("趣智校园 · 登录") }
@@ -218,28 +223,93 @@ fun ShowerPage(onBack: () -> Unit) {
                         }
                     }
                 } else {
-                    item { SmallTitle("账户") }
+                    item { SmallTitle("用水") }
                     item {
                         Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
-                                    maskedShowerPhone(ctrl.phone),
-                                    fontSize = 16.sp, fontWeight = FontWeight.Medium, color = scheme.onSurface,
+                                    when {
+                                        ctrl.confirming -> if (ctrl.active) "正在确认关水…" else "正在确认开水…"
+                                        ctrl.unknown -> "用水状态待确认"
+                                        ctrl.active && ctrl.owner -> "正在用水" + if (ctrl.orderNo.isBlank()) "" else " · 单号 ${ctrl.orderNo}"
+                                        ctrl.active -> "设备正在被他人使用"
+                                        ctrl.busy -> "正在更新…"
+                                        ctrl.device == null -> "先绑定水表"
+                                        else -> "空闲"
+                                    },
+                                    fontSize = 14.sp, fontWeight = FontWeight.Medium, color = scheme.onSurface,
                                 )
+                                if (ctrl.active && ctrl.owner) {
+                                    ShowerButton(text = if (ctrl.busy) "请稍候…" else "蓝牙关水 · 结算", enabled = !ctrl.busy && !ctrl.unknown) {
+                                        ctrl.stop()
+                                    }
+                                } else {
+                                    ShowerButton(
+                                        text = when {
+                                            ctrl.unknown -> "状态待确认"
+                                            ctrl.busy -> "请稍候…"
+                                            else -> "蓝牙开水"
+                                        },
+                                        enabled = !ctrl.busy && !ctrl.unknown && ctrl.device != null && ctrl.loggedIn,
+                                    ) { confirmOpen = true }
+                                }
                                 Text(
-                                    ctrl.balance?.let { "余额 ¥ ${it.amount} · ${it.source}" }
-                                        ?: ctrl.balanceError?.let { "余额未更新：$it" }
-                                        ?: "余额读取中…",
-                                    fontSize = 13.sp, color = scheme.onSurfaceVariant,
+                                    "开水前请确认手机已开蓝牙，并贴近水表；关水同样要在设备旁。",
+                                    fontSize = 11.5.sp, color = scheme.onSurfaceVariant,
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ShowerPill(text = if (ctrl.busy) "刷新中…" else "刷新", enabled = !ctrl.busy) { ctrl.refresh() }
-                                    ShowerPill(text = "退出登录", filled = false, enabled = !ctrl.busy) { ctrl.logout() }
+                            }
+                        }
+                    }
+
+
+                    item {
+                        Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(18.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("账户余额", fontSize = 14.sp, color = scheme.onSurface, modifier = Modifier.weight(1f))
+                                    Text("趣智校园", fontSize = 11.sp, color = scheme.onSurfaceVariant)
+                                }
+                                Text(ctrl.balance?.let { "¥ ${it.amount}" } ?: "—", fontSize = 36.sp,
+                                    fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                                Text(ctrl.balanceUpdatedAt.takeIf { it > 0 }?.let { "更新于 ${PowerCache.formatTime(it)} · 余额缓存 30 分钟" }
+                                    ?: "尚无余额快照", fontSize = 11.sp, color = scheme.onSurfaceVariant)
+                                ctrl.balanceError?.let { Text("余额更新失败，保留上次结果", fontSize = 12.sp, color = scheme.error) }
+                                ShowerPill(text = if (ctrl.busy) "刷新中" else "刷新余额与状态", enabled = !ctrl.busy) { ctrl.refresh() }
+                            }
+                        }
+                    }
+
+                    if (ctrl.message != null) {
+                        item {
+                            Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        ctrl.message!!,
+                                        fontSize = 12.5.sp,
+                                        color = if (ctrl.isError) scheme.error else scheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (ctrl.unknown) {
+                                        Spacer(Modifier.width(8.dp))
+                                        ShowerPill(text = "刷新确认", enabled = !ctrl.busy) { ctrl.refresh() }
+                                    }
                                 }
                             }
                         }
                     }
 
+                    item { SmallTitle("账户与水表管理") }
+                    item {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            com.haooz.nexioui.arrowpreference.ArrowPreference(
+                                title = "登录账户", summary = maskedShowerPhone(ctrl.phone),
+                                onClick = { accountExpanded = !accountExpanded },
+                            )
+                            if (accountExpanded) {
+                                ShowerPill(text = "退出登录", filled = false, enabled = !ctrl.busy) { ctrl.logout() }
+                            }
+                        }
+                    }
                     item { SmallTitle("水表") }
                     item {
                         Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
@@ -324,63 +394,6 @@ fun ShowerPage(onBack: () -> Unit) {
                         }
                     }
 
-                    item { SmallTitle("用水") }
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(
-                                    when {
-                                        ctrl.confirming -> if (ctrl.active) "正在确认关水…" else "正在确认开水…"
-                                        ctrl.unknown -> "用水状态待确认"
-                                        ctrl.active && ctrl.owner -> "正在用水" + if (ctrl.orderNo.isBlank()) "" else " · 单号 ${ctrl.orderNo}"
-                                        ctrl.active -> "设备正在被他人使用"
-                                        ctrl.busy -> "正在更新…"
-                                        ctrl.device == null -> "先绑定水表"
-                                        else -> "空闲"
-                                    },
-                                    fontSize = 14.sp, fontWeight = FontWeight.Medium, color = scheme.onSurface,
-                                )
-                                if (ctrl.active && ctrl.owner) {
-                                    ShowerButton(text = if (ctrl.busy) "请稍候…" else "蓝牙关水 · 结算", enabled = !ctrl.busy && !ctrl.unknown) {
-                                        ctrl.stop()
-                                    }
-                                } else {
-                                    ShowerButton(
-                                        text = when {
-                                            ctrl.unknown -> "状态待确认"
-                                            ctrl.busy -> "请稍候…"
-                                            else -> "蓝牙开水"
-                                        },
-                                        enabled = !ctrl.busy && !ctrl.unknown && ctrl.device != null && ctrl.loggedIn,
-                                    ) { confirmOpen = true }
-                                }
-                                Text(
-                                    "开水前请确认手机已开蓝牙，并贴近水表；关水同样要在设备旁。",
-                                    fontSize = 11.5.sp, color = scheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-
-                    if (ctrl.message != null) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        ctrl.message!!,
-                                        fontSize = 12.5.sp,
-                                        color = if (ctrl.isError) scheme.error else scheme.onSurfaceVariant,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    if (ctrl.unknown) {
-                                        Spacer(Modifier.width(8.dp))
-                                        ShowerPill(text = "刷新确认", enabled = !ctrl.busy) { ctrl.refresh() }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     item {
                         Spacer(Modifier.height(8.dp))
                         Text(
@@ -435,30 +448,10 @@ private fun ShowerPill(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val scheme = NexioTheme.colorScheme
-    Box(
-        modifier.clip(RoundedCornerShape(50))
-            .background(
-                when {
-                    !enabled -> scheme.surfaceContainerHigh
-                    filled -> scheme.primary
-                    else -> scheme.surfaceContainerHigh
-                },
-            )
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text,
-            color = when {
-                !enabled -> scheme.onSurfaceVariant
-                filled -> scheme.onPrimary
-                else -> scheme.onSurface
-            },
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-        )
+    Button(onClick = onClick, modifier = modifier, enabled = enabled, minHeight = 48.dp,
+        colors = if (filled) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+        Text(text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -469,19 +462,8 @@ private fun ShowerButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val scheme = NexioTheme.colorScheme
-    Box(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .background(if (enabled) scheme.primary else scheme.surfaceContainerHigh)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text,
-            color = if (enabled) scheme.onPrimary else scheme.onSurfaceVariant,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-        )
+    Button(onClick = onClick, modifier = modifier.fillMaxWidth(), enabled = enabled,
+        colors = ButtonDefaults.buttonColorsPrimary()) {
+        Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
 }

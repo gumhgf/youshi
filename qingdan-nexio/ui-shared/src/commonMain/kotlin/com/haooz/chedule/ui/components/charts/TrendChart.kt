@@ -78,8 +78,9 @@ fun TrendChart(
         val baseY = padTop + h
         val n = points.size
         val values = points.map { it.second }
-        val hi = values.maxOrNull() ?: 0f
-        val lo = values.minOrNull() ?: 0f
+        val reference = lowThreshold?.takeIf { lowThresholdColor != null && it.isFinite() }
+        val hi = maxOf(values.maxOrNull() ?: 0f, reference ?: Float.NEGATIVE_INFINITY)
+        val lo = minOf(values.minOrNull() ?: 0f, reference ?: Float.POSITIVE_INFINITY)
         val markerSet = markers.toSet()
         val thr = lowThreshold
         val lowColor = lowThresholdColor

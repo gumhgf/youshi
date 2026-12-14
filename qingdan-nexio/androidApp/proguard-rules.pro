@@ -21,6 +21,18 @@
 # *Annotation*：@SerializedName 靠它保留运行期注解
 -keepattributes Signature
 -keepattributes *Annotation*
+-keep class com.haooz.chedule.campus.power.AcDashboardCache { *; }
+-keep class com.haooz.chedule.campus.power.AcDevice { *; }
+-keep class com.haooz.chedule.campus.power.AcDeviceDetails { *; }
+-keep class com.haooz.chedule.campus.power.AcState { *; }
+-keep class com.haooz.chedule.campus.power.AcUsagePoint { *; }
+-keep class com.haooz.chedule.campus.power.AcRecharge { *; }
+-keep class com.haooz.chedule.campus.power.AcRechargePage { *; }
+-keep enum com.haooz.chedule.campus.power.AcGranularity { *; }
+-keep class com.haooz.chedule.campus.power.DormDashboard { *; }
+-keep class com.haooz.chedule.campus.power.DormMeterReading { *; }
+-keep class com.haooz.chedule.campus.power.DormMonthBill { *; }
+-keep class com.haooz.chedule.campus.power.DormDailyUsage { *; }
 
 # Gson 反射读写的数据类，字段名不可被混淆
 -keep class com.haooz.chedule.data.Course { <fields>; }

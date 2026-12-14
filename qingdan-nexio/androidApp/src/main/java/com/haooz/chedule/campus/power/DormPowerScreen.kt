@@ -18,7 +18,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Slider
+import com.haooz.nexioui.slider.Slider
+import androidx.compose.foundation.lazy.LazyColumn
+import com.haooz.chedule.qingdan.QingdanWidthLimited
+import com.haooz.chedule.qingdan.qingdanDocPadding
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,12 +64,10 @@ import java.util.Locale
 /**
  * 宿舍电费（电精灵）页面。
  *
- * 结构（层级固定）：英雄卡（余额主数字 62sp 等宽 tnum，单位「元」14sp，副行 12sp）
- * → 图表卡（当月每日 kWh 圆角柱）→ 明细列表（当月账单 / 累计电量 / 电价 / 抄表时间）
- * → 余额趋势卡（按天采样 ≥2 天才显示）→ 设置（阈值、房间/电表）。
+ * 余额 → 每日用电 → 账单 → 余额趋势 → 房间与偏好；卡片与滑杆统一使用 NexioUI。
+ * 完整快照按电表与月份隔离，缓存命中仍可展示图表与账单；手动刷新绕过缓存。
  *
  * 数据全部来自 [DormPowerRepository] 真实接口；取不到就显示降级文案，不造数据。
- * 入口只留 [onBack]，路由后续由外部接。
  */
 @Composable
 fun DormPowerScreen(onBack: () -> Unit) {
@@ -80,14 +84,15 @@ fun DormPowerScreen(onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var showThreshold by remember { mutableStateOf(false) }
     var showSetup by remember { mutableStateOf(false) }
+    var setupRevision by remember { mutableStateOf(0) }
 
     val month = remember { YearMonth.now().toString() }
 
     fun refresh() {
         if (config?.meters.isNullOrEmpty()) return
         if (loading) return
+        loading = true
         scope.launch {
-            loading = true
             error = null
             runCatching { repo.refresh(month) }
                 .onSuccess {
@@ -98,101 +103,76 @@ fun DormPowerScreen(onBack: () -> Unit) {
                     // 日明细（每日用电量）落序列，供英雄卡「每日用电量」数据源使用
                     runCatching {
                         PowerCache.writeDormSeries(
-                            it.daily.mapNotNull { d -> d.usedKwh?.toFloat() }.reversed().takeLast(14)
+                            it.daily.sortedBy { day -> day.date }.takeLast(14).mapNotNull { day -> day.usedKwh?.toFloat() }
                         )
                     }
                 }
-                .onFailure { error = it.message ?: "刷新失败" }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    error = "未能读取电精灵，已保留上次数据，请稍后重试"
+                }
             loading = false
         }
     }
 
-    // 进页面：缓存仍新鲜就不再请求（缓存时长四档在设置里）；手动「刷新」永远绕缓存。
-    // 失败时保留旧 dashboard 与旧缓存，只在下方提示错误（不置空）。
-    LaunchedEffect(config) {
+    LaunchedEffect(config, setupRevision) {
         if (config?.meters?.isNullOrEmpty() != false) return@LaunchedEffect
-        val cached = runCatching { PowerCache.readDorm() }.getOrNull()
-        val ttl = runCatching { PowerCardPrefs.ttlMinutes() }.getOrDefault(5)
-        val fresh = cached != null && PowerCache.isFresh(cached.atMillis, ttl)
-        if (!fresh) refresh()
+        val cached = withContext(Dispatchers.IO) { repo.store.cachedDashboard(month) }
+        dashboard = cached
+        samples = withContext(Dispatchers.IO) { repo.store.samples() }
+        val cachedAt = repo.store.dashboardUpdatedAt(month)
+        if (cached == null || !PowerCache.isFresh(cachedAt, PowerCardPrefs.ttlMinutes())) refresh()
     }
 
-    // 页架与顶栏对齐成绩页 / 空调页：DocumentPageScaffold
-    //（折叠大标题 + 玻璃返回钮 + 渐变遮罩 + 共享滚动与越界回弹）。
-    DocumentPageScaffold(
-        title = "宿舍电费",
-        onBack = onBack,
-        endAction = { _, _, _ ->
-            Text(
-                text = if (loading) "刷新中…" else "刷新",
-                fontSize = 14.sp,
-                color = if (loading) scheme.onSurfaceVariantSummary else scheme.primary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(enabled = !loading) { refresh() }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
-        },
-    ) { scrollBehavior, _ ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .qingdanDocScroll(scrollBehavior)
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-        ) {
-            if (config == null || config?.meters.isNullOrEmpty()) {
-                SetupPromptCard(onSetup = { showSetup = true })
-            } else {
-                PowerHeroCard(
-                    reading = dashboard?.reading,
-                    threshold = threshold,
-                )
-
-                Spacer(Modifier.height(16.dp))
-                DailyChartCard(daily = dashboard?.daily.orEmpty())
-
-                Spacer(Modifier.height(16.dp))
-                DetailsCard(dashboard = dashboard)
-
-                if (samples.size >= 2) {
-                    Spacer(Modifier.height(16.dp))
-                    BalanceTrendCard(samples = samples, threshold = threshold)
-                }
-            }
-
-            error?.let {
-                Spacer(Modifier.height(12.dp))
-                Text(it, fontSize = 12.sp, color = scheme.error, modifier = Modifier.padding(horizontal = 4.dp))
-            }
-
-            Spacer(Modifier.height(20.dp))
-            SmallTitle("设置")
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.defaultColors(scheme.surfaceContainerHigh, scheme.onSurface),
+    DocumentPageScaffold(title = "宿舍电费", onBack = onBack) { scrollBehavior, _ ->
+        QingdanWidthLimited {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().qingdanDocScroll(scrollBehavior),
+                contentPadding = qingdanDocPadding(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                ArrowPreference(
-                    title = "房间 / 表号",
-                    summary = config?.roomLabel?.takeIf { it.isNotBlank() } ?: "未绑定",
-                    onClick = { showSetup = true },
-                )
-                ArrowPreference(
-                    title = "低余额提醒阈值",
-                    summary = "余额低于 " + oneDecimal(threshold) + " 元时标红",
-                    onClick = { showThreshold = true },
-                )
-                val cfg = config
-                if (cfg != null && cfg.meters.size > 1) {
-                    ArrowPreference(
-                        title = "切换电表",
-                        summary = "第 ${cfg.selectedIndex + 1} / ${cfg.meters.size} 个表号（${cfg.meters.getOrNull(cfg.selectedIndex).orEmpty()}）",
-                        onClick = {
-                            val next = (cfg.selectedIndex + 1) % cfg.meters.size
-                            repo.store.selectMeter(next)
-                            config = repo.store.loadConfig()
-                        },
-                    )
+                if (config == null || config?.meters.isNullOrEmpty()) {
+                    item { SetupPromptCard(onSetup = { showSetup = true }) }
+                } else {
+                    item {
+                        val reading = dashboard?.reading
+                        PowerBalanceCard(
+                            source = "电精灵", title = "宿舍电费余额",
+                            value = reading?.balanceYuan?.let { money(it) } ?: "—", unit = "元",
+                            description = config?.roomLabel?.takeIf { it.isNotBlank() } ?: "已连接宿舍电表",
+                            status = repo.store.dashboardUpdatedAt(month).takeIf { it > 0 }
+                                ?.let { "更新于 ${PowerCache.formatTime(it)}" } ?: "等待首次查询",
+                            loading = loading, onRefresh = { refresh() },
+                            deviceAction = "房间与电表", onDevice = { showSetup = true },
+                            low = reading?.balanceYuan?.let { it < threshold } ?: false,
+                        )
+                    }
+                    error?.let { message -> item {
+                        Text(message, fontSize = 12.sp, color = scheme.error, modifier = Modifier.padding(horizontal = 4.dp))
+                    } }
+                    item { DailyChartCard(daily = dashboard?.daily.orEmpty()) }
+                    item { DetailsCard(dashboard = dashboard) }
+                    if (samples.size >= 2) item { BalanceTrendCard(samples = samples, threshold = threshold) }
+                }
+                item { SmallTitle("房间与偏好") }
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        ArrowPreference(title = "宿舍房间", summary = config?.roomLabel?.takeIf { it.isNotBlank() } ?: "未绑定",
+                            onClick = { if (!loading) showSetup = true })
+                        ArrowPreference(title = "低余额提醒", summary = "低于 ${oneDecimal(threshold)} 元时标红",
+                            onClick = { showThreshold = true })
+                        val current = config
+                        if (current != null && current.meters.size > 1) {
+                            ArrowPreference(title = "切换电表", summary = "第 ${current.selectedIndex + 1} / ${current.meters.size} 个电表",
+                                onClick = {
+                                    if (!loading) {
+                                        repo.store.selectMeter((current.selectedIndex + 1) % current.meters.size)
+                                        PowerCache.clearDorm()
+                                        config = repo.store.loadConfig()
+                                    }
+                                })
+                        }
+                    }
                 }
             }
         }
@@ -218,7 +198,8 @@ fun DormPowerScreen(onBack: () -> Unit) {
                 config = newConfig
                 showSetup = false
                 dashboard = null
-                refresh()
+                PowerCache.clearDorm()
+                setupRevision += 1
             },
         )
     }
@@ -231,7 +212,7 @@ private fun SetupPromptCard(onSetup: () -> Unit) {
     val scheme = NexioTheme.colorScheme
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.defaultColors(scheme.surfaceContainerHigh, scheme.onSurface),
+        colors = CardDefaults.defaultColors(),
     ) {
         Column(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
             Text(
@@ -254,73 +235,19 @@ private fun SetupPromptCard(onSetup: () -> Unit) {
     }
 }
 
-/** 英雄卡：余额主数字 62sp 等宽 tnum + 单位「元」14sp + 副行 12sp。 */
-@Composable
-private fun PowerHeroCard(reading: DormMeterReading?, threshold: Float) {
-    val scheme = NexioTheme.colorScheme
-    val numberStyle = remember { TextStyle(fontFeatureSettings = "tnum") }
-    val balance = reading?.balanceYuan
-    val low = balance != null && balance < threshold
-    val mainText = balance?.let { String.format(Locale.US, "%.2f", it) } ?: "—"
-
-    val subLine = buildString {
-        reading?.subsidyYuan?.let { append("补助 ").append(money(it)).append(" 元") }
-        val status = reading?.meterStatus.orEmpty()
-        if (status.isNotBlank()) {
-            if (length > 0) append(" · ")
-            append(status)
-        }
-        val readAt = reading?.readAt.orEmpty()
-        if (readAt.isNotBlank()) {
-            if (length > 0) append(" · ")
-            append("抄表 ").append(readAt)
-        }
-        if (length == 0) append("下拉刷新获取余额")
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.defaultColors(scheme.surfaceContainerHigh, scheme.onSurface),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 20.dp)) {
-            Text("电费余额", fontSize = 13.sp, color = scheme.onSurfaceVariantSummary)
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = mainText,
-                    fontSize = 62.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (low) scheme.error else scheme.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
-                    style = numberStyle,
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = "元",
-                    fontSize = 14.sp,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 10.dp),
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(subLine, fontSize = 12.sp, color = scheme.onSurfaceVariantSummary)
-        }
-    }
-}
-
 /** 图表卡：当月每日 kWh 圆角柱。 */
 @Composable
 private fun DailyChartCard(daily: List<DormDailyUsage>) {
     val scheme = NexioTheme.colorScheme
-    val points = daily.mapNotNull { it.usedKwh }.mapIndexed { i, v -> i.toFloat() to v.toFloat() }
+    val ordered = daily.sortedBy { it.date }
+    val points = ordered.mapIndexedNotNull { index, day -> day.usedKwh?.let { index.toFloat() to it.toFloat() } }
     val total = daily.mapNotNull { it.usedKwh }.sum()
 
     Column(Modifier.fillMaxWidth()) {
-        SmallTitle("当月每日用电")
+        SmallTitle("每日用电 · ${YearMonth.now()}")
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.defaultColors(scheme.surfaceContainerHigh, scheme.onSurface),
+            colors = CardDefaults.defaultColors(),
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
                 if (points.isEmpty()) {
@@ -350,7 +277,7 @@ private fun DetailsCard(dashboard: DormDashboard?) {
         SmallTitle("用电明细")
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.defaultColors(scheme.surfaceContainerHigh, scheme.onSurface),
+            colors = CardDefaults.defaultColors(),
         ) {
             Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 DetailRow(
@@ -395,7 +322,7 @@ private fun BalanceTrendCard(samples: List<DormSample>, threshold: Float) {
         SmallTitle("余额趋势")
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.defaultColors(scheme.surfaceContainerHigh, scheme.onSurface),
+            colors = CardDefaults.defaultColors(),
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
                 TrendChart(
@@ -444,7 +371,7 @@ private fun ThresholdDialog(current: Float, onDismiss: () -> Unit, onChange: (Fl
     Dialog(onDismissRequest = onDismiss) {
         Card(
             modifier = Modifier.fillMaxWidth().padding(24.dp),
-            colors = CardDefaults.defaultColors(scheme.surfaceContainerHigh, scheme.onSurface),
+            colors = CardDefaults.defaultColors(),
         ) {
             Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 Text("低余额提醒阈值", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = scheme.onSurface)
@@ -520,7 +447,7 @@ private fun DormSetupDialog(
     Dialog(onDismissRequest = { if (!busy) onDismiss() }) {
         Card(
             modifier = Modifier.fillMaxWidth().padding(24.dp),
-            colors = CardDefaults.defaultColors(scheme.surfaceContainerHigh, scheme.onSurface),
+            colors = CardDefaults.defaultColors(),
         ) {
             Column(
                 Modifier

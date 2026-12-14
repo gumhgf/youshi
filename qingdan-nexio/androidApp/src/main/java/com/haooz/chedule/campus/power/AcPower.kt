@@ -154,6 +154,23 @@ class AcPowerStore(context: Context) {
         prefs.edit().putString(K_SELECTED, deviceId).commit()
     }
 
+    internal fun cachedDashboard(): AcDashboardCache? = runCatching {
+        val raw = prefs.getString("dashboard_cache", null)?.let { AcSecure.decrypt(it) } ?: return null
+        com.google.gson.Gson().fromJson(raw, AcDashboardCache::class.java)
+            .takeIf {
+                it.accountStamp == accountStamp() && it.selectedId == selectedDeviceId() && it.updatedAt > 0 &&
+                    it.devices.any { device -> device.deviceId == it.selectedId } &&
+                    it.details != null && it.state != null
+            }
+    }.getOrNull()
+
+    internal fun saveDashboard(cache: AcDashboardCache) {
+        prefs.edit().putString("dashboard_cache", AcSecure.encrypt(com.google.gson.Gson().toJson(cache))).apply()
+    }
+
+    fun accountStamp(): String = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(openid().toByteArray()).joinToString("") { "%02x".format(it) }
+
     private companion object {
         const val SECURE_FILE = "ac_power_secure"
         const val PREF_FILE = "ac_power"

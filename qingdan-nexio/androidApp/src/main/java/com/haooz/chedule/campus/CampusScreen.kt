@@ -61,16 +61,20 @@ fun CampusScreen(
     visible: Boolean = true,
 ) {
     val router = LocalAppRouter.current
-    val state = rememberCampusDashboardState(visible = visible && !router.hasOverlay)
+    var lifeSelected by rememberSaveable { mutableStateOf(false) }
+    val state = rememberCampusDashboardState(visible = visible && !router.hasOverlay, lifeVisible = lifeSelected)
     val snapshot = state.snapshot
     val scheme = NexioTheme.colorScheme
     val minimal = LocalNexioMinimalStyle.current
     val motion = LocalNexioMotionScale.current
-    var lifeSelected by rememberSaveable { mutableStateOf(false) }
     var showUpcoming by rememberSaveable { mutableStateOf(false) }
     val section = if (lifeSelected) CampusRegistry.SECTION_LIFE else CampusRegistry.SECTION_STUDY
     val modules = CampusRegistry.ofSection(section)
     val open: (AppRoute) -> Unit = router::navigate
+    val quickStart = rememberCampusShowerQuickStart(
+        onManage = { open(AppRoute.QingdanShower) },
+        onFinished = { state.reload() },
+    )
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
@@ -118,11 +122,11 @@ fun CampusScreen(
             ) { life ->
                 Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     CampusSectionHeading(
-                        title = if (life) "照顾好校园日常" else "让学习更有方向",
-                        subtitle = if (life) "余额、用水与用电，不必翻来翻去" else "成绩与学业进度，在这里接着看",
+                        title = if (life) "生活概览" else "学业概览",
+                        subtitle = if (life) "账户与用量" else "成绩与修读进度",
                     )
                     if (life) {
-                        CampusShowerCard(state, onOpen = { open(AppRoute.QingdanShower) })
+                        CampusShowerCard(state, onOpen = { open(AppRoute.QingdanShower) }, onStart = quickStart)
                         val powerServices = buildList {
                             if (snapshot.powerMode != PowerCardPrefs.MODE_AC && snapshot.powerMode != PowerCardPrefs.MODE_NONE) {
                                 add(CampusService.Dorm)
@@ -131,7 +135,7 @@ fun CampusScreen(
                                 add(CampusService.Ac)
                             }
                         }
-                        CampusAdaptiveGrid(powerServices, minCellWidth = 170.dp) { service ->
+                        CampusAdaptiveGrid(powerServices, minCellWidth = 300.dp) { service ->
                             CampusPowerCard(
                                 state = state,
                                 service = service,
@@ -143,7 +147,7 @@ fun CampusScreen(
                     }
                     CampusSectionHeading(
                         title = if (life) "生活服务" else "学习服务",
-                        subtitle = "常用的，都在手边",
+                        subtitle = "全部可用服务",
                     )
                     val available = CampusRegistry.ofSection(if (life) CampusRegistry.SECTION_LIFE else CampusRegistry.SECTION_STUDY)
                         .filter { it.available }
@@ -170,7 +174,7 @@ fun CampusScreen(
                 }
             }
             Text(
-                "为你的校园生活，留一点从容。",
+                "数据来自各服务平台 · 以实际查询结果为准",
                 fontSize = 12.sp,
                 color = scheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 120.dp),

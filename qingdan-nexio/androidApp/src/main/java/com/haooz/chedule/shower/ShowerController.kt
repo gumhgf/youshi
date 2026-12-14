@@ -60,8 +60,9 @@ class ShowerController(
     var unknown by mutableStateOf(store.pending()); private set
     var confirming by mutableStateOf(false); private set
 
-    var balance by mutableStateOf<ShowerBalance?>(null); private set
+    var balance by mutableStateOf(store.cachedBalance()); private set
     var balanceError by mutableStateOf<String?>(null); private set
+    var balanceUpdatedAt by mutableStateOf(store.balanceUpdatedAt()); private set
 
     var scanning by mutableStateOf(false); private set
     var scanCompleted by mutableStateOf(false); private set
@@ -279,7 +280,7 @@ class ShowerController(
         action { refreshAll() }
     }
 
-    fun enter() {
+    fun enter(refreshState: Boolean = true) {
         if (!busy) {
             auth = store.auth()
             loggedIn = auth != null
@@ -288,14 +289,24 @@ class ShowerController(
             unknown = store.pending()
             phone = store.phone()
         }
-        refresh()
+        balance = store.cachedBalance()
+        balanceUpdatedAt = store.balanceUpdatedAt()
+        if (refreshState && auth != null) action { refreshAll(forceBalance = false) }
     }
 
-    private suspend fun refreshAll() {
+    private suspend fun refreshAll(forceBalance: Boolean = true) {
         refreshDevice()
-        runCatching { balance = io { api.balance(auth!!) } }
-            .onSuccess { balanceError = null }
-            .onFailure { balanceError = it.message ?: "余额读取失败" }
+        val account = auth ?: return
+        if (!forceBalance && !store.shouldRefreshBalance()) return
+        store.markBalanceAttempt()
+        runCatching {
+            balance = io { api.balance(account).also { store.saveBalance(account, it) } }
+        }
+            .onSuccess { balanceError = null; balanceUpdatedAt = store.balanceUpdatedAt() }
+            .onFailure {
+                if (it is CancellationException) throw it
+                balanceError = "余额读取失败，请稍后重试"
+            }
     }
 
     private suspend fun refreshDevice() {
@@ -367,6 +378,7 @@ class ShowerController(
         val device = device ?: return message("请先绑定水表")
         val account = auth ?: return
         if (active || unknown) return
+        io { store.invalidateBalance() }
         // 先落盘，再发命令。
         io { store.pending(true, account.phone) }
         unknown = true
@@ -439,7 +451,8 @@ class ShowerController(
                     confirming = false
                     message = "已关水并完成结算"
                     isError = false
-                    runCatching { balance = io { api.balance(account) } }
+                    runCatching { balance = io { api.balance(account).also { store.saveBalance(account, it) } } }
+                    balanceUpdatedAt = store.balanceUpdatedAt()
                 }
                 BleInspection.Running -> throw IOException("设备仍在出水，请靠近后重试")
                 is BleInspection.Pending -> throw IOException(result.message)
@@ -486,6 +499,7 @@ class ShowerController(
         if (!closed) throw IOException("关水请求已受理，状态尚未更新，请查看设备后刷新")
         message = "已结束用水"
         isError = false
+        io { store.invalidateBalance() }
     }
 
     /** 只观察、限时；取消绝不等于成功。 */

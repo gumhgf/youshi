@@ -89,7 +89,9 @@ internal class CampusDashboardState(
                     val next = withContext(Dispatchers.IO) { readSnapshot() }
                     snapshot = next
                     loadFailed = false
-                    if (refreshShower && next.showerConnected) refresh(CampusService.Shower)
+                    if (refreshShower && next.showerConnected && ShowerStore(context).shouldRefreshBalance()) {
+                        refresh(CampusService.Shower)
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -110,10 +112,13 @@ internal class CampusDashboardState(
                 withContext(Dispatchers.IO) {
                     when (service) {
                         CampusService.Shower -> {
-                            val auth = ShowerStore(context).auth() ?: error("请先登录洗澡账号")
+                            val store = ShowerStore(context)
+                            val auth = store.auth() ?: error("请先登录洗澡账号")
+                            store.markBalanceAttempt()
                             val balance = ShowerApi().balance(auth)
+                            store.saveBalance(auth, balance)
                             withContext(Dispatchers.Main) {
-                                if (auth.phone == showerAccount) {
+                                if (auth.phone == showerAccount && store.auth()?.accountId == auth.accountId) {
                                     showerAmount = balance.amount
                                     showerUpdatedAt = System.currentTimeMillis()
                                 }
@@ -161,6 +166,8 @@ internal class CampusDashboardState(
         val latest = EduGradeRepo.snapshots(context).maxByOrNull { it.fetchedAt }
         val shower = ShowerStore(context)
         val account = shower.auth()?.phone
+        val cachedBalance = shower.cachedBalance()
+        val balanceAt = shower.balanceUpdatedAt()
         withContext(Dispatchers.Main) {
             if (account != showerAccount) {
                 showerAccount = account
@@ -168,6 +175,8 @@ internal class CampusDashboardState(
                 showerUpdatedAt = 0L
                 failed = failed - CampusService.Shower
             }
+            showerAmount = cachedBalance?.amount
+            showerUpdatedAt = balanceAt
         }
         val dorm = DormPowerStore(context)
         val source = PowerCardPrefs.heroSource()
@@ -199,15 +208,15 @@ internal class CampusDashboardState(
 }
 
 @Composable
-internal fun rememberCampusDashboardState(visible: Boolean): CampusDashboardState {
+internal fun rememberCampusDashboardState(visible: Boolean, lifeVisible: Boolean): CampusDashboardState {
     val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val state = remember(context, scope) { CampusDashboardState(context, scope) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(visible) {
+    LaunchedEffect(visible, lifeVisible) {
         if (visible) {
             UserProfile.load(context)
-            state.reload(refreshShower = true)
+            state.reload(refreshShower = lifeVisible)
         }
     }
     DisposableEffect(lifecycle, visible) {
@@ -221,6 +230,12 @@ internal fun rememberCampusDashboardState(visible: Boolean): CampusDashboardStat
         val stores = listOf("power_card_prefs", "power_cache").map { AppStorage.store(it) }
         val subscriptions = stores.map { store -> store to store.registerListener { state.reload() } }
         onDispose { subscriptions.forEach { (store, subscription) -> store.unregisterListener(subscription) } }
+    }
+    DisposableEffect(context, state) {
+        val preferences = context.getSharedPreferences("shower_account", Context.MODE_PRIVATE)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> state.reload() }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     return state
 }

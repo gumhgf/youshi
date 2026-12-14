@@ -87,6 +87,14 @@ object PowerCache {
 
     fun writeAc(kwh: Double?) = write(K_AC_VALUE, K_AC_AT, kwh)
 
+    fun clearDorm() {
+        prefs().edit { remove(K_DORM_VALUE); remove(K_DORM_AT); remove(K_DORM_SERIES) }
+    }
+
+    fun clearAc() {
+        prefs().edit { remove(K_AC_VALUE); remove(K_AC_AT); remove(K_AC_SERIES); remove(K_AC_SERIES_AT) }
+    }
+
     private fun read(valueKey: String, atKey: String): CachedPower? {
         val p = prefs()
         val at = p.getLong(atKey, 0L)
@@ -130,8 +138,10 @@ object PowerCache {
     fun acSeriesAt(): Long = prefs().getLong(K_AC_SERIES_AT, 0L)
 
     /** 缓存是否仍在有效期内（按分钟档位）。 */
-    fun isFresh(atMillis: Long, ttlMinutes: Int): Boolean =
-        System.currentTimeMillis() - atMillis < ttlMinutes * 60_000L
+    fun isFresh(atMillis: Long, ttlMinutes: Int): Boolean {
+        val now = System.currentTimeMillis()
+        return atMillis > 0 && now >= atMillis && now - atMillis < ttlMinutes * 60_000L
+    }
 
     /** 缓存时间展示（MM-dd HH:mm）。 */
     fun formatTime(atMillis: Long): String =

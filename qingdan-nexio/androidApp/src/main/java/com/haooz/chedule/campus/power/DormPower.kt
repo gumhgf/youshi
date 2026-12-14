@@ -3,6 +3,7 @@
 package com.haooz.chedule.campus.power
 
 import android.content.Context
+import com.google.gson.Gson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -428,6 +429,25 @@ class DormPowerStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val samplePrefs =
         context.applicationContext.getSharedPreferences(SAMPLES_PREFS, Context.MODE_PRIVATE)
+    private val dashboardPrefs = context.applicationContext.getSharedPreferences("dorm_dashboard_cache", Context.MODE_PRIVATE)
+
+    fun cachedDashboard(month: String): DormDashboard? = runCatching {
+        val config = loadConfig() ?: return null
+        val meter = config.meters.getOrNull(config.selectedIndex) ?: return null
+        val raw = dashboardPrefs.getString("$meter:$month", null) ?: return null
+        Gson().fromJson(raw, DormDashboard::class.java)
+    }.getOrNull()
+
+    fun saveDashboard(month: String, dashboard: DormDashboard) {
+        dashboardPrefs.edit().putString("${dashboard.reading.comAddress}:$month", Gson().toJson(dashboard))
+            .putLong("${dashboard.reading.comAddress}:$month:at", System.currentTimeMillis()).apply()
+    }
+
+    fun dashboardUpdatedAt(month: String): Long {
+        val config = loadConfig() ?: return 0L
+        val meter = config.meters.getOrNull(config.selectedIndex) ?: return 0L
+        return dashboardPrefs.getLong("$meter:$month:at", 0L)
+    }
 
     /** 低余额阈值（元），默认 5f。 */
     var lowThresholdYuan: Float
@@ -506,6 +526,7 @@ class DormPowerRepository(context: Context) {
             val meter = cfg.meters.getOrNull(cfg.selectedIndex) ?: cfg.meters.firstOrNull()
                 ?: throw IOException("电表号为空")
             val dashboard = api.loadMeter(meter, month)
+            store.saveDashboard(month, dashboard)
             dashboard.reading.balanceYuan?.let { store.appendSample(LocalDate.now().toEpochDay(), it) }
             dashboard
         }

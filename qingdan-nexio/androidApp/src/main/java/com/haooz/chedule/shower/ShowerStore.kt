@@ -1,6 +1,7 @@
 package com.haooz.chedule.shower
 
 import android.content.Context
+import com.haooz.chedule.data.CampusRefreshPolicy
 import com.haooz.chedule.shower.ble.BleSession
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,6 +33,37 @@ class ShowerStore(context: Context) {
 
     fun phone(): String = prefs.getString(K_PHONE, "").orEmpty()
 
+    fun cachedBalance(): ShowerBalance? {
+        val account = auth() ?: return null
+        return runCatching {
+            val payload = prefs.getString("balance_cache", null)
+                ?.let { ShowerCrypto.decrypt(it) }?.let(::JSONObject) ?: return null
+            if (payload.optString("account") != account.accountId) return null
+            ShowerBalance(payload.getString("amount"), payload.optString("source"))
+        }.getOrNull()
+    }
+
+    fun balanceUpdatedAt(): Long = if (cachedBalance() != null) prefs.getLong("balance_updated_at", 0L) else 0L
+
+    fun shouldRefreshBalance(now: Long = System.currentTimeMillis()): Boolean =
+        CampusRefreshPolicy.shouldRefreshBalance(now, balanceUpdatedAt(), prefs.getLong("balance_attempt_at", 0L))
+
+    fun markBalanceAttempt() {
+        prefs.edit().putLong("balance_attempt_at", System.currentTimeMillis()).apply()
+    }
+
+    fun saveBalance(account: ShowerAuth, balance: ShowerBalance) {
+        if (auth()?.accountId != account.accountId) return
+        val payload = JSONObject().put("account", account.accountId)
+            .put("amount", balance.amount).put("source", balance.source)
+        check(prefs.edit().putString("balance_cache", ShowerCrypto.encrypt(payload.toString()))
+            .putLong("balance_updated_at", System.currentTimeMillis()).commit()) { "余额缓存保存失败" }
+    }
+
+    fun invalidateBalance() {
+        prefs.edit().remove("balance_updated_at").remove("balance_attempt_at").apply()
+    }
+
     fun login(auth: ShowerAuth) {
         // 正在用水时不允许换成别的账号——结算要用开水时那个账号的凭据。
         check(!(pending() || bleSession() != null) || controllingPhone() == auth.phone) {
@@ -40,7 +72,10 @@ class ShowerStore(context: Context) {
         val editor = prefs.edit()
             .putString(K_AUTH, ShowerCrypto.encrypt(auth.json().toString()))
             .putString(K_PHONE, auth.phone)
-        if (phone() != auth.phone) editor.remove(K_DEVICES).remove(K_SELECTED)
+        if (phone() != auth.phone || this.auth()?.accountId != auth.accountId) {
+            editor.remove(K_DEVICES).remove(K_SELECTED).remove("balance_cache")
+                .remove("balance_updated_at").remove("balance_attempt_at")
+        }
         check(editor.commit()) { "登录信息保存失败" }
     }
 
@@ -54,6 +89,7 @@ class ShowerStore(context: Context) {
             prefs.edit().remove(K_AUTH).remove(K_PHONE).remove(K_DEVICES).remove(K_SELECTED)
                 .remove(K_PENDING).remove(K_CONTROL_PHONE).remove(K_BLE_SESSION).commit(),
         ) { "退出账户失败" }
+        prefs.edit().remove("balance_cache").remove("balance_updated_at").remove("balance_attempt_at").apply()
     }
 
     // ── 设备 ──────────────────────────────────────────────

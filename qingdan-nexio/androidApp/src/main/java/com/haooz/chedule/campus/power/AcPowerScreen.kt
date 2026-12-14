@@ -39,9 +39,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.haooz.chedule.campus.CampusTextAction
+import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.icon.MinimalIcons
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.chedule.ui.components.PowerCache
@@ -50,7 +51,6 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.chedule.qingdan.QingdanWidthLimited
 import com.haooz.chedule.qingdan.qingdanDocPadding
 import com.haooz.chedule.qingdan.qingdanDocScroll
-import com.haooz.chedule.ui.components.CampusStatusCard
 import com.haooz.chedule.ui.components.DocumentPageScaffold
 import com.haooz.chedule.ui.components.charts.TrendChart
 import com.haooz.chedule.ui.components.charts.TrendChartKind
@@ -63,8 +63,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-/** 空调电费估价单价（元/度）。 */
-private const val PRICE_PER_KWH = 0.54
 
 /** 线型设置：映射到 [TrendChartKind]。 */
 internal enum class AcLineKind(val title: String, val chartKind: TrendChartKind) {
@@ -83,11 +81,8 @@ internal enum class AcPairing(val title: String) {
 /**
  * 校园服务 · 空调电费（管理源 guanliyuan.vip）。
  *
- * 结构（层级定死）：设备切换 → 英雄卡（剩余电量 62sp 等宽）→ 图表卡（时/日/月/年 + 线型 + 搭配）
- * → 记录列表（今日/本月概览、充值记录、未支付角标）。
- *
- * 请求克制：进页面一次性拉齐（登录 + 设备 + 详情 + 状态 + 当日走势 + 充值记录 ≤ 6 次），
- * 切换设备 / 粒度才补拉，**不轮询**。
+ * 余额与设备状态优先；趋势默认按日，图表设置收进弹层，账户管理放在页底。
+ * 完整快照按账户和设备隔离缓存；用户手动刷新绕过缓存，不轮询。
  *
  * 安全：openid 以 Keystore AES-GCM 加密存于 `ac_power_secure`，明文不落盘。
  * 支付未接入：充值只留「去充值」入口（TODO）。
@@ -122,116 +117,66 @@ fun AcPowerScreen(onBack: () -> Unit) {
         QingdanWidthLimited {
             LazyColumn(
                 Modifier.qingdanDocScroll(scrollBehavior),
-                contentPadding = qingdanDocPadding(hasSmallTitle = true),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = qingdanDocPadding(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                ctrl.message?.let { msg ->
+                if (ctrl.openidBound) {
                     item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                        ) {
-                            Text(
-                                msg,
-                                fontSize = 13.sp,
-                                color = if (ctrl.isError) scheme.error else scheme.onSurface,
-                            )
-                        }
-                    }
-                }
-
-                if (!ctrl.openidBound) {
-                    item { SmallTitle("绑定账号") }
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(
-                                    "空调电费使用「管理源」平台的 openid 登录（在管理源小程序里可找到）。" +
-                                        "openid 会加密保存在本机、不进备份包。",
-                                    fontSize = 12.sp,
-                                    color = scheme.onSurfaceVariant,
-                                )
-                                AcButton(text = "输入 openid 绑定", enabled = true) { bindOpen = true }
-                            }
-                        }
-                    }
-                } else {
-                    // ── 顶部设备切换 ─────────────────────────────────────
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                            ArrowPreference(
-                                title = "当前设备",
-                                summary = ctrl.selectedDevice?.deviceName
-                                    ?.takeIf { it.isNotBlank() }
-                                    ?: if (ctrl.busy) "加载中…" else "点击选择设备",
-                                onClick = { deviceOpen = true },
-                            )
-                            Box(
-                                Modifier.fillMaxWidth().height(1.dp)
-                                    .background(scheme.dividerLine),
-                            )
-                            ArrowPreference(
-                                title = "更换账号",
-                                summary = "重新输入 openid",
-                                onClick = { ctrl.unbind() },
-                            )
-                        }
-                    }
-
-                    // ── 英雄卡：剩余电量 ─────────────────────────────────
-                    item {
-                        CampusStatusCard(
-                            icon = MinimalIcons.Campus,
-                            title = "剩余电量",
-                            heroValue = fmt(ctrl.remainKwh),
-                            heroUnit = "kWh",
-                            heroSize = 62.sp,
-                            status = "≈¥${fmt(ctrl.remainCost)}（估算，按 0.54 元/度）",
-                            detail = ctrl.selectedDevice?.let { d ->
-                                buildString {
-                                    append(d.deviceName)
-                                    if (d.deviceNumber.isNotBlank()) append(" · ").append(d.deviceNumber)
-                                    append(if (d.online) " · 在线" else " · 离线")
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
+                        PowerBalanceCard(
+                            source = "管理源", title = "剩余电量", value = fmt(ctrl.remainKwh), unit = "kWh",
+                            description = ctrl.selectedDevice?.deviceName?.takeIf { it.isNotBlank() }
+                                ?: if (ctrl.busy) "正在读取设备…" else "尚未选择设备",
+                            status = ctrl.updatedAt.takeIf { it > 0 }?.let { "更新于 ${PowerCache.formatTime(it)}" } ?: "等待首次查询",
+                            loading = ctrl.busy, onRefresh = { ctrl.reloadAll() },
+                            deviceAction = "切换设备", onDevice = { deviceOpen = true },
                         )
                     }
-
-                    // ── 图表卡 ───────────────────────────────────────────
-                    item { SmallTitle("用量走势") }
-                    item {
-                        ChartCard(ctrl = ctrl, backdrop = backdrop)
+                    ctrl.message?.let { msg ->
+                        item { Card(insideMargin = PaddingValues(16.dp)) {
+                            Text(msg, fontSize = 13.sp, color = if (ctrl.isError) scheme.error else scheme.onSurfaceVariant)
+                        } }
                     }
-
-                    // ── 记录：今日 / 本月概览 ────────────────────────────
-                    item { SmallTitle("今日 · 本月") }
                     item {
-                        Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(18.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 MetricCell("今日用电", "${fmt(ctrl.details?.dayConsume)} kWh", Modifier.weight(1f))
                                 MetricCell("本月用电", "${fmt(ctrl.details?.monthConsume)} kWh", Modifier.weight(1f))
                             }
                         }
                     }
-
-                    // ── 记录：充值记录 ───────────────────────────────────
+                    item { ChartCard(ctrl = ctrl, backdrop = backdrop) }
                     item {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                "充值记录",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = scheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("充值记录", fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                                color = scheme.onSurface, modifier = Modifier.weight(1f))
                             if (ctrl.rechargePage.hasUnpaid) UnpaidBadge()
                         }
                     }
-                    item { RechargeCard(ctrl.rechargePage, onRecharge = { ctrl.notify("请前往微信「管理源」小程序完成充值（跳转待接入）") }) }
+                    item { RechargeCard(ctrl.rechargePage, onRecharge = { ctrl.notify("请前往微信「管理源」小程序完成充值") }) }
+                } else {
+                    item {
+                        Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(20.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("连接空调电表", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                                Text("数据来源：管理源。连接后查看剩余电量、用电走势与充值记录。账户信息仅加密保存在本机。",
+                                    fontSize = 13.sp, color = scheme.onSurfaceVariant)
+                                AcButton("连接账户", enabled = !ctrl.busy) { bindOpen = true }
+                                ctrl.message?.let { Text(it, fontSize = 12.sp, color = scheme.error) }
+                            }
+                        }
+                    }
+                }
+                item { SmallTitle("账户与设备") }
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        ArrowPreference(title = if (ctrl.openidBound) "更换管理源账户" else "账户连接",
+                            summary = if (ctrl.openidBound) "验证成功后才替换当前账户" else "未连接",
+                            onClick = { if (!ctrl.busy) bindOpen = true })
+                        if (ctrl.openidBound) {
+                            ArrowPreference(title = "电表设备", summary = ctrl.selectedDevice?.deviceName ?: "未选设备",
+                                onClick = { if (!ctrl.busy) deviceOpen = true })
+                        }
+                    }
                 }
             }
         }
@@ -245,44 +190,38 @@ fun AcPowerScreen(onBack: () -> Unit) {
 @Composable
 private fun ChartCard(ctrl: AcPowerController, backdrop: GlassBackdrop) {
     val scheme = NexioTheme.colorScheme
-    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            // 四粒度
+    var settingsOpen by remember { mutableStateOf(false) }
+    if (settingsOpen) {
+        Dialog(onDismissRequest = { settingsOpen = false }) {
+            Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(20.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text("图表设置", fontSize = 20.sp, color = scheme.onSurface)
+                    Text("线型", fontSize = 13.sp, color = scheme.onSurfaceVariant)
+                    SegmentedControl(options = AcLineKind.entries.map { it.title }, selectedIndex = ctrl.lineKind.ordinal,
+                        onSelect = { ctrl.lineKind = AcLineKind.entries[it] }, backdrop = backdrop)
+                    Text("显示内容", fontSize = 13.sp, color = scheme.onSurfaceVariant)
+                    AcPairing.entries.forEach { pairing ->
+                        ArrowPreference(title = (if (ctrl.pairing == pairing) "✓  " else "") + pairing.title,
+                            onClick = { ctrl.pairing = pairing })
+                    }
+                    CampusTextAction("完成") { settingsOpen = false }
+                }
+            }
+        }
+    }
+    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(18.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("用电走势", fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                    color = scheme.onSurface, modifier = Modifier.weight(1f))
+                CampusTextAction("图表设置") { settingsOpen = true }
+            }
             SegmentedControl(
-                options = AcGranularity.values().map { it.title },
-                selectedIndex = ctrl.granularity.ordinal,
-                onSelect = { ctrl.selectGranularity(AcGranularity.values()[it]) },
-                backdrop = backdrop,
-                modifier = Modifier.fillMaxWidth(),
-                containerHeight = 32.dp,
+                options = AcGranularity.entries.map { it.title }, selectedIndex = ctrl.granularity.ordinal,
+                onSelect = { ctrl.selectGranularity(AcGranularity.entries[it]) }, backdrop = backdrop,
+                modifier = Modifier.fillMaxWidth(), containerHeight = 36.dp,
             )
-            // 线型
-            SettingRow {
-                Text("线型", fontSize = 12.sp, color = scheme.onSurfaceVariant, modifier = Modifier.width(48.dp))
-                SegmentedControl(
-                    options = AcLineKind.values().map { it.title },
-                    selectedIndex = ctrl.lineKind.ordinal,
-                    onSelect = { ctrl.lineKind = AcLineKind.values()[it] },
-                    backdrop = backdrop,
-                    modifier = Modifier.weight(1f),
-                    containerHeight = 30.dp,
-                )
-            }
-            // 搭配
-            SettingRow {
-                Text("搭配", fontSize = 12.sp, color = scheme.onSurfaceVariant, modifier = Modifier.width(48.dp))
-                SegmentedControl(
-                    options = AcPairing.values().map { it.title },
-                    selectedIndex = ctrl.pairing.ordinal,
-                    onSelect = { ctrl.pairing = AcPairing.values()[it] },
-                    backdrop = backdrop,
-                    modifier = Modifier.weight(1f),
-                    containerHeight = 30.dp,
-                )
-            }
-
-            Spacer(Modifier.height(2.dp))
-
+            Text("${ctrl.lineKind.title} · ${ctrl.pairing.title} · kWh", fontSize = 11.sp, color = scheme.onSurfaceVariant)
             if (ctrl.usage.isEmpty()) {
                 Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
                     Text(
@@ -337,16 +276,6 @@ private fun ChartCard(ctrl: AcPowerController, backdrop: GlassBackdrop) {
             }
         }
     }
-}
-
-@Composable
-private fun SettingRow(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        content = content,
-    )
 }
 
 /** 前缀和：由真实用量推导累计，不引入任何假数据。 */
@@ -629,20 +558,8 @@ private fun AcPill(
 
 @Composable
 private fun AcButton(text: String, enabled: Boolean, onClick: () -> Unit) {
-    val scheme = NexioTheme.colorScheme
-    Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .background(if (enabled) scheme.primary else scheme.surfaceContainerHigh)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text,
-            color = if (enabled) scheme.onPrimary else scheme.onSurfaceVariant,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-        )
+    Button(onClick = onClick, modifier = Modifier.fillMaxWidth(), enabled = enabled) {
+        Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -656,191 +573,187 @@ private fun AcButton(text: String, enabled: Boolean, onClick: () -> Unit) {
  * 请求预算：首次进入 `devices + details + state + usage(Hour) + recharges`（+必要时 login）≤ 6 次；
  * 切换设备 3 次、切换粒度 1 次（年 3 次）。不轮询、不自动刷新。
  */
+internal data class AcDashboardCache(
+    val accountStamp: String,
+    val selectedId: String,
+    val devices: List<AcDevice>,
+    val details: AcDeviceDetails?,
+    val state: AcState?,
+    val granularity: AcGranularity,
+    val usage: List<AcUsagePoint>,
+    val recharges: AcRechargePage,
+    val updatedAt: Long,
+)
+
 internal class AcPowerController(private val context: Context, private val scope: CoroutineScope) {
     private val store = AcPowerStore(context)
     private val api = AcPowerApi(store)
-
     var openidBound by mutableStateOf(store.hasOpenid()); private set
     var busy by mutableStateOf(false); private set
     var message by mutableStateOf<String?>(null); private set
     var isError by mutableStateOf(false); private set
-
     var devices by mutableStateOf<List<AcDevice>>(emptyList()); private set
     var selectedId by mutableStateOf(store.selectedDeviceId()); private set
     var details by mutableStateOf<AcDeviceDetails?>(null); private set
     var state by mutableStateOf<AcState?>(null); private set
-    var granularity by mutableStateOf(AcGranularity.Hour); private set
+    var granularity by mutableStateOf(AcGranularity.Day); private set
     var usage by mutableStateOf<List<AcUsagePoint>>(emptyList()); private set
     var rechargePage by mutableStateOf(AcRechargePage(emptyList())); private set
-
+    var updatedAt by mutableStateOf(0L); private set
     var lineKind by mutableStateOf(AcLineKind.Smooth)
     var pairing by mutableStateOf(AcPairing.OnlyUsage)
-
     private var opened = false
-
-    val selectedDevice: AcDevice?
-        get() = devices.firstOrNull { it.deviceId == selectedId } ?: devices.firstOrNull()
-    /** 缓存命中的剩余电量（state 未拉取时先用它显示，避免空白）。 */
-    var remainCached by mutableStateOf<Double?>(null); private set
-    val remainKwh: Double? get() = state?.remainKwh ?: remainCached
-    val remainCost: Double? get() = remainKwh?.let { it * PRICE_PER_KWH }
+    val selectedDevice: AcDevice? get() = devices.firstOrNull { it.deviceId == selectedId }
+    val remainKwh: Double? get() = state?.remainKwh
 
     fun openOnce() {
         if (opened) return
         opened = true
         if (!openidBound) return
-        // 缓存新鲜（四档时长，默认 5 分钟）就不再打接口；手动「刷新」绕缓存。
-        val cached = runCatching { PowerCache.readAc() }.getOrNull()
-        val ttl = runCatching { PowerCardPrefs.ttlMinutes() }.getOrDefault(5)
-        if (cached != null && PowerCache.isFresh(cached.atMillis, ttl)) {
-            remainCached = cached.value
-            return
+        val cache = store.cachedDashboard()
+        if (cache != null) {
+            devices = cache.devices
+            details = cache.details
+            state = cache.state
+            granularity = cache.granularity
+            usage = cache.usage
+            rechargePage = cache.recharges
+            updatedAt = cache.updatedAt
         }
-        reloadAll()
+        if (cache == null || !PowerCache.isFresh(cache.updatedAt, PowerCardPrefs.ttlMinutes())) reloadAll()
     }
 
     fun reloadAll() {
-        if (!openidBound) return
-        action {
-            val list = io { api.devices() }
-            devices = list
-            if (list.none { it.deviceId == selectedId }) {
-                selectedId = list.firstOrNull()?.deviceId.orEmpty().also { store.saveSelectedDeviceId(it) }
-            }
-            val id = selectedId
-            if (id.isNotBlank()) {
-                details = io { api.details(id) }
-                state = io { api.state(id) }
-                // 0.7.3：写剩余电量缓存（失败不置空，保留上一次）
-                PowerCache.writeAc(state?.remainKwh)
-                usage = io { api.usage(granularity, id) }
-                // 0.7.3：日粒度序列落缓存，校园页英雄卡直接画折线（数据来自真实接口，不需本地积累）
-                if (granularity == AcGranularity.Day) {
-                    PowerCache.writeAcSeries(usage.takeLast(14).map { it.value.toFloat() })
-                } else {
-                    // 首屏默认「时」粒度时，也要为校园页卡片准备日用量序列（多 1 次请求）
-                    runCatching {
-                        val daily = io { api.usage(AcGranularity.Day, id) }
-                        PowerCache.writeAcSeries(daily.takeLast(14).map { it.value.toFloat() })
-                    }
-                }
-            } else {
-                details = null; state = null; usage = emptyList()
-            }
+        if (openidBound) action { loadAll() }
+    }
+
+    private suspend fun loadAll() {
+        val list = io { api.devices() }
+        devices = list
+        val nextId = selectedId.takeIf { id -> list.any { it.deviceId == id } } ?: list.firstOrNull()?.deviceId.orEmpty()
+        if (nextId != selectedId) {
+            clearDeviceData()
+            PowerCache.clearAc()
+        }
+        selectedId = nextId
+        store.saveSelectedDeviceId(nextId)
+        if (nextId.isBlank()) {
+            clearDeviceData()
+            notify("此账户暂无可用电表，请在管理源确认设备绑定")
+        } else {
+            loadDevice(nextId)
+        }
+        try {
             rechargePage = io { api.recharges() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            notifyError("充值记录未能读取，其他数据已保留")
+        }
+        saveCache()
+    }
+
+    private suspend fun loadDevice(id: String) {
+        state = io { api.state(id) }
+        updatedAt = System.currentTimeMillis()
+        PowerCache.writeAc(state?.remainKwh)
+        try {
+            details = io { api.details(id) }
+            usage = io { api.usage(granularity, id) }
+            if (granularity == AcGranularity.Day) PowerCache.writeAcSeries(usage.takeLast(14).map { it.value.toFloat() })
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            notifyError("电量已更新，部分用量明细读取失败；可手动重试")
         }
     }
 
     fun selectDevice(id: String) {
-        if (!openidBound || id == selectedId) return
+        if (busy || !openidBound || id == selectedId || devices.none { it.deviceId == id }) return
         selectedId = id
         store.saveSelectedDeviceId(id)
-        details = null; state = null; usage = emptyList()
+        PowerCache.clearAc()
+        clearDeviceData()
+        action { loadDevice(id); saveCache() }
+    }
+
+    fun selectGranularity(next: AcGranularity) {
+        if (busy || next == granularity || !openidBound || selectedId.isBlank()) return
         action {
-            details = io { api.details(id) }
-            state = io { api.state(id) }
-            usage = io { api.usage(granularity, id) }
+            val nextUsage = io { api.usage(next, selectedId) }
+            granularity = next
+            usage = nextUsage
+            if (next == AcGranularity.Day) PowerCache.writeAcSeries(nextUsage.takeLast(14).map { it.value.toFloat() })
+            saveCache()
         }
     }
 
-    fun selectGranularity(g: AcGranularity) {
-        if (g == granularity) return
-        granularity = g
-        val id = selectedId
-        if (!openidBound || id.isBlank()) return
-        action { usage = io { api.usage(g, id) } }
-    }
-
-    /**
-     * 绑定 openid（0.7.3）：**先试登录，成功才写 Keystore**。
-     * 失败时给明确原因，且不留下任何凭据（避免「存了个错的 openid 一直报无效」）。
-     */
     fun bindOpenid(raw: String) {
-        val v = extractOpenid(raw)
-        if (v.isBlank()) { notifyError("没找到 openid，请粘贴带 openid= 的链接或直接填写"); return }
+        val candidate = extractOpenid(raw)
+        if (candidate.isBlank()) { notifyError("请填写 openid 或包含 openid 的链接"); return }
         action {
-            // 临时写入用于校验；失败立即清除
-            if (!store.saveOpenid(v)) { notifyError("openid 保存失败（Keystore 不可用）"); return@action }
+            val previous = store.openid()
+            if (!io { store.saveOpenid(candidate) }) { notifyError("账户保存失败"); return@action }
             store.clearToken()
             try {
-                api.login()
-            } catch (e: Exception) {
-                store.clearOpenid()
+                io { api.login() }
+            } catch (failure: Exception) {
+                if (previous.isBlank()) store.clearOpenid() else store.saveOpenid(previous)
                 store.clearToken()
-                openidBound = false
-                notifyError(
-                    when (e) {
-                        is AcPowerLoginRequired -> "openid 无效或该账号不可用，请重新复制链接"
-                        is java.net.UnknownHostException -> "无法连接空调电费服务，请检查网络后重试"
-                        is java.net.SocketTimeoutException -> "连接超时，请稍后重试"
-                        else -> e.message?.takeIf { it.isNotBlank() } ?: "校验失败，请重试"
-                    },
-                )
+                openidBound = previous.isNotBlank()
+                if (failure is CancellationException) throw failure
+                notifyError("新账户验证失败，原账户保持不变；请检查网络和绑定信息")
                 return@action
             }
             openidBound = true
-            notify("openid 已绑定 " + maskOpenid(v))
-            reloadAll()
+            PowerCache.clearAc()
+            devices = emptyList()
+            selectedId = ""
+            store.saveSelectedDeviceId("")
+            rechargePage = AcRechargePage(emptyList())
+            clearDeviceData()
+            loadAll()
         }
     }
 
-    fun unbind() {
-        store.clearOpenid()
-        openidBound = false
-        devices = emptyList(); details = null; state = null; usage = emptyList()
-        rechargePage = AcRechargePage(emptyList())
-        clearMessage()
+    private fun clearDeviceData() {
+        details = null
+        state = null
+        usage = emptyList()
+        updatedAt = 0L
     }
 
-    fun notify(text: String) {
-        message = text
-        isError = false
+    private suspend fun saveCache() {
+        if (selectedId.isBlank() || state == null || isError) return
+        val cache = AcDashboardCache(store.accountStamp(), selectedId, devices, details, state, granularity, usage, rechargePage, updatedAt)
+        io { store.saveDashboard(cache) }
     }
 
-    fun clearMessage() {
-        message = null
-        isError = false
-    }
-
-    private fun notifyError(text: String) {
-        message = text
-        isError = true
-    }
-
+    fun notify(text: String) { message = text; isError = false }
+    private fun notifyError(text: String) { message = text; isError = true }
     private fun action(block: suspend () -> Unit) {
         if (busy) return
         busy = true
-        clearMessage()
+        message = null
+        isError = false
         scope.launch {
             try {
                 block()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                handle(e)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                when (failure) {
+                    is AcPowerLoginRequired, is AcPowerSessionExpired -> notifyError("账户验证失败，请在页面底部重新连接账户")
+                    is java.net.UnknownHostException -> notifyError("无法连接管理源，请检查网络；已保留本地数据")
+                    is java.net.SocketTimeoutException -> notifyError("连接超时，已保留上次数据")
+                    else -> notifyError("读取失败，请稍后重试")
+                }
             } finally {
                 busy = false
             }
         }
     }
-
-    private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
-
-    private fun handle(e: Exception) {
-        when (e) {
-            is AcPowerLoginRequired -> {
-                openidBound = false
-                notifyError("openid 无效或已过期，请重新绑定")
-            }
-            is AcPowerSessionExpired -> {
-                openidBound = false
-                notifyError("登录已失效，请重新绑定")
-            }
-            is java.net.UnknownHostException -> notifyError("无法连接空调电费服务，请检查网络")
-            is java.net.SocketTimeoutException -> notifyError("连接超时，请稍后重试")
-            else -> notifyError(e.message ?: "操作失败，请重试")
-        }
-    }
+    private suspend fun <Result> io(block: () -> Result): Result = withContext(Dispatchers.IO) { block() }
 }
 
 // ────────────────────────────────────────────────────────────────────────────
