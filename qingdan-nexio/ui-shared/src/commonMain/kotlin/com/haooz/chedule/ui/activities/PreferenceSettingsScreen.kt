@@ -408,23 +408,6 @@ fun PreferenceSettingsScreen(
                                     }
                                 )
                             }
-                            // ── 0.7.0 校园相关开关（键在 app_preferences，与校园页/工具面板同源）──
-                            var heroAutoplay by remember {
-                                mutableStateOf(
-                                    AppStorage.store("app_preferences")
-                                        .getBoolean("campus_hero_autoplay", false)
-                                )
-                            }
-                            SwitchPreference(
-                                title = "英雄卡自动轮播",
-                                summary = "校园页顶部卡片自动翻页（默认关）",
-                                checked = heroAutoplay,
-                                onCheckedChange = { on ->
-                                    heroAutoplay = on
-                                    AppStorage.store("app_preferences")
-                                        .edit { putBoolean("campus_hero_autoplay", on) }
-                                },
-                            )
                             var toolPanel by remember {
                                 mutableStateOf(
                                     AppStorage.store("app_preferences")
@@ -470,6 +453,14 @@ fun PreferenceSettingsScreen(
                                                 onClick = {
                                                     powerMode = "ac"
                                                     com.haooz.chedule.ui.components.PowerCardPrefs.setMode("ac")
+                                                },
+                                            ),
+                                            DropdownItem(
+                                                text = "隐藏概览（保留服务入口）",
+                                                selected = powerMode == "none",
+                                                onClick = {
+                                                    powerMode = "none"
+                                                    com.haooz.chedule.ui.components.PowerCardPrefs.setMode("none")
                                                 },
                                             ),
                                 )),

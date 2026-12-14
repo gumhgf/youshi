@@ -62,7 +62,7 @@ object PowerCardPrefs {
     fun modeLabel(mode: String): String = when (mode) {
         MODE_DORM -> "只显示宿舍电费"
         MODE_AC -> "只显示空调电费"
-        MODE_NONE -> "都不进卡组（只留瓷砖）"
+        MODE_NONE -> "隐藏概览（保留服务入口）"
         else -> "都显示"
     }
 }

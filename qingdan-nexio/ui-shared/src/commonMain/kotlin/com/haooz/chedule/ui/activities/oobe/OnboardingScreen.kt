@@ -133,7 +133,6 @@ private const val HOMEPAGE_TODAY = "今日"
 private const val HOMEPAGE_SCHEDULE = "课程表"
 
 /** 追加两个开关的持久化键（与校园页一致）。 */
-private const val KEY_HERO_AUTOPLAY = "campus_hero_autoplay"
 private const val KEY_TOOL_PANEL = "campus_tool_panel_enabled"
 
 /** 引导页正文配色：浅色渐变底，固定黑字。 */
@@ -200,7 +199,6 @@ internal class OobeSetupState(initialStep: Int = 0) {
     var defaultHomepage by mutableStateOf(repository.getDefaultHomepage())
     var materialLevel by mutableStateOf(AppMaterialSettings.level)
     var styleLevel by mutableStateOf(AppStyleSettings.style)
-    var heroAutoplay by mutableStateOf(appPrefs.getBoolean(KEY_HERO_AUTOPLAY, false))
     var toolPanelEnabled by mutableStateOf(appPrefs.getBoolean(KEY_TOOL_PANEL, true))
 
     /** 教务步骤结果（`loggedIn` 决定「继续」是否放行）。 */
@@ -727,8 +725,7 @@ private fun FinishStepContent(state: OobeSetupState) {
             } else {
                 "未绑定"
             },
-            preference = "${AppStyleSettings.labelOf(state.styleLevel)} · 自动轮播" +
-                if (state.heroAutoplay) "开" else "关",
+            preference = "${AppStyleSettings.labelOf(state.styleLevel)} · 校园工作台",
         )
         Spacer(Modifier.height(24.dp))
     }
@@ -926,15 +923,6 @@ private fun BasicSettingsCard(
             renderInRootScaffold = false,
             liquidGlassBackdrop = backdrop,
             dropdownColors = glassDropdownColors,
-        )
-        SwitchPreference(
-            title = "英雄卡自动轮播",
-            summary = "校园页顶部卡片自动翻页（默认关）",
-            checked = state.heroAutoplay,
-            onCheckedChange = {
-                state.heroAutoplay = it
-                appPrefs.edit { putBoolean(KEY_HERO_AUTOPLAY, it) }
-            },
         )
         SwitchPreference(
             title = "常用工具面板",

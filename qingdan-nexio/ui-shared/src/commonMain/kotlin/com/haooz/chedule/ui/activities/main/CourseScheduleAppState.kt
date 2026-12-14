@@ -264,7 +264,7 @@ class CourseScheduleAppState {
      */
     var qingdanTabContent: (@Composable (GlassBackdrop, Modifier) -> Unit)? = null
     /** 0.6.33 槽位：校园主 tab 页体，见 [CourseScheduleApp] 参数说明。 */
-    var campusTabContent: (@Composable (GlassBackdrop, Modifier) -> Unit)? = null
+    var campusTabContent: (@Composable (GlassBackdrop, Modifier, Boolean) -> Unit)? = null
     var updateController: UpdateController? = null
     var showUpdateSettings: Boolean = true
 

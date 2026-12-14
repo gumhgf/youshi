@@ -917,6 +917,7 @@ internal fun CourseScheduleAppMainContent(
                                                 campusTabContent?.invoke(
                                                     overlayGlassBackdrop,
                                                     Modifier,
+                                                    selectedTab == campusTabIndex,
                                                 )
                                             }
                                         }

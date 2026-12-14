@@ -843,6 +843,7 @@ fun TasksPage(
     /** 列表滚动状态外报（0.5.0）：宿主采样层重录谓词要知道清单页在滚，
      * 才能让清单内容层跟录（底栏玻璃采样不错位）；默认空实现。 */
     onListScrollInProgress: (Boolean) -> Unit = {},
+    onAddTask: (() -> Unit)? = null,
 ) {
     val scheme = NexioTheme.colorScheme
     val listById = remember(lists) { lists.associateBy { it.id } }
@@ -1569,11 +1570,38 @@ fun TasksPage(
             } else {
             if (visible.isEmpty()) {
                 item {
-                    Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 40.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                         Text(
-                            if (todayOnly) "今天没有任务" else "还没有任务，点右上角 + 新建一个",
-                            fontSize = 14.sp, color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                            when {
+                                todayOnly || listFilter == QdTimeView.TODAY -> "今天还没有安排任务"
+                                tagFilter.isNotEmpty() || courseFilter != null -> "当前筛选下没有任务"
+                                listFilter == QdAbandonedView.FILTER -> "没有已放弃的任务"
+                                else -> "这里还没有任务"
+                            },
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = scheme.onSurface,
                         )
+                        Text(
+                            if (tagFilter.isNotEmpty() || courseFilter != null) "可以调整左上角筛选条件，或记录新的待办。" else "把要做的事记下来，腾出一点脑内空间。",
+                            fontSize = 12.sp,
+                            color = scheme.onSurfaceVariantSummary,
+                        )
+                        if (onAddTask != null && listFilter != QdAbandonedView.FILTER) {
+                            Box(
+                                Modifier.clip(RoundedCornerShape(10.dp))
+                                    .background(scheme.surfaceContainerHigh)
+                                    .clickable(onClick = onAddTask)
+                                    .heightIn(min = 48.dp)
+                                    .padding(horizontal = 20.dp, vertical = 13.dp),
+                            ) {
+                                Text("＋ 添加任务", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = scheme.primary)
+                            }
+                        }
                     }
                 }
             }

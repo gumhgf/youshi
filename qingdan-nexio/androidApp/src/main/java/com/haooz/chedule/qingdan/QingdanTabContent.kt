@@ -492,6 +492,7 @@ fun QingdanTabContent(
                 }
             },
             onBatchVisibleIds = { batchVisibleIds = it },
+            onAddTask = { openEditor(null) },
         )
         }
         if (batchMode) {

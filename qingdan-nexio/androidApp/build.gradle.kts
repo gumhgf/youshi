@@ -28,8 +28,8 @@ android {
         applicationId = "com.yier.qingdan.nexio"
         minSdk = 26
         targetSdk = 37
-        versionCode = 80
-        versionName = "0.7.2"
+        versionCode = 81
+        versionName = "0.7.3-preview.1"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -201,5 +201,4 @@ tasks.configureEach {
         dependsOn("downloadEduIndex")
     }
 }
-
 

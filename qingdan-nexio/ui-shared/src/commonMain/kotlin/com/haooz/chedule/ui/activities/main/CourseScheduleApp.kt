@@ -177,7 +177,7 @@ fun CourseScheduleApp(
      * 0.6.33 槽位：校园主 tab 页体（pager 第 2 页）。参数同 [qingdanTabContent]。
      * 不传时该页渲染空白（其他宿主维持原行为）。
      */
-    campusTabContent: (@Composable (GlassBackdrop, Modifier) -> Unit)? = null,
+    campusTabContent: (@Composable (GlassBackdrop, Modifier, Boolean) -> Unit)? = null,
     updateController: UpdateController? = null,
     showUpdateSettings: Boolean = true,
 ) {

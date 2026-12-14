@@ -836,10 +836,11 @@ fun AndroidCourseScheduleApp(privacyConsented: Boolean) {
             )
         },
         // 0.6.33 校园页（pager 第 2 页）：入口聚合 + 占位，实现全部走既有路由。
-        campusTabContent = { hostBackdrop, recordModifier ->
+        campusTabContent = { hostBackdrop, recordModifier, visible ->
             CampusScreen(
                 hostBackdrop = hostBackdrop,
                 contentRecordModifier = recordModifier,
+                visible = visible,
             )
         },
         updateController = remember { AndroidUpdateController(context) },
