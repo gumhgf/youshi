@@ -2,25 +2,40 @@
 
 package com.haooz.chedule.express
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.theme.NexioTheme
@@ -29,16 +44,17 @@ import com.haooz.chedule.qingdan.qingdanDocScroll
 import com.haooz.chedule.ui.components.DocumentPageScaffold
 import com.haooz.chedule.ui.components.EmptyState
 import com.haooz.chedule.ui.components.text.miuix.Text
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * 快递 · 包裹页（骨架，默认落地页）。
+ * 快递 · 包裹页（节点 2：短信取件码 + 手动添加）。
  *
- * 结构（自上而下，与调研报告 §3.3.5 一致）：
- * 运单查询卡 → 三分段（待取 / 运输中 / 已签收）→ 分组列表。
+ * 结构（自上而下）：运单查询卡（占位待节点 7）→ 三分段 → 分组列表。
+ * 待取段混排两条来源：平台包裹（后续节点）与本机短信识别（本节点）。
  *
- * 本节点只立骨架：三个分段给真实空态；短信识别、手动添加、平台列表在后续节点填入。
- *
- * @param onExit 模块内返回一律退出模块。
+ * 短信口径：开关默认关，打开才申请 READ_SMS；拒绝则降级为手动粘贴，不重复弹窗。
  */
 @Composable
 fun ExpressParcelPage(
@@ -47,13 +63,76 @@ fun ExpressParcelPage(
 ) {
     val scheme = NexioTheme.colorScheme
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val repo = remember { ExpressRepository(context) }
 
     var segment by remember { mutableIntStateOf(0) }
-    val pending = remember { repo.pending() }
-    val picked = remember { repo.picked() }
+    var pending by remember { mutableStateOf(repo.pending()) }
+    var picked by remember { mutableStateOf(repo.picked()) }
+    var showAdd by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<ExpressPickup?>(null) }
+    var toast by remember { mutableStateOf<String?>(null) }
+    var smsEnabled by remember { mutableStateOf(ExpressPrefs.smsEnabled()) }
+    var smsDenied by remember { mutableStateOf(false) }
 
-    DocumentPageScaffold(title = "快递", onBack = onExit) { scrollBehavior, _ ->
+    fun reload() {
+        pending = repo.pending()
+        picked = repo.picked()
+    }
+
+    /** 扫一次短信并合并（已取状态不会被回退，tombstone 不复活）。 */
+    fun scanSms() {
+        if (!smsEnabled) return
+        scope.launch {
+            val added = withContext(Dispatchers.IO) {
+                val results = SmsReader.scan(context, ExpressPrefs.smsDays())
+                SmsReader.mergeInto(repo, results)
+            }
+            reload()
+            if (added > 0) toast = "识别到 $added 条新取件码"
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            ExpressPrefs.setSmsEnabled(true)
+            smsEnabled = true
+            smsDenied = false
+            scanSms()
+        } else {
+            // 拒绝：开关回弹关闭 + 说明，不重复弹窗骚扰
+            ExpressPrefs.setSmsEnabled(false)
+            smsEnabled = false
+            smsDenied = true
+        }
+    }
+
+    // 进页面：开关已开则扫一次（频率克制，仅页面进入时）
+    LaunchedEffect(Unit) {
+        if (smsEnabled && SmsReader.hasPermission(context)) scanSms()
+        if (ExpressPrefs.expireEnabled()) {
+            withContext(Dispatchers.IO) { repo.expireStale() }
+            reload()
+        }
+    }
+
+    DocumentPageScaffold(
+        title = "快递",
+        onBack = onExit,
+        endAction = { _, _, _ ->
+            Text(
+                text = "添加",
+                fontSize = 14.sp,
+                color = scheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { showAdd = true }
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        },
+    ) { scrollBehavior, _ ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -63,23 +142,37 @@ fun ExpressParcelPage(
         ) {
             Spacer(Modifier.height(8.dp))
 
-            // 运单号查询（骨架：输入框与按钮在节点 7 接查询链路）
-            Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "查运单",
-                        fontSize = 13.sp,
-                        color = scheme.onSurface,
-                    )
-                    Text(
-                        text = "输入运单号可查取件码。查询链路将在聚合节点接入。",
-                        fontSize = 11.sp,
-                        color = scheme.onSurfaceVariant,
-                    )
+            // 短信开关引导（未开启时置顶可见，是主路径的引导）
+            if (!smsEnabled) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    insideMargin = PaddingValues(14.dp),
+                    colors = CardDefaults.defaultColors(scheme.surfaceContainerHigh, scheme.onSurface),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = if (smsDenied) "短信权限被拒绝，可改用手动添加" else "从本机短信自动识别取件码",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = scheme.onSurface,
+                        )
+                        Text(
+                            text = "只读取短信正文提取取件码，不上传、不读取发件人和联系人；数据只存本机、不进备份。",
+                            fontSize = 11.sp,
+                            color = scheme.onSurfaceVariant,
+                            lineHeight = 17.sp,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ExpressActionPill("开启", filled = true) {
+                                permissionLauncher.launch(Manifest.permission.READ_SMS)
+                            }
+                            ExpressActionPill("手动添加", filled = false) { showAdd = true }
+                        }
+                    }
                 }
             }
 
-            // 三段：待取 / 运输中 / 已签收
+            // 三段
             SegmentedControl(
                 options = listOf(
                     "待取 ${pending.size}",
@@ -93,12 +186,31 @@ fun ExpressParcelPage(
 
             when (segment) {
                 0 -> {
-                    SmallTitle("待取件")
                     if (pending.isEmpty()) {
                         EmptyState(
                             title = "暂无待取件",
-                            description = "开启短信识别或手动添加，取件码会出现在这里。",
+                            description = if (smsEnabled) {
+                                "短信里没有识别到新的取件码。"
+                            } else {
+                                "开启短信识别，或手动添加取件码。"
+                            },
                         )
+                    } else {
+                        SmallTitle("待取件")
+                        pending.forEach { p ->
+                            ExpressPickupCard(
+                                pickup = p,
+                                onCopy = { toast = "已复制 $it" },
+                                onMarkPicked = {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { repo.markPicked(p.id) }
+                                        reload()
+                                    }
+                                },
+                                onDelete = { pendingDelete = p },
+                            )
+                            Spacer(Modifier.height(8.dp))
+                        }
                     }
                 }
                 1 -> {
@@ -109,13 +221,94 @@ fun ExpressParcelPage(
                     )
                 }
                 else -> {
-                    SmallTitle("已签收")
                     if (picked.isEmpty()) {
                         EmptyState(title = "还没有已取记录")
+                    } else {
+                        SmallTitle("已签收")
+                        picked.forEach { p ->
+                            ExpressPickupCard(
+                                pickup = p,
+                                onCopy = { toast = "已复制 $it" },
+                                onMarkPicked = {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { repo.markUnpicked(p.id) }
+                                        reload()
+                                    }
+                                },
+                                onDelete = { pendingDelete = p },
+                            )
+                            Spacer(Modifier.height(8.dp))
+                        }
                     }
                 }
             }
             Spacer(Modifier.height(16.dp))
         }
+    }
+
+    if (showAdd) {
+        ExpressAddDialog(
+            onDismiss = { showAdd = false },
+            onConfirm = { code, carrier, station, note ->
+                showAdd = false
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        repo.addManual(code, carrier, station, note.ifBlank { null })
+                    }
+                    reload()
+                    toast = "已添加"
+                }
+            },
+        )
+    }
+    pendingDelete?.let { p ->
+        ExpressDeleteDialog(
+            code = p.code,
+            onDismiss = { pendingDelete = null },
+            onConfirm = {
+                pendingDelete = null
+                scope.launch {
+                    withContext(Dispatchers.IO) { repo.softDelete(p.id) }
+                    reload()
+                    toast = "已删除"
+                }
+            },
+        )
+    }
+    toast?.let {
+        LaunchedEffect(it) {
+            kotlinx.coroutines.delay(1800)
+            toast = null
+        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            Card(
+                modifier = Modifier.padding(bottom = 120.dp),
+                insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                colors = CardDefaults.defaultColors(scheme.surfaceContainerHigh, scheme.onSurface),
+            ) {
+                Text(it, fontSize = 12.sp, color = scheme.onSurface)
+            }
+        }
+    }
+}
+
+/** 页内小胶囊按钮（醒目主操作 / 次级操作）。 */
+@Composable
+private fun ExpressActionPill(text: String, filled: Boolean, onClick: () -> Unit) {
+    val scheme = NexioTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (filled) scheme.primary else scheme.surface)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = if (filled) scheme.onPrimary else scheme.onSurface,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }

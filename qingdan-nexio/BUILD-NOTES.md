@@ -4532,3 +4532,43 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 3. 扩展图标（`BankCards`/`FileDownloads`/`Contacts`）必须逐个 `import ...icon.extended.X`，
    只 import `NexioIcons` 不够。
 4. 新增 `AppRoute` 成员会让平板设置右栏的 `when` 不再穷尽，必须同步补分支。
+
+### 节点 2 · 短信取件码 + 手动添加
+
+**解析器（纯 Kotlin，放 `core` 便于单测）**
+- `core/.../express/SmsPickupParser.kt`：按「码上取」**行为口径重写**（未复制源码）——
+  500 字上限、验证码词过滤（验证码/校验码/验证如下/动态码）、三条正则按序
+  （引导词式 → 柜机分段 `d-d-d` → 字母前缀）、无引导词且无 `-` 一律丢弃（防订单号误报）、
+  14 家公司关键词、驿站正则、`code|station|天数` 去重键。
+- `smsDedupeKeyOf` / `dedupeKeyOf` 一并下沉到 `core`，`androidApp` 侧改引用。
+- **13 条单测全绿**（`core:jvmTest`）：菜鸟/丰巢/妈妈驿站正向、换行不影响、验证码不误报、
+  超长丢弃、纯数字订单号不误报、重复扫描同 id、跨天算新记录、摘要截断 120 字、
+  无运单号顺丰件不撞键。
+
+**权限与降级**
+- `AndroidManifest` 声明 `READ_SMS` 并写明用途注释（只读 body/date、不上传、不进备份）。
+- `SmsReader`：只投影 `body` + `date`（不读发件人/联系人）；**已读未读都扫**
+  （取件短信常被通知栏预览后仍未读，只扫已读会漏——与码上取不同，注释里写明是有意为之）。
+- `ExpressPrefs`：短信开关默认**关**、扫描范围 1/3/7 默认 3、超期移出默认开、提醒默认关；
+  全部走 `app_preferences`，不新建独立 prefs 体系。
+- 开关流程：打开 → 申请 `READ_SMS` → 授权则记开并扫一次；**拒绝则开关回弹关闭 + 说明**，不重复弹窗。
+
+**包裹页（真实数据）**
+- 三分段（待取 N / 运输中 / 已签收 N）+ 分组列表；待取为空给分态空态（已开短信 vs 未开短信文案不同）。
+- `ExpressPickupCard`：左图标块 → 中列（驿站/公司/备注 + 短信摘要 2 行省略）→ 右**取件码 24sp 等宽粗体**
+  （全页最大，点击数复制；短信摘要点击复制全文）；卡内「已取 / 删除」小动作。
+- 添加对话框与删除确认都用 `Dialog { Card { … } }`（与电费页同款，**没用 material3 AlertDialog**）：
+  粘贴解析（命中预填，未命中提示手填）、取件码必填、公司/驿站/备注可选。
+- 删除走 `softDelete`（tombstone），删除后不会被扫描复活；撤销（在已签收段点「已取」）可回待取。
+
+**验证**
+- `:core:jvmTest --tests "com.haooz.express.*"` → 13 PASSED。
+- `:androidApp:assembleRelease` → SUCCESSFUL。
+- **真机未验**（adb 无设备）：权限全流程（开→授权→出码 / 拒→降级 / 关→停扫 / 系统撤权）、
+  手动添加、粘贴解析、复制、标已取/撤销/删除、tombstone 不复活。
+
+### 施工中又踩的坑
+- 我两次写出 `Modifier.androidx.compose.foundation.let { }` 这类非法链式（想调扩展函数却写成了包名），
+  编译期直接报错，已改回正常 `Modifier.clickable/background` + 补 import。
+- 建议：新增页面时优先 `Dialog { Card { } }`（项目既有样式），不要用 material3 的 `AlertDialog`
+  ——那会带来一套不同的圆角与按钮风格。

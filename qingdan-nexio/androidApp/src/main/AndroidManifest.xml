@@ -8,6 +8,10 @@
     <!-- 任务附件录音（0.4.0）：应用内 MediaRecorder 录制，运行时申请 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 快递模块：从本机短信里提取取件码。
+         用途仅限「识别取件码文本」，只读 body/date 两列（不读发件人、不读联系人），
+         数据只存本机、不上传、不进备份；开关默认关闭，用户显式打开才申请。 -->
+    <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- 用于天气按当前位置查询（优先精确 GPS，回退粗略网络定位） -->
