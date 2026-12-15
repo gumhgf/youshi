@@ -4479,3 +4479,56 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
   工具面板修缮、代码瘦身审计；
 - 昵称/头像三处同步、平板侧栏三页录制层隐患、历史安装包存档；
 - 向导完成页崩溃定行（需设备 + `last_crash.txt`）与品牌替换。
+
+---
+
+## v0.8.0 · 快递模块（节点 1：骨架与数据层）
+
+按《快递模块派活单》与调研报告 §3 落地，**一期全量、不分期**，十个节点逐个提交。
+
+### 节点 1 交付内容
+
+**数据层（schema 13→14，无损迁移）**
+- 新增 `core/.../db/Express.sq` 三表：`express_pickup`（取件码）、`express_parcel`（平台包裹缓存）、
+  `express_tracked`（跟踪单）；配套 12 条查询。
+- 迁移 `13.sqm` 与 `.sq` DDL 逐字一致，`verifyCommonMainNexioDatabaseMigration` **通过**。
+- **方言是 SQLite 3.18**，不支持 `ON CONFLICT ... DO UPDATE`（3.24 才有）——已改为
+  「先 UPDATE，返回 0 行再 INSERT」，并在 `.sq` 注释里写明原因，避免后人踩回去。
+- **备份排除**：备份侧是显式列举表白名单（`QingdanBackupV2` 逐表 select），
+  新表天然不进包；`.sq` 文件头也写明口径，防止以后被改成通配。
+- **`note` 列**（手动备注）与 **`deleted` 软删列**（tombstone）按节点 0 确认的方案落地：
+  扫描合并时 UPDATE 分支不碰 `picked` / `deleted`，同 id 命中 tombstone 直接跳过、不复活。
+
+**数据模型与仓库（`androidApp/.../express/`）**
+- `ExpressModels.kt`：`ExpressSource` / `ExpressPlatform`（仅顺丰·淘宝·京东·拼多多，**无如意邻里**）/
+  `ExpressParcelStatus` / `ExpressPickup` / `ExpressParcel`；
+  含 `dedupeKeyOf()`（**无运单号也稳定**，修掉「码上取按运单号去重丢顺丰件」的缺陷）
+  与 `smsDedupeKeyOf()`（`code|station|天数`）。
+- `ExpressRepository.kt`：待取/已取查询与计数、扫描合并、手动添加、标已取/撤销、
+  软删、过期清理（未取 14 天移出 / 已取 30 天删除）、包裹 upsert（3.18 两步法）、
+  按平台清理（错误隔离）、跟踪单增删。
+
+**导航与骨架**
+- 新路由 `AppRoute.Express`（id `express`），`AppRouteContent` 分发；
+  **二级界面自带底栏三页签**：身份码 / 包裹 / 我的（`ExpressScreen.kt`），
+  默认落包裹页，切换用交叉淡入 + 轻微横移（乘 `LocalNexioMotionScale`，减动效即时）；
+  **模块内返回直接退出整个模块**（`NavigationBackHandlerFor` → `onExit`）。
+- 三页骨架：`ExpressCodePage` / `ExpressParcelPage`（运单卡 + 三分段 + 真实空态）/ `ExpressMinePage`（四平台卡 + 设置占位）。
+  均复用 `DocumentPageScaffold` + `qingdanDocScroll` + `Card` + `SegmentedControl` + `EmptyState`，
+  **不写死颜色、不自判风格**。
+
+**注册表接入（单一数据源）**
+- `CampusRegistry` 的 `express` 条目从「即将推出」改为真路由 `AppRoute.Express`，
+  副标题改为「待取件与取件码」——**校园瓷砖、快捷工具面板可添加列表同时生效**（同一份注册表）。
+
+### 验证
+- `:core:verifyCommonMainNexioDatabaseMigration` **通过**（13.sqm 与最新 schema 一致）。
+- `:androidApp:assembleRelease` **通过**。
+- **真机未验**（adb 无设备）：导航切换、返回退模块、三页空态、覆盖安装后旧数据完整都没在机上点过。
+
+### 施工中踩的坑（记录备查）
+1. `ON CONFLICT DO UPDATE` 在 3.18 方言下直接编译失败 → 改两步法。
+2. `rememberLayerBackdrop` 的实际包名是 `softglass.backdrop.backdrops`（不是 `softglass.backdrop`）。
+3. 扩展图标（`BankCards`/`FileDownloads`/`Contacts`）必须逐个 `import ...icon.extended.X`，
+   只 import `NexioIcons` 不够。
+4. 新增 `AppRoute` 成员会让平板设置右栏的 `when` 不再穷尽，必须同步补分支。

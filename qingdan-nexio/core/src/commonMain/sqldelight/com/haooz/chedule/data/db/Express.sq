@@ -1,0 +1,179 @@
+-- 快递模块业务表（schema 13→14 新增，0.8.x）。
+--
+-- 三张表都**不进备份包**：快件取件码时效短，恢复旧码无意义；短信原文属敏感数据，
+-- 更不能进备份。备份侧走"显式列举表名"的白名单（QingdanBackupV2.buildSchedulesSection），
+-- 新增表天然不会被带出去；这里再明确一次口径，防止以后有人改成 selectAll。
+--
+-- 平台凭据**不在数据库里**：token/Cookie 只经 Keystore 加密后存独立 prefs，
+-- 退出即删，永不进备份、日志与仓库。
+
+-- ────────────────────────────── 取件码（短信 / 手动）──────────────────────────────
+-- 来源：SMS 短信识别 / MANUAL 手动添加 / PASTE 粘贴解析。
+-- deleted 是软删列：删掉的记录保留 tombstone 语义，扫描时同 id 命中且 deleted=1 则跳过，
+-- 不会被下一次扫描复活（这是与"码上取"行为对齐的关键点）。
+-- sms_excerpt 只存短信原文截断 120 字；手动添加的 note 单独一列，避免两种语义混用。
+CREATE TABLE express_pickup (
+    id           TEXT    NOT NULL PRIMARY KEY,
+    code         TEXT    NOT NULL,
+    carrier      TEXT    NOT NULL DEFAULT '',
+    station      TEXT    NOT NULL DEFAULT '',
+    source       TEXT    NOT NULL,
+    sms_excerpt  TEXT,
+    note         TEXT,
+    received_at  INTEGER NOT NULL,
+    picked       INTEGER NOT NULL DEFAULT 0,
+    picked_at    INTEGER,
+    deleted      INTEGER NOT NULL DEFAULT 0,
+    created_at   INTEGER NOT NULL,
+    updated_at   INTEGER NOT NULL
+);
+
+-- 待取段按"未删未取、按收到时间倒序"翻，这条索引直接覆盖该查询。
+CREATE INDEX idx_express_pickup_state ON express_pickup(deleted, picked, received_at DESC);
+
+-- ────────────────────────────── 平台包裹缓存 ──────────────────────────────
+-- 用途：离线可查、英雄卡/瓷砖待取数、巡检新码比对的 seen 集。
+-- 主键避开"码上取按运单号去重丢无单号顺丰件"的缺陷：
+--   有运单号 → platform|tracking_no
+--   无运单号 → platform|code|station 兜底（顺丰校园待取列表不回运单号）
+-- status: WAIT_PICKUP / IN_TRANSIT / PICKED / TIMEOUT / UNKNOWN
+CREATE TABLE express_parcel (
+    dedupe_key   TEXT    NOT NULL PRIMARY KEY,
+    platform     TEXT    NOT NULL,
+    tracking_no  TEXT,
+    pickup_code  TEXT,
+    station      TEXT    NOT NULL DEFAULT '',
+    status       TEXT    NOT NULL,
+    carrier      TEXT    NOT NULL DEFAULT '',
+    goods_name   TEXT,
+    arrived_at   INTEGER,
+    raw_updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX idx_express_parcel_status ON express_parcel(platform, status, arrived_at DESC);
+
+-- ────────────────────────────── 跟踪单 ──────────────────────────────
+-- 运单查询查到的未签收单自动加入；每次刷新补查，查无自动移除。
+CREATE TABLE express_tracked (
+    tracking_no  TEXT    NOT NULL PRIMARY KEY,
+    platform     TEXT    NOT NULL DEFAULT '',
+    added_at     INTEGER NOT NULL
+);
+
+-- ── 取件码：写入 / 合并 ────────────────────────────────────────────
+
+-- 短信扫描合并。方言是 SQLite 3.18，不支持 `ON CONFLICT ... DO UPDATE`（3.24 才有），
+-- 所以拆成「查 → 有则 UPDATE / 无则 INSERT」，在仓库层按顺序调用。
+-- 关键口径：UPDATE 分支**不碰 picked / picked_at / deleted**，
+-- 因此已取状态不会被下一次扫描回退，已软删的条目由仓库层提前跳过（不复活）。
+updatePickupFromScan:
+UPDATE express_pickup SET
+    carrier     = ?,
+    station     = ?,
+    sms_excerpt = ?,
+    updated_at  = ?
+WHERE id = ? AND deleted = 0;
+
+insertPickupFromScan:
+INSERT INTO express_pickup(id, code, carrier, station, source, sms_excerpt, received_at, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- 手动添加 / 粘贴解析。
+insertPickup:
+INSERT INTO express_pickup(id, code, carrier, station, source, sms_excerpt, note, received_at, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?);
+
+-- 扫描命中已删除记录时，用它查 tombstone（存在且 deleted=1 则跳过复活）。
+selectPickupById:
+SELECT * FROM express_pickup WHERE id = ?;
+
+-- ── 取件码：查询 ────────────────────────────────────────────────
+
+selectPendingPickups:
+SELECT * FROM express_pickup
+WHERE deleted = 0 AND picked = 0
+ORDER BY received_at DESC;
+
+selectPickedPickups:
+SELECT * FROM express_pickup
+WHERE deleted = 0 AND picked = 1
+ORDER BY picked_at DESC;
+
+countPendingPickups:
+SELECT COUNT(*) FROM express_pickup WHERE deleted = 0 AND picked = 0;
+
+-- ── 取件码：状态迁移 ──────────────────────────────────────────────
+
+markPicked:
+UPDATE express_pickup SET picked = 1, picked_at = ?, updated_at = ? WHERE id = ?;
+
+markUnpicked:
+UPDATE express_pickup SET picked = 0, picked_at = NULL, updated_at = ? WHERE id = ?;
+
+-- 软删：置 deleted=1 而不是 DELETE，扫描时同 id 命中会跳过，避免复活。
+softDeletePickup:
+UPDATE express_pickup SET deleted = 1, updated_at = ? WHERE id = ?;
+
+-- 过期清理：未取且收到超过 14 天 → 标已取并移出待取（驿站超期退回的现实口径）；已取超过 30 天 → 真删。
+expireStalePickups:
+UPDATE express_pickup SET picked = 1, picked_at = ?, updated_at = ?
+WHERE deleted = 0 AND picked = 0 AND received_at < ?;
+
+purgeOldPickedPickups:
+DELETE FROM express_pickup WHERE deleted = 0 AND picked = 1 AND picked_at < ?;
+
+clearAllPickups:
+DELETE FROM express_pickup;
+
+-- ── 平台包裹 ───────────────────────────────────────────────────
+
+-- 同上（3.18 无 upsert）：先 UPDATE，返回 0 行再 INSERT。
+updateParcel:
+UPDATE express_parcel SET
+    pickup_code    = ?,
+    station        = ?,
+    status         = ?,
+    carrier        = ?,
+    goods_name     = ?,
+    arrived_at     = ?,
+    raw_updated_at = ?
+WHERE dedupe_key = ?;
+
+insertParcel:
+INSERT INTO express_parcel(dedupe_key, platform, tracking_no, pickup_code, station, status, carrier, goods_name, arrived_at, raw_updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectParcelsByStatus:
+SELECT * FROM express_parcel WHERE status = ? ORDER BY arrived_at DESC;
+
+selectAllParcels:
+SELECT * FROM express_parcel ORDER BY arrived_at DESC;
+
+countWaitingParcels:
+SELECT COUNT(*) FROM express_parcel WHERE status = 'WAIT_PICKUP';
+
+deleteParcel:
+DELETE FROM express_parcel WHERE dedupe_key = ?;
+
+-- 单平台失效时只清该平台缓存，其余平台照常可用。
+deleteParcelsByPlatform:
+DELETE FROM express_parcel WHERE platform = ?;
+
+clearAllParcels:
+DELETE FROM express_parcel;
+
+-- ── 跟踪单 ─────────────────────────────────────────────────────
+
+-- 已存在就忽略（3.18 用 INSERT OR IGNORE，语义与 ON CONFLICT DO NOTHING 相同）。
+upsertTracked:
+INSERT OR IGNORE INTO express_tracked(tracking_no, platform, added_at)
+VALUES (?, ?, ?);
+
+selectTracked:
+SELECT * FROM express_tracked ORDER BY added_at DESC;
+
+deleteTracked:
+DELETE FROM express_tracked WHERE tracking_no = ?;
+
+clearAllTracked:
+DELETE FROM express_tracked;

@@ -50,7 +50,7 @@ object CampusRegistry {
         CampusModule("shower", "洗澡", "余额与用水", com.haooz.nexioui.icon.MinimalIcons.Water, SECTION_LIFE, AppRoute.QingdanShower),
         CampusModule("dorm_power", "宿舍电费", "余额与用量", com.haooz.nexioui.icon.MinimalIcons.Customize, SECTION_LIFE, AppRoute.DormPower),
         CampusModule("ac_power", "空调电费", "余额与用量", com.haooz.nexioui.icon.MinimalIcons.Customize, SECTION_LIFE, AppRoute.AcPower),
-        CampusModule("express", "快递", "驿站代取与物流", com.haooz.nexioui.icon.MinimalIcons.MoveToList, SECTION_LIFE, null, badge = "即将推出"),
+        CampusModule("express", "快递", "待取件与取件码", com.haooz.nexioui.icon.MinimalIcons.MoveToList, SECTION_LIFE, AppRoute.Express),
         CampusModule("library_seat", "图书馆座位", "座位预约", com.haooz.nexioui.icon.MinimalIcons.Tasks, SECTION_LIFE, null, badge = "即将推出"),
         CampusModule("laundry", "洗衣", "洗衣机状态", com.haooz.nexioui.icon.MinimalIcons.More, SECTION_LIFE, null, badge = "即将推出"),
 

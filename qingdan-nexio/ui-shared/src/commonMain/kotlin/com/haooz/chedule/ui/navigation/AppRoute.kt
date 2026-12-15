@@ -296,6 +296,11 @@ sealed interface AppRoute {
         override val id: String get() = "dorm_power"
     }
 
+    /** 快递模块（0.8.0）：二级界面，自带底栏三页签（身份码 / 包裹 / 我的）。 */
+    data object Express : AppRoute {
+        override val id: String get() = "express"
+    }
+
     /** 空调电费（0.7.2）：管理源 openid 链路，多设备 + 四粒度用量。 */
     data object AcPower : AppRoute {
         override val id: String get() = "ac_power"
@@ -378,6 +383,7 @@ sealed interface AppRoute {
             QingdanShower.id -> QingdanShower
             DormPower.id -> DormPower
             AcPower.id -> AcPower
+            Express.id -> Express
             QingdanHomeCards.id -> QingdanHomeCards
             CampusWizard.id -> CampusWizard
             ProfileEdit.id -> ProfileEdit

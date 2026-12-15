@@ -30,6 +30,8 @@ import com.haooz.chedule.i18n.AboutStr
 import com.haooz.chedule.i18n.AndroidMiscStr
 import com.haooz.chedule.i18n.AppLanguage
 import com.haooz.chedule.i18n.SettingsStr
+import com.haooz.chedule.express.ExpressScreen
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.chedule.qingdan.QingdanDataRoute
 import com.haooz.chedule.qingdan.QingdanEduAccountRoute
 import com.haooz.chedule.qingdan.QingdanEduExamsRoute
@@ -131,6 +133,11 @@ fun AppRouteContent(
         AppRoute.QingdanShower -> QingdanShowerRoute(router)
         AppRoute.DormPower -> DormPowerScreen(onBack = { router.popBack() })
         AppRoute.AcPower -> AcPowerScreen(onBack = { router.popBack() })
+        AppRoute.Express -> {
+            // 快递是二级界面：自带底栏三页签，模块内返回直接退出（不逐页签回退）。
+            val expressBackdrop = rememberLayerBackdrop()
+            ExpressScreen(backdrop = expressBackdrop, onExit = { router.popBack() })
+        }
         AppRoute.QingdanHomeCards -> QingdanHomeCardsRoute(router)
         // 初始化向导：改为渲染 fork 自带 OOBE 复跑（断点重置到第 1 步）
         AppRoute.CampusWizard -> AndroidOobeWizard(onDone = { router.popBack() })

@@ -1,0 +1,42 @@
+-- 0.8.0（schema 13→14）：快递模块三张表。
+-- 与 Express.sq 里三张表的定义逐字一致（verifyMigrations 会拿它跑一遍并与最新 schema 比对）。
+-- 只加表、不改旧表，覆盖安装数据不丢。
+
+CREATE TABLE express_pickup (
+    id           TEXT    NOT NULL PRIMARY KEY,
+    code         TEXT    NOT NULL,
+    carrier      TEXT    NOT NULL DEFAULT '',
+    station      TEXT    NOT NULL DEFAULT '',
+    source       TEXT    NOT NULL,
+    sms_excerpt  TEXT,
+    note         TEXT,
+    received_at  INTEGER NOT NULL,
+    picked       INTEGER NOT NULL DEFAULT 0,
+    picked_at    INTEGER,
+    deleted      INTEGER NOT NULL DEFAULT 0,
+    created_at   INTEGER NOT NULL,
+    updated_at   INTEGER NOT NULL
+);
+
+CREATE INDEX idx_express_pickup_state ON express_pickup(deleted, picked, received_at DESC);
+
+CREATE TABLE express_parcel (
+    dedupe_key   TEXT    NOT NULL PRIMARY KEY,
+    platform     TEXT    NOT NULL,
+    tracking_no  TEXT,
+    pickup_code  TEXT,
+    station      TEXT    NOT NULL DEFAULT '',
+    status       TEXT    NOT NULL,
+    carrier      TEXT    NOT NULL DEFAULT '',
+    goods_name   TEXT,
+    arrived_at   INTEGER,
+    raw_updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX idx_express_parcel_status ON express_parcel(platform, status, arrived_at DESC);
+
+CREATE TABLE express_tracked (
+    tracking_no  TEXT    NOT NULL PRIMARY KEY,
+    platform     TEXT    NOT NULL DEFAULT '',
+    added_at     INTEGER NOT NULL
+);
