@@ -44,7 +44,9 @@ object KlcxkjSigner {
      *
      * 注意它自带 `&key=` 前缀——这不是笔误，是算法的一部分。
      */
-    private const val OUTER_KEY = "&key=sign-kailu-855c74a88b8b494187c99b08b8c9a744"
+    // 趣智校园 6.5.31 起换成了 sign-quzhi-*：旧 sign-kailu-* 随旧蓝牙接口一起失效
+    // （新版 /order/bluetooth/app/... 与 /order/bluetooth/muti/upload/fail 都用 signParams1）。
+    private const val OUTER_KEY = "&key=sign-quzhi-d773120e929945b0d1c111e2d6bcf4c3"
 
     /**
      * 计算签名。

@@ -4572,3 +4572,40 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
   编译期直接报错，已改回正常 `Modifier.clickable/background` + 补 import。
 - 建议：新增页面时优先 `Dialog { Card { } }`（项目既有样式），不要用 material3 的 `AlertDialog`
   ——那会带来一套不同的圆角与按钮风格。
+
+### 上游跟进 · 趣智校园 6.5.31 蓝牙协议（对齐 youwu 2.0.1）
+
+**这是破坏性变更**：我们原来的洗澡开阀/结算在官方 6.5.31 之后**会全部失效**。
+
+上游 `f3ngka0/youwu`（MIT，洗澡实现来源）在 **2.0.1**（2026-12-14）发布
+「fix QZXY 6.5.31 Bluetooth protocol」，本次逐项跟进：
+
+| 项 | 旧 | 新 |
+|---|---|---|
+| 签名外层密钥 | `&key=sign-kailu-855c74a88b8b494187c99b08b8c9a744` | **`&key=sign-quzhi-d773120e929945b0d1c111e2d6bcf4c3`**（对应官方 `JniUtils.signParams1`） |
+| 客户端版本 | `6.5.28` | **`6.5.31`**（登录/发码/鉴权都带） |
+| 会话密钥字段 | `loginCode` | **优先 `v3LoginCode`**，取不到再回落 `loginCode` |
+| 取费率接口 | `/order/downRate/bluetooth/rateOrder` | **`/order/bluetooth/app/downRate/rateOrder`** |
+| 结算上传接口 | `/order/upload/bluetooth/data` | **`/order/bluetooth/app/upload/data`** |
+| 结算失败上报 | `/order/upload/bluetooth/fail` | **`/order/bluetooth/muti/upload/fail`** |
+| 结算 `xfData` 形态 | 纯 hex（payload） | **带 `#` 前缀的完整线上帧文本**（不含 `\n`），且与签名大小写一致 |
+| 取率下发的帧 | 纯载荷，由客户端封装 | 新版**直接给完整线上帧**，必须原样写入（`BleFrame.isWireFrame` 判定） |
+| 采集命令字 | `0x85` | 兼容 **`0xFB`**（部分新表） |
+| 回写命令字 | `0x86` | 兼容 **`0xFA`** |
+
+**实现要点**
+- `BleFrame` 新增 `isWireFrame` / `wireFrameText` / `frameTextForPayload`（逐字对齐上游）。
+- `BleController` 的帧通道从 `Pair<Int, ByteArray>` 改为 `IncomingFrame(cmd, payload, rawWire)`——
+  **必须保留原始线上帧**，新版结算要把 `#...` 原样上传。
+- 新增 `sendWireAndAwait(wire, replyCmds)`：支持「原样写线上帧 + 等多命令字应答」；
+  旧的 `sendAndAwait` 改为它的薄封装，调用点不动。
+- `collect()` 返回 `BleCollectedData(payload, rawFrameText)`，`settle()` 把 `rawFrameText` 透传给 `bleUpload`。
+- `writeRate`：`isWireFrame(downData)` 为真则直写，否则走旧的封装路径（兼容旧固件）。
+
+**验证**
+- `:androidApp:assembleRelease` → SUCCESSFUL。
+- **未验**：真机开阀/结算全链路。签名是不是真的对（要和官方 native 库对拍）**只能靠真机**——
+  连上表、开阀、看服务端是否报 170 签名错误，是唯一判据。
+- 备注：本想在 `androidApp` 写签名回归单测，但该模块**未启用 host test**
+  （`withHostTest {}` 未配），测试跑不起来；为不留死文件已删除，签名口径改由「真机 + 与上游逐字对齐」保证。
+

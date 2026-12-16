@@ -119,8 +119,14 @@ class ShowerBleController(context: Context, private val api: ShowerApi) {
     }
 
     private suspend fun settle(state: DeviceQueryState, auth: ShowerAuth): String? {
-        val payload = ble.collect()?.takeIf { it.isNotEmpty() } ?: return "未能读取设备消费数据"
-        val upload = try { withContext(Dispatchers.IO) { api.bleUpload(auth, state, payload) } }
+        val collected = ble.collect()?.takeIf { it.payload.isNotEmpty() }
+            ?: return "未能读取设备消费数据"
+        val upload = try {
+            withContext(Dispatchers.IO) {
+                // 新版结算接口的 xfData 要原始线上帧文本（#...），不是纯 hex
+                api.bleUpload(auth, state, collected.payload, collected.rawFrameText)
+            }
+        }
             catch (e: CancellationException) { throw e }
             catch (e: ShowerSessionExpired) { throw e }
             catch (e: Exception) { return e.message ?: "结算上传失败" }

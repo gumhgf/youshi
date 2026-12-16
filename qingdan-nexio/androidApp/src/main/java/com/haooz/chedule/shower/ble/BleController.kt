@@ -96,7 +96,11 @@ class BleController(private val context: Context) {
         const val CMD_RATE = 0x21
         const val CMD_CLOSE = 0x22
         const val CMD_COLLECT = 0x85
+
+        /** 新版固件的采集/回写命令字（6.5.31 起部分表用 0xFB/0xFA）。 */
+        const val CMD_COLLECT_ALT = 0xFB
         const val CMD_WRITE_BACK = 0x86
+        const val CMD_WRITE_BACK_ALT = 0xFA
 
         /** 应答里表示「成功」的字节 */
         private const val ACK_OK = 0x80
@@ -111,7 +115,10 @@ class BleController(private val context: Context) {
     private var writeChar: BluetoothGattCharacteristic? = null
 
     /** 收到的帧（cmd to payload）。用 Channel 而非回调，上层可以直接 await */
-    private val incoming = Channel<Pair<Int, ByteArray>>(Channel.UNLIMITED)
+    /** 收到的帧：命令字 + 载荷 + **原始线上帧**（新版结算接口要上传线上帧文本）。 */
+    private data class IncomingFrame(val cmd: Int, val payload: ByteArray, val rawWire: ByteArray)
+
+    private val incoming = Channel<IncomingFrame>(Channel.UNLIMITED)
 
     /** 累积收到的字节，按 `0x0A` 切帧——一帧可能分多次通知到达 */
     private val rxBuf = java.io.ByteArrayOutputStream()
@@ -245,18 +252,39 @@ class BleController(private val context: Context) {
         // 被用这一笔的会话上传，服务端对不上账，报 170「签名错误」。
         drainIncoming()
 
-        if (!write(BleFrame.cmdToWire(cmd, data))) return null
+        return sendWireAndAwait(BleFrame.cmdToWire(cmd, data), setOf(replyCmd), timeoutMs)?.payload
+    }
+
+    /**
+     * 发送**已编码好的线上帧**并等匹配命令字的应答。
+     *
+     * 新版 `/order/bluetooth/app/downRate/rateOrder` 直接返回完整线上帧（`#...\n`），
+     * 此时必须原样写入（与官方 `CmdBleUtils.downFateToDev` 一致），不能再二次封装。
+     *
+     * @return 应答帧（payload + 原始线上帧）；超时/未就绪返回 null
+     */
+    private suspend fun sendWireAndAwait(
+        wire: ByteArray,
+        replyCmds: Set<Int>,
+        timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+    ): IncomingFrame? {
+        if (!ready) { BleLog.w("BLE 未就绪，丢弃帧"); return null }
+
+        // ⚠️ **先清残留、再发命令**——顺序不能反（详见上方注释：会串上一笔的消费数据）。
+        drainIncoming()
+
+        if (!write(wire)) return null
         return try {
             withTimeout(timeoutMs) {
                 while (true) {
-                    val (got, payload) = incoming.receive()
-                    if (got == replyCmd) return@withTimeout payload
-                    BleLog.i("BLE 丢弃非期望帧 cmd=0x${got.toString(16)}")
+                    val frame = incoming.receive()
+                    if (frame.cmd in replyCmds) return@withTimeout frame
+                    BleLog.i("BLE 丢弃非期望帧 cmd=0x${frame.cmd.toString(16)}")
                 }
                 @Suppress("UNREACHABLE_CODE") null
             }
         } catch (_: TimeoutCancellationException) {
-            BleLog.w("BLE 等应答超时 cmd=0x${cmd.toString(16)}（${timeoutMs}ms）")
+            BleLog.w("BLE 等应答超时 cmds=${replyCmds.map { "0x" + it.toString(16) }}（${timeoutMs}ms）")
             null
         }
     }
@@ -279,7 +307,13 @@ class BleController(private val context: Context) {
      * @param downData 费率包原始字节（由服务端返回的 hex 串解码而来）
      */
     suspend fun writeRate(downData: ByteArray, timeoutMs: Long = DEFAULT_TIMEOUT_MS): Boolean {
-        val p = sendAndAwait(CMD_RATE, downData, timeoutMs = timeoutMs) ?: return false
+        // 新版接口直接给完整线上帧（#...\n）→ 原样写入；旧版给纯载荷 → 自动封装。
+        val p = if (BleFrame.isWireFrame(downData)) {
+            val replyCmd = BleFrame.parseWire(downData)?.let(BleFrame::cmdOf) ?: CMD_RATE
+            sendWireAndAwait(downData, setOf(replyCmd, CMD_RATE), timeoutMs)?.payload
+        } else {
+            sendAndAwait(CMD_RATE, downData, timeoutMs = timeoutMs)
+        } ?: return false
         return p.isNotEmpty() && (p[0].toInt() and 0xFF) == ACK_OK
     }
 
@@ -294,8 +328,22 @@ class BleController(private val context: Context) {
      *
      * @return payload 即上传用的 `xfData`（hex 前需要自己转）
      */
-    suspend fun collect(timeoutMs: Long = DEFAULT_TIMEOUT_MS): ByteArray? =
-        sendAndAwait(CMD_COLLECT, data = byteArrayOf(0), timeoutMs = timeoutMs)
+    /**
+     * 采集消费数据（`0x85`；新版固件部分表回 `0xFB`）。
+     *
+     * @return 载荷 + 原始线上帧文本（新版结算接口要 xfData = `#...`）；无应答返回 null
+     */
+    suspend fun collect(timeoutMs: Long = DEFAULT_TIMEOUT_MS): BleCollectedData? {
+        val frame = sendWireAndAwait(
+            BleFrame.cmdToWire(CMD_COLLECT, byteArrayOf(0)),
+            setOf(CMD_COLLECT, CMD_COLLECT_ALT),
+            timeoutMs,
+        ) ?: return null
+        return BleCollectedData(
+            payload = frame.payload,
+            rawFrameText = BleFrame.wireFrameText(frame.rawWire),
+        )
+    }
 
     /** 把结算结果写回设备存储（`0x86`） */
     suspend fun writeBack(data: ByteArray, timeoutMs: Long = DEFAULT_TIMEOUT_MS): Boolean {
@@ -308,7 +356,7 @@ class BleController(private val context: Context) {
         while (true) {
             val r = incoming.tryReceive()
             if (r.isFailure) break
-            BleLog.i("BLE 丢弃残留帧 cmd=0x${r.getOrNull()?.first?.toString(16)}")
+            BleLog.i("BLE 丢弃残留帧 cmd=0x${r.getOrNull()?.cmd?.toString(16)}")
         }
     }
     // ════════════════════════════════════════════
@@ -504,7 +552,7 @@ class BleController(private val context: Context) {
             val cmd = BleFrame.cmdOf(frame)
             val payload = BleFrame.payloadOf(frame) ?: ByteArray(0)
             BleLog.i("BLE 收帧 cmd=0x${cmd.toString(16)} payload=${BleFrame.toHex(payload)}")
-            incoming.trySend(cmd to payload)
+            incoming.trySend(IncomingFrame(cmd, payload, f))
         }
     }
 }
