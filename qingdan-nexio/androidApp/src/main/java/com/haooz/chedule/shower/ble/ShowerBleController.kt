@@ -19,7 +19,11 @@ data class BleSession(val sn: String, val mac: String, val consumeDate: String, 
 }
 
 sealed interface BleOpenResult {
-    data class Opened(val session: BleSession) : BleOpenResult
+    data class Opened(
+        val session: BleSession,
+        /** 本次开水顺带结算掉了上一笔遗留用水。 */
+        val settledPrevious: Boolean = false,
+    ) : BleOpenResult
     data class Resumed(val session: BleSession) : BleOpenResult
     data class Recovered(val message: String) : BleOpenResult
     data class Unconfirmed(val message: String) : BleOpenResult
@@ -49,18 +53,64 @@ class ShowerBleController(context: Context, private val api: ShowerApi) {
         require(previous == null || previous.accountPhone.isBlank() || previous.accountPhone == auth.phone) { "请使用开水时的账户" }
         if (!device.controlMac.matches(Regex("[0-9A-F]{12}"))) return BleOpenResult.Failed("设备蓝牙地址无效，请重新绑定")
         connect(device.controlMac)?.let { return BleOpenResult.Failed(it) }
-        val state = ble.query() ?: return BleOpenResult.Failed("设备未响应，请靠近热水器重试")
-        if (state.state == 3 || state.state == 6) {
-            val result = settle(state, auth)
+        var state = ble.query() ?: run {
             ble.disconnect()
-            return if (result == null) BleOpenResult.Recovered("上一笔用水已结算，请再点一次开水")
-            else BleOpenResult.Failed(result)
+            return BleOpenResult.Failed("设备未响应，请靠近热水器重试")
         }
+
+        // ── 自愈：设备非空闲时按上游口径处理 ────────────────────────────────
+        // state 0=空闲；3/6=有未结算的遗留数据；其它=仍在用水。
+        var settledPrevious = false
         if (state.state != 0) {
-            return if (previous?.sn == device.sn) BleOpenResult.Resumed(previous)
-            else BleOpenResult.Failed("设备正在使用中")
+            if (state.state != 3 && state.state != 6) {
+                // 设备还在用水：先关阀，再重连结算上一笔，然后继续本次开水。
+                // 不这么做的话用户只能等别人结算完，设备会一直卡在「正在使用中」。
+                if (!ble.closeValve()) {
+                    ble.disconnect()
+                    return BleOpenResult.Failed("未能关闭上一笔用水，请靠近热水器重试")
+                }
+                // ⚠️ 必须重连后再采集（旧连接上采集会产生无效账单）。
+                reconnect(device.controlMac)?.let {
+                    return BleOpenResult.Failed("已关闭上一笔用水，但重连结算失败，请重试")
+                }
+                state = ble.query() ?: run {
+                    ble.disconnect()
+                    return BleOpenResult.Failed("已关闭上一笔用水，但设备未响应，请重试")
+                }
+                if (state.state != 0 && state.state != 3 && state.state != 6) {
+                    ble.disconnect()
+                    return BleOpenResult.Failed("设备仍在用水，请靠近热水器重试")
+                }
+            }
+            if (state.state == 3 || state.state == 6) {
+                // 有遗留数据：重连 → 采集 → 上传结算 → 写回，然后刷新到空闲再开水。
+                reconnect(device.controlMac)?.let {
+                    return BleOpenResult.Failed("重连结算失败，请重试")
+                }
+                state = ble.query() ?: run {
+                    ble.disconnect()
+                    return BleOpenResult.Failed("设备未响应，请重试")
+                }
+                val settleError = settle(state, auth)
+                if (settleError != null) {
+                    ble.disconnect()
+                    return BleOpenResult.Failed(settleError)
+                }
+                settledPrevious = true
+                state = refreshIdleState(device.controlMac) ?: run {
+                    ble.disconnect()
+                    return BleOpenResult.Recovered("上一笔用水已结算，请靠近后重试开水")
+                }
+            } else {
+                // 关阀后状态已正常（0）：本次开水顺带结算掉了上一笔。
+                settledPrevious = true
+            }
         }
-        if (previous != null) return BleOpenResult.Failed("上次开水结果待确认，请先刷新状态")
+
+        if (previous != null) {
+            ble.disconnect()
+            return BleOpenResult.Failed("上次开水结果待确认，请先刷新状态")
+        }
         val rate = try { withContext(Dispatchers.IO) { api.bleRate(auth, device, state) } }
             catch (e: CancellationException) { throw e }
             catch (e: ShowerSessionExpired) { throw e }
@@ -68,7 +118,7 @@ class ShowerBleController(context: Context, private val api: ShowerApi) {
         val session = BleSession(device.sn, device.controlMac, rate.consumeDate, rate.orderNo, auth.phone)
         onPrepared(session)
         // From here on a timeout is unknown, never a safe retry.
-        return if (ble.writeRate(rate.data)) BleOpenResult.Opened(session)
+        return if (ble.writeRate(rate.data)) BleOpenResult.Opened(session, settledPrevious = settledPrevious)
         else BleOpenResult.Unconfirmed("开水指令已发送，但设备未确认。请核对水流后刷新状态")
     }
 
@@ -116,6 +166,40 @@ class ShowerBleController(context: Context, private val api: ShowerApi) {
             return BleInspection.Pending("水已关闭，但结算未完成：$settleError")
         }
         return BleInspection.Settled
+    }
+
+    /**
+     * 断开后重连（300ms 间隔，失败再试一次 500ms）。
+     *
+     * ⚠️ **结算前必须先重连**：上游注释记录过「在原连接上采集会产生无效账单」，
+     * 设备在旧连接上已推过上一笔的帧，直接采集会串账。这条是真机验证过的结论。
+     *
+     * @return null = 重连成功；非 null = 失败原因
+     */
+    private suspend fun reconnect(mac: String): String? {
+        ble.disconnect()
+        pause(300L)
+        var error = connect(mac)
+        if (error != null) {
+            pause(500L)
+            error = connect(mac)
+        }
+        return error
+    }
+
+    /**
+     * 结算后刷新到空闲态：先等 250ms 直接查，查不到就重连再查。
+     * 拿不到空闲态返回 null（调用方据此给「已结算、请重试」而不是「成功」）。
+     */
+    private suspend fun refreshIdleState(mac: String): DeviceQueryState? {
+        pause(250L)
+        ble.query()?.takeIf { it.state == 0 }?.let { return it }
+        if (reconnect(mac) != null) return null
+        return ble.query()?.takeIf { it.state == 0 }
+    }
+
+    private suspend fun pause(ms: Long) {
+        withContext(Dispatchers.IO) { delay(ms) }
     }
 
     private suspend fun settle(state: DeviceQueryState, auth: ShowerAuth): String? {
