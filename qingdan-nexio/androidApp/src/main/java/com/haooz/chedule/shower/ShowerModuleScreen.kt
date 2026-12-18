@@ -47,9 +47,13 @@ import com.haooz.chedule.ui.components.text.miuix.Text
  * 结构：与快递同构，底栏切换到模块自己的页签（用水 / 账单 / 我的），
  * 模块内返回直接退出整个模块。
  *
- * 兼容：原来的单页 `ShowerPage` 仍保留（`QingdanShowerRoute` 仍指向它），
- * 本文件是新的二级界面形态；切换由 `AppRouteContent` 决定。
+ * 旧的单页实现已移到 `docs/legacy/ShowerPage.kt.legacy.txt`（不进编译，仅作对照）。
  */
+@Composable
+fun QingdanShowerRoute(router: com.haooz.chedule.ui.navigation.AppRouter) {
+    ShowerModuleScreen(onExit = { router.popBack() })
+}
+
 @Composable
 fun ShowerModuleScreen(
     onExit: () -> Unit,
