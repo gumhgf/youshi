@@ -9,6 +9,9 @@ import com.haooz.chedule.shower.ble.BleInspection
 import com.haooz.chedule.shower.ble.BleOpenResult
 import com.haooz.chedule.shower.ble.BleSession
 import com.haooz.chedule.shower.ble.ShowerBleController
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +69,13 @@ class ShowerController(
     var favorites by mutableStateOf(store.favorites()); private set
     /** 绑定的寝室键（空 = 不筛选）。 */
     var boundRoom by mutableStateOf(store.boundRoom()); private set
+    /** 账单列表（近 3 个月，0.8.0）。 */
+    var bills by mutableStateOf<List<ShowerBill>>(emptyList()); private set
+    /** 账单加载中 / 失败。 */
+    var billsLoading by mutableStateOf(false); private set
+    var billsError by mutableStateOf<String?>(null); private set
+    /** 趋势时间范围（7天 / 本月）。 */
+    var trendRange by mutableStateOf(TrendRange.LAST_7_DAYS)
     /** 已用水时长（秒）。 */
     var elapsedSec by mutableStateOf(0); private set
 
@@ -416,6 +426,38 @@ class ShowerController(
     }
 
     /** 每秒刷新倒计时与已用时长（只读本地时间戳，不发请求）。 */
+    /**
+     * 拉近 3 个自然月的账单（0.8.0）。
+     *
+     * 并发限制：一次只发 3 个请求（每批 3 个月），避免一次性打爆。
+     * 失败不覆盖已有列表（保留上一次结果）。
+     */
+    fun loadBills() {
+        val account = auth ?: return
+        if (billsLoading) return
+        scope.launch {
+            billsLoading = true
+            billsError = null
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val now = java.time.YearMonth.now()
+                    val months = (0L..2L).map { now.minusMonths(it).toString() }
+                    months.chunked(3).flatMap { batch ->
+                        coroutineScope {
+                            batch.map { m -> async { api.billList(account, m) } }.awaitAll()
+                        }.flatten()
+                    }
+                }
+            }.onSuccess { bills = it }
+                .onFailure { billsError = it.message ?: "账单加载失败" }
+            billsLoading = false
+        }
+    }
+
+    /** 当前趋势汇总（按 [trendRange] 现算，不额外请求）。 */
+    fun trendSummary(): SpendingSummary =
+        SpendingAnalytics.summarize(bills, trendRange)
+
     /** 收藏 / 取消收藏。 */
     fun toggleFavorite(sn: String) {
         val list = store.favorites().toMutableList()

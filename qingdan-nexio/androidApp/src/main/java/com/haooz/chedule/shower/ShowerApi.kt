@@ -69,6 +69,27 @@ data class ShowerDownRateResult(
 data class ShowerBalance(val amount: String, val source: String)
 data class ShowerBleRate(val data: ByteArray, val consumeDate: String, val orderNo: String)
 data class ShowerBleUpload(val clData: String)
+
+/**
+ * 一条洗澡账单（`/order/query/account/bill/list` 的 `consumeBillDTO`，0.8.0）。
+ *
+ * ⚠️ 两个 id 别混：`orderId` 是 7 位账单序号；`orderNo` 是 20 位订单号（关阀用）。
+ * 上游注释里写过混用导致「结束通知永远显示无消费」。
+ *
+ * ⚠️ `consumeMoney` 是**字符串**（如 "0.04"），不是数字。
+ */
+data class ShowerBill(
+    val orderId: String,
+    val orderNo: String?,
+    val consumeDate: String,
+    val consumeMoney: String,
+    val description: String,
+    val sourceProjectId: String? = null,
+    val sourceAccountId: String? = null,
+) {
+    /** 金额（元），解析失败返回 null。 */
+    val amount: Double? get() = consumeMoney.toDoubleOrNull()
+}
 class ShowerSessionExpired : IOException("洗澡账户登录已失效，请重新登录")
 
 /**
@@ -136,6 +157,38 @@ class ShowerApi(private val baseUrl: String = "https://v3-api.china-qzxy.cn",
         val amount = money(data?.optString("money")) ?: throw IOException("服务未返回余额，请稍后重试")
         return ShowerBalance(amount, "趣智校园钱包余额")
     }
+    /**
+     * 账单列表（近 N 个自然月）。
+     *
+     * @param month 形如 `2026-12`
+     */
+    fun billList(auth: ShowerAuth, month: String): List<ShowerBill> {
+        val json = call("/order/query/account/bill/list", mapOf("month" to month, "billRequestType" to "2"), false, auth)
+        val list = json.optJSONArray("data") ?: return emptyList()
+        val out = mutableListOf<ShowerBill>()
+        for (i in 0 until list.length()) {
+            val item = list.optJSONObject(i) ?: continue
+            val dto = item.optJSONObject("consumeBillDTO") ?: item
+            val orderId = dto.optString("orderId").takeUnless { it == "null" }.orEmpty()
+            if (orderId.isBlank()) continue
+            out += ShowerBill(
+                orderId = orderId,
+                orderNo = dto.optString("orderNo").takeUnless { it == "null" || it.isBlank() },
+                consumeDate = dto.optString("consumeDate").orEmpty(),
+                consumeMoney = dto.optString("consumeMoney").orEmpty(),
+                description = dto.optString("description").orEmpty(),
+                sourceProjectId = item.optString("sourceProjectId").takeUnless { it == "null" || it.isBlank() },
+                sourceAccountId = item.optString("sourceAccountId").takeUnless { it == "null" || it.isBlank() },
+            )
+        }
+        return out
+    }
+
+    /** 账单详情（传 orderId + consumeDate）。 */
+    fun billDetail(auth: ShowerAuth, orderId: String, consumeDate: String): JSONObject? =
+        call("/order/query/account/bill/detail", mapOf("orderId" to orderId, "consumeDate" to consumeDate), false, auth)
+            .optJSONObject("data")
+
     fun device(auth: ShowerAuth, mac: String) = ShowerDevice.from(call("/device/info/mac", mapOf("macAddress" to mac), false, auth).getJSONObject("data"))
     fun query(auth: ShowerAuth, sn: String): ShowerOrder {
         val json = call("/order/tcpDevice/query/rateOrder/using", mapOf("xfModel" to "0", "snCode" to sn), true, auth, true)
