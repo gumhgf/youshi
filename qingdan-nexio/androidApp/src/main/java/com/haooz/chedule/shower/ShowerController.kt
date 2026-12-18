@@ -487,7 +487,12 @@ class ShowerController(
     fun tick() {
         val sn = selectedSn
         if (sn.isBlank()) return
+        val before = autoDisconSec
         autoDisconSec = store.autoDisconRemain(sn)
+        // 倒计时刚走到 0：设备那边会自动关水，给用户一条提醒（只发一次）。
+        if (before > 0 && autoDisconSec == 0 && active) {
+            ShowerNotifier.notifyCountdownFinished(context)
+        }
         val startedAt = store.startedAt(sn)
         elapsedSec = if (startedAt > 0L) ((System.currentTimeMillis() - startedAt) / 1000).toInt() else 0
     }
@@ -513,6 +518,7 @@ class ShowerController(
                 // 0.8.0：记下起始时间（算用水时长）并尝试取一次自动关停秒数。
                 io { markStarted(device.sn) }
                 fetchAutoDiscon(device.sn)
+                if (ShowerNotifyPrefs.monitorEnabled(context)) ShowerWaterService.start(context)
                 message = "已开水，用完记得在设备旁关水"
                 isError = false
             }
@@ -562,6 +568,8 @@ class ShowerController(
             }
             autoDisconSec = 0
             elapsedSec = 0
+            // 关水后不再需要保活
+            runCatching { ShowerWaterService.stop(context) }
         }
     }
 

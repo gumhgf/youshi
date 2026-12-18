@@ -222,6 +222,26 @@ fun ShowerMineTab(
                 fontSize = 12.sp,
                 color = scheme.onSurfaceVariant,
             )
+            var alertOn by remember { mutableStateOf(ShowerNotifyPrefs.countdownAlertEnabled(context)) }
+            var monitorOn by remember { mutableStateOf(ShowerNotifyPrefs.monitorEnabled(context)) }
+            com.haooz.nexioui.switchpreference.SwitchPreference(
+                title = "倒计时结束提醒",
+                summary = "计时结束时提醒你水已自动关闭",
+                checked = alertOn,
+                onCheckedChange = {
+                    alertOn = it
+                    ShowerNotifyPrefs.setCountdownAlert(context, it)
+                },
+            )
+            com.haooz.nexioui.switchpreference.SwitchPreference(
+                title = "后台用水监控",
+                summary = "用水期间保持运行（会有一条常驻通知）",
+                checked = monitorOn,
+                onCheckedChange = {
+                    monitorOn = it
+                    ShowerNotifyPrefs.setMonitor(context, it)
+                },
+            )
             Spacer(Modifier.height(16.dp))
         }
     }

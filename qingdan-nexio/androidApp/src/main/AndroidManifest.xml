@@ -82,6 +82,17 @@
                 android:value="mcp" />
         </service>
 
+        <!-- 洗澡用水会话前台服务（0.8.0）：用水期间保活，倒计时结束能提醒。
+             默认不自动启动，需用户在「我的 → 通知与提醒」显式开启。 -->
+        <service
+            android:name=".shower.ShowerWaterService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="shower_water_session" />
+        </service>
+
         <!-- HyperOS 无极窗口 2.0：支持窗口在一定尺寸范围内任意缩放 -->
         <property
             android:name="miui.window.CVW_ENABLED"
