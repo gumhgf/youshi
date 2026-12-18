@@ -147,12 +147,14 @@ class ShowerApi(private val baseUrl: String = "https://v3-api.china-qzxy.cn",
         return auth
     }
     fun validate(auth: ShowerAuth) { call("/account/info", emptyMap(), false, auth) }
+    /**
+     * 余额：**只查趣智校园钱包**（0.8.0）。
+     *
+     * 原先会先打 `/settlement/campus/userInfo` 探一卡通，失败再回落到钱包——
+     * 临大没有一卡通，那一次请求是**每次都白打**的，已去掉。
+     * 其他学校若需要一卡通，可在此处补分支（目前按用户确认的口径只保留钱包）。
+     */
     fun balance(auth: ShowerAuth): ShowerBalance {
-        try {
-            val data = call("/settlement/campus/userInfo", emptyMap(), false, auth).optJSONObject("data")
-            money(data?.optString("amount"))?.let { return ShowerBalance(it, "一卡通余额") }
-        } catch (e: ShowerSessionExpired) { throw e }
-        catch (_: IOException) { /* 校园卡未签约或暂不可用时查询真实钱包余额。 */ }
         val data = call("/account/wallet", emptyMap(), false, auth).optJSONObject("data")
         val amount = money(data?.optString("money")) ?: throw IOException("服务未返回余额，请稍后重试")
         return ShowerBalance(amount, "趣智校园钱包余额")
