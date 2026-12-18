@@ -151,6 +151,37 @@ class ShowerStore(context: Context) {
         check(editor.commit()) { "蓝牙用水状态保存失败" }
     }
 
+    // ── 自动关停倒计时 / 用水起始（0.8.0）─────────────────────
+
+    /** 剩余秒数（由持久化截止时间戳算，不会因为协程延迟而走偏）；无记录返回 0。 */
+    fun autoDisconRemain(sn: String): Int {
+        val deadline = prefs.getLong(K_AUTO_DISCON_PREFIX + sn, 0L)
+        if (deadline <= 0L) return 0
+        val remain = ((deadline - System.currentTimeMillis()) / 1000).toInt()
+        return if (remain > 0) remain else 0
+    }
+
+    /** 写截止时间戳（秒 → 绝对毫秒）。传 0 清除。 */
+    fun setAutoDisconRemain(sn: String, seconds: Int) {
+        if (seconds <= 0) prefs.edit().remove(K_AUTO_DISCON_PREFIX + sn).apply()
+        else prefs.edit().putLong(K_AUTO_DISCON_PREFIX + sn, System.currentTimeMillis() + seconds * 1000L).apply()
+    }
+
+    fun clearAutoDiscon(sn: String) {
+        prefs.edit().remove(K_AUTO_DISCON_PREFIX + sn).apply()
+    }
+
+    /** 用水起始时间戳（算用水时长）。 */
+    fun startedAt(sn: String): Long = prefs.getLong(K_STARTED_PREFIX + sn, 0L)
+
+    fun setStartedAt(sn: String, v: Long) {
+        prefs.edit().putLong(K_STARTED_PREFIX + sn, v).apply()
+    }
+
+    fun clearStartedAt(sn: String) {
+        prefs.edit().remove(K_STARTED_PREFIX + sn).apply()
+    }
+
     private companion object {
         const val K_AUTH = "auth"
         const val K_PHONE = "phone"
@@ -159,5 +190,14 @@ class ShowerStore(context: Context) {
         const val K_PENDING = "pending"
         const val K_CONTROL_PHONE = "control_phone"
         const val K_BLE_SESSION = "ble_session"
+
+        /**
+         * 自动关停倒计时（毫秒截止时间戳，App 重启后可恢复）。
+         * 键形如 `autoDiscon_<snCode>`——按设备分，换设备不串。
+         */
+        const val K_AUTO_DISCON_PREFIX = "autoDiscon_"
+
+        /** 使用起始时间戳（算用水时长）；键形如 `startedAt_<snCode>`。 */
+        const val K_STARTED_PREFIX = "startedAt_"
     }
 }

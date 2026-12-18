@@ -130,6 +130,19 @@ fun ShowerPage(onBack: () -> Unit) {
     }
 
     LaunchedEffect(Unit) { ctrl.enter() }
+
+    // 0.8.0：每秒刷新「自动关停倒计时」与「已用时长」（只读本地时间戳，不发请求）。
+    // 只在用水时跑，空闲时停掉省电。
+    LaunchedEffect(ctrl.active) {
+        if (!ctrl.active) {
+            ctrl.tick()
+            return@LaunchedEffect
+        }
+        while (true) {
+            ctrl.tick()
+            kotlinx.coroutines.delay(1000)
+        }
+    }
     DisposableEffect(Unit) {
         onDispose { ctrl.stopScan(); ctrl.disconnectBle() }
     }
@@ -269,6 +282,20 @@ fun ShowerPage(onBack: () -> Unit) {
                                         },
                                         enabled = !ctrl.busy && !ctrl.unknown && ctrl.device != null && ctrl.loggedIn,
                                     ) { confirmOpen = true }
+                                }
+                                if (ctrl.active && ctrl.owner) {
+                                    Text(
+                                        buildString {
+                                            if (ctrl.autoDisconSec > 0) append("自动关停剩余 ")
+                                            if (ctrl.autoDisconSec > 0) append(formatCountdown(ctrl.autoDisconSec))
+                                            if (ctrl.autoDisconSec > 0) append(" · ")
+                                            append("已用 ")
+                                            append(formatCountdown(ctrl.elapsedSec))
+                                        },
+                                        fontSize = 12.sp,
+                                        color = if (ctrl.autoDisconSec in 1..60) scheme.error else scheme.onSurfaceVariant,
+                                        fontWeight = FontWeight.Medium,
+                                    )
                                 }
                                 Text(
                                     "开水前请确认手机已开蓝牙，并贴近水表；关水同样要在设备旁。",
@@ -472,4 +499,12 @@ private fun ShowerButton(
         colors = ButtonDefaults.buttonColorsPrimary()) {
         Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
+}
+
+/** 秒 → `mm:ss`（倒计时/时长的统一显示）。 */
+private fun formatCountdown(sec: Int): String {
+    if (sec <= 0) return "0:00"
+    val m = sec / 60
+    val s = sec % 60
+    return "%d:%02d".format(m, s)
 }

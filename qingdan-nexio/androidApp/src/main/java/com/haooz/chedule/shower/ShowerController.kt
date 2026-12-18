@@ -60,6 +60,11 @@ class ShowerController(
     var unknown by mutableStateOf(store.pending()); private set
     var confirming by mutableStateOf(false); private set
 
+    /** 自动关停剩余秒数（0 = 未知）。由 [tick] 每秒刷新。 */
+    var autoDisconSec by mutableStateOf(0); private set
+    /** 已用水时长（秒）。 */
+    var elapsedSec by mutableStateOf(0); private set
+
     var balance by mutableStateOf(store.cachedBalance()); private set
     var balanceError by mutableStateOf<String?>(null); private set
     var balanceUpdatedAt by mutableStateOf(store.balanceUpdatedAt()); private set
@@ -374,6 +379,47 @@ class ShowerController(
         action { startWater() }
     }
 
+    /**
+     * 记下本次用水起始时间（算「已用多久」）；同一设备已存在则不覆盖。
+     * 时间戳方式持久化，App 重启后仍能算对。
+     */
+    private fun markStarted(sn: String) {
+        if (store.startedAt(sn) <= 0L) store.setStartedAt(sn, System.currentTimeMillis())
+    }
+
+    /**
+     * 取自动关停秒数。
+     *
+     * ⚠️ 这条只能走云端 `downRateResult`（BLE 的 rateOrder 响应里没有该字段）；
+     * 拿不到就保持未知（0），**不编造**。只在开阀成功后查一次，不做轮询。
+     */
+    private fun fetchAutoDiscon(sn: String) {
+        val account = auth ?: return
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { api.downRateResult(account, sn) } }
+                .getOrNull()
+                ?.autoDisConTime
+                ?.takeIf { it > 0 }
+                ?.let { seconds ->
+                    // 只在没有现有截止时间时写入：恢复订单时传入的是「剩余秒数」，
+                    // 无条件覆盖会把它当成全新时长，倒计时越恢复越长。
+                    if (store.autoDisconRemain(sn) <= 0) {
+                        store.setAutoDisconRemain(sn, seconds)
+                        autoDisconSec = seconds
+                    }
+                }
+        }
+    }
+
+    /** 每秒刷新倒计时与已用时长（只读本地时间戳，不发请求）。 */
+    fun tick() {
+        val sn = selectedSn
+        if (sn.isBlank()) return
+        autoDisconSec = store.autoDisconRemain(sn)
+        val startedAt = store.startedAt(sn)
+        elapsedSec = if (startedAt > 0L) ((System.currentTimeMillis() - startedAt) / 1000).toInt() else 0
+    }
+
     private suspend fun startWater() {
         val device = device ?: return message("请先绑定水表")
         val account = auth ?: return
@@ -392,6 +438,9 @@ class ShowerController(
                 orderNo = session.orderNo
                 unknown = false
                 confirming = false
+                // 0.8.0：记下起始时间（算用水时长）并尝试取一次自动关停秒数。
+                io { markStarted(device.sn) }
+                fetchAutoDiscon(device.sn)
                 message = "已开水，用完记得在设备旁关水"
                 isError = false
             }
@@ -415,6 +464,8 @@ class ShowerController(
                 orderNo = session!!.orderNo
                 unknown = false
                 confirming = false
+                io { markStarted(device.sn) }
+                fetchAutoDiscon(device.sn)
                 message = "已开水"
                 isError = false
             }
@@ -430,7 +481,16 @@ class ShowerController(
 
     fun stop() {
         if (!active || !owner) return
-        action { stopWater() }
+        action {
+            stopWater()
+            // 关水后清掉倒计时与起始时间（下次开水重新计时）。
+            selectedSn.takeIf { it.isNotBlank() }?.let { sn ->
+                store.clearAutoDiscon(sn)
+                store.clearStartedAt(sn)
+            }
+            autoDisconSec = 0
+            elapsedSec = 0
+        }
     }
 
     private suspend fun stopWater() {

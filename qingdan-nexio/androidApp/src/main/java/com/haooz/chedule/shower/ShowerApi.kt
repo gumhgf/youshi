@@ -41,6 +41,31 @@ data class ShowerDevice(val sn: String, val name: String, val mac: String, val b
     }
 }
 data class ShowerOrder(val active: Boolean, val owner: Boolean, val number: String)
+
+/**
+ * `/order/tcpDevice/query/downRateResult` 的 `data`（0.8.0）。
+ *
+ * 这个接口同时承担两件事：
+ * 1. **确认开阀是否成功**（`state` / `result` / `orderNo`）；
+ * 2. **带出自动关停秒数**（`autoDisConTime`）——界面倒计时的唯一来源。
+ *
+ * 字段一律可空：服务端在不同学校/版本可能少给字段，声明成非空会在缺字段时炸。
+ */
+data class ShowerDownRateResult(
+    val orderNo: String? = null,
+    /** 自动关停秒数，如 600 = 10 分钟。0 或 null 表示未知。 */
+    val autoDisConTime: Int? = null,
+    /** 0 通常表示开阀成功。 */
+    val state: Int? = null,
+    val result: Int? = null,
+    val preDeductMoney: Double? = null,
+    val rate: Double? = null,
+    val snCode: String? = null,
+) {
+    /** 三个判据任一成立即视为开阀已成功（与上游口径一致）。 */
+    val opened: Boolean
+        get() = orderNo.isNullOrBlank().not() || state == 0 || result == 0
+}
 data class ShowerBalance(val amount: String, val source: String)
 data class ShowerBleRate(val data: ByteArray, val consumeDate: String, val orderNo: String)
 data class ShowerBleUpload(val clData: String)
@@ -121,10 +146,27 @@ class ShowerApi(private val baseUrl: String = "https://v3-api.china-qzxy.cn",
         return ShowerOrder(active, data?.optBoolean("isOwner", false) == true, number)
     }
     fun start(auth: ShowerAuth, sn: String) { call("/order/tcpDevice/downRate/rateOrder", mapOf("xfModel" to "0", "snCode" to sn), true, auth) }
-    fun opened(auth: ShowerAuth, sn: String): String? {
-        val data = call("/order/tcpDevice/query/downRateResult", mapOf("snCode" to sn), true, auth).optJSONObject("data") ?: return null
-        val number = data.optString("orderNo").takeUnless { it == "null" }.orEmpty()
-        return if (number.isNotBlank() || data.optInt("result", -1) == 0 || data.optInt("state", -1) == 0) number else null
+    fun opened(auth: ShowerAuth, sn: String): String? = downRateResult(auth, sn)?.takeIf { it.opened }?.orderNo
+
+    /**
+     * 查开阀结果（含自动关停秒数）。
+     *
+     * @return 无 data 时返回 null（网络层异常仍抛 IOException，由调用方决定是否忽略）
+     */
+    fun downRateResult(auth: ShowerAuth, sn: String): ShowerDownRateResult? {
+        val data = call("/order/tcpDevice/query/downRateResult", mapOf("snCode" to sn), true, auth)
+            .optJSONObject("data") ?: return null
+        fun optIntOrNull(k: String): Int? = data.optString(k).takeIf { it.isNotBlank() && it != "null" }
+            ?.toIntOrNull() ?: data.optInt(k, -1).takeIf { data.has(k) && data.optInt(k, -1) >= 0 }
+        return ShowerDownRateResult(
+            orderNo = data.optString("orderNo").takeUnless { it == "null" || it.isBlank() },
+            autoDisConTime = optIntOrNull("autoDisConTime")?.takeIf { it > 0 },
+            state = optIntOrNull("state"),
+            result = optIntOrNull("result"),
+            preDeductMoney = data.optDouble("preDeductMoney").takeUnless { it.isNaN() },
+            rate = data.optDouble("rate").takeUnless { it.isNaN() },
+            snCode = data.optString("snCode").takeUnless { it == "null" || it.isBlank() },
+        )
     }
     fun stop(auth: ShowerAuth, sn: String, order: String) { call("/order/tcpDevice/closeOrder", mapOf("snCode" to sn, "orderNo" to order), true, auth) }
     fun bleRate(auth: ShowerAuth, device: ShowerDevice, state: DeviceQueryState): ShowerBleRate {
