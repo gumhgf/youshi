@@ -4609,3 +4609,60 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 - 备注：本想在 `androidApp` 写签名回归单测，但该模块**未启用 host test**
   （`withHostTest {}` 未配），测试跑不起来；为不留死文件已删除，签名口径改由「真机 + 与上游逐字对齐」保证。
 
+
+---
+
+## v0.8.0 · 洗澡模块重构（三页签二级界面 + 账单/趋势/倒计时）
+
+按「与快递同构的二级界面」重做洗澡，并补齐 LinYu 的账单/趋势/倒计时能力。
+**共 8 个提交**（`dc37fea` → `32e3035`）。
+
+### 1. 导航：`ModuleTabScaffold` 抽到组件层（`dc37fea`）
+- 新增 `ui-shared/.../ui/components/ModuleTabScaffold.kt`：模块内三页签 + 返回即退出 + 切换动画（乘 `LocalNexioMotionScale`）。
+- 快递 `ExpressScreen` 改用它（去掉自写壳）；洗澡复用同一套——**底栏只保留一份实现**（内部是 `nexioui.BottomBar`）。
+- 统一语义：进入模块底栏切为模块页签，退出恢复；**模块内按返回直接退出整个模块**。
+
+### 2. 倒计时与已用时长（`4a4f64c`）
+- 解析 `/order/tcpDevice/query/downRateResult`：`orderNo` / `autoDisConTime` / `state` / `result` / 预扣 / 费率（`ShowerDownRateResult`）。
+- `ShowerStore` 加 `autoDiscon_<sn>`（**存截止时间戳**，重启可恢复）与 `startedAt_<sn>`。
+- `ShowerController` 加 `autoDisconSec` / `elapsedSec` / `tick()`；开阀成功后查一次云端倒计时；关水清零。
+- 页面每秒 tick（只读本地时间戳，不发请求）；用水卡显示「自动关停剩余 mm:ss · 已用 mm:ss」，剩 60s 内标红。
+- **已知**：BLE 的 rateOrder 响应**不含** `autoDisConTime`，只能查云端；取不到保持未知不编造。
+
+### 3. 状态层：常用设备 / 绑定寝室 / 待对账（`97fb5fc`）
+- `ShowerStore`：`favorites`（含上移下移）、`boundRoom`、`pendingSettlements`。
+- `ShowerRoomKey`（新）：照 LinYu 的 `roomKey`（剥前后缀）+ `inSameRoom`（**唯一判据**，`endsWith("-key")` 防 `-1320` 误匹配）+ `distinctRoomKeys`。
+- 绑定寝室只提供「选择附近」，**没有手输框**（手输的值没和设备名核对过，筛不出来时无法区分输错还是真没设备）。
+- `ShowerController`：`toggleFavorite` / `moveFavorite` / `bindRoom` / `visibleDevices`。
+
+### 4. 账单接口 + 消费趋势计算（`da80ac8`）
+- `ShowerApi.billList`（`/order/query/account/bill/list`，兼容「外层包一层」与扁平两种结构）+ `billDetail`。
+- `ShowerBill`：`orderId`（7 位序号）与 `orderNo`（20 位订单号）**分开**；`consumeMoney` 是**字符串**。
+- `SpendingAnalytics`（纯 Kotlin）：7 天 / 本月，按日聚合，**`generateSequence` 补齐空日期**（否则折线有假空隙）。
+- `ShowerController.loadBills()`：先缓存后并发（chunked 3）。
+
+### 5. 日期解析对齐 LinYu（`72eab77`）
+- 三种格式：`yyyy-MM-dd HH:mm:ss` / `yyyy-MM-ddTHH:mm:ss` / `yyyy-MM-dd HH:mm:ss.SSS`。
+- `uuuu` + `ResolverStyle.STRICT`：**非法日期必须解析失败**（宽松模式会把 02-30 静默修成 03-02，金额落错日期）。
+- 另兼容纯日期（我们自己的兜底）。
+
+### 6. 三页签界面（`3d6e9ec`）
+- `ShowerModuleScreen`：`ModuleTabScaffold`（用水 / 账单 / 我的）+ 开阀确认弹窗 + 权限链 + tick。
+- `ShowerWaterTab`：设备卡（状态+倒计时）/主按钮/绑定寝室/附近设备。
+- `ShowerBillTab`：余额卡 + 消费趋势（**复用 `TrendChart`**）+ 账单列表。
+- `ShowerMineTab`：账号登录/退出 + 水表管理 + 扫描。
+- 路由 `QingdanShowerRoute` 改指向新界面；**旧 `ShowerPage.kt` 暂留**（未删除，便于回退对照）。
+
+### 7. 余额只查钱包（`a6cb6d3`）
+- 去掉先探一卡通（`/settlement/campus/userInfo`）的请求——临大没有一卡通，那次每次都白打。
+
+### 8. 倒计时提醒 + 后台用水监控（`32e3035`）
+- `ShowerWaterService`：用水期间保活的前台服务（`FOREGROUND_SERVICE_SPECIAL_USE`，常驻低优先级通知）。
+- `ShowerNotifier`：倒计时归零发高优先级提醒（只发一次）。
+- `ShowerNotifyPrefs`：倒计时提醒**默认开**；后台监控**默认关**（常驻通知是打扰）。
+- 我的页新增两个 `SwitchPreference`。
+
+### 未验证（如实）
+- **真机全部未验**：三页签切换、账单真实数据、趋势图、绑定寝室筛选、常用设备排序、倒计时、通知、前台服务。
+- 账单 `consumeDate` 的真实格式只有 LinYu 的样本作依据，没实测样本。
+- 待对账（`pendingSettlements`）目前只有存储，**对账逻辑（用真账单回填）还没接**。
