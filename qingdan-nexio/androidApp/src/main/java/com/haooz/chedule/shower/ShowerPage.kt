@@ -434,10 +434,15 @@ fun ShowerPage(onBack: () -> Unit) {
     }
 }
 
-/** 路由包装（0.6.3）：我的 → 洗澡。 */
+/**
+ * 路由包装（0.6.3）：我的 → 洗澡；0.8.0 起改为三页签二级界面
+ * （用水 / 账单 / 我的，与快递同构；模块内返回直接退出）。
+ *
+ * 旧的单页 [ShowerPage] 暂时保留在同一文件里（未删除，便于回退对照）。
+ */
 @Composable
 fun QingdanShowerRoute(router: com.haooz.chedule.ui.navigation.AppRouter) {
-    ShowerPage(onBack = { router.popBack() })
+    ShowerModuleScreen(onExit = { router.popBack() })
 }
 
 @Composable
@@ -499,12 +504,4 @@ private fun ShowerButton(
         colors = ButtonDefaults.buttonColorsPrimary()) {
         Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
-}
-
-/** 秒 → `mm:ss`（倒计时/时长的统一显示）。 */
-private fun formatCountdown(sec: Int): String {
-    if (sec <= 0) return "0:00"
-    val m = sec / 60
-    val s = sec % 60
-    return "%d:%02d".format(m, s)
 }
