@@ -117,6 +117,72 @@ class ShowerStore(context: Context) {
         saveDevices(devices().filterNot { it.sn == device.sn } + device, device.sn)
     }
 
+    // ── 常用设备 / 绑定寝室 / 待对账（0.8.0）──────────────────
+
+    /** 常用设备（收藏，按添加顺序）。 */
+    fun favorites(): List<String> = runCatching {
+        prefs.getString(K_FAVORITES, "").orEmpty().split(",").map(String::trim).filter { it.isNotEmpty() }
+    }.getOrDefault(emptyList())
+
+    fun setFavorites(sns: List<String>) {
+        prefs.edit().putString(K_FAVORITES, sns.distinct().joinToString(",")).apply()
+    }
+
+    /** 上移/下移常用设备（顺序即显示顺序）。 */
+    fun moveFavorite(sn: String, up: Boolean): List<String> {
+        val list = favorites().toMutableList()
+        val i = list.indexOf(sn)
+        if (i < 0) return list
+        val j = if (up) i - 1 else i + 1
+        if (j < 0 || j >= list.size) return list
+        list[i] = list[j].also { list[j] = list[i] }
+        setFavorites(list)
+        return list
+    }
+
+    /**
+     * 绑定寝室（寝室键，来自 [com.haooz.chedule.shower.ShowerRoomKey.roomKey]）。
+     * 空串 = 不筛选。
+     */
+    fun boundRoom(): String = prefs.getString(K_BOUND_ROOM, "").orEmpty()
+
+    fun setBoundRoom(key: String) {
+        if (key.isBlank()) prefs.edit().remove(K_BOUND_ROOM).apply()
+        else prefs.edit().putString(K_BOUND_ROOM, key).apply()
+    }
+
+    /**
+     * 待对账的结算记录（关阀后金额未确认时保留，等账单回来了再对账）。
+     * 存 JSON 数组：`[{"sn":"…","orderNo":"…","amount":1.23,"time":169…}]`。
+     */
+    fun pendingSettlements(): List<PendingSettlement> = runCatching {
+        val raw = prefs.getString(K_PENDING_SETTLEMENTS, null) ?: return@runCatching emptyList()
+        val arr = JSONArray(raw)
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            PendingSettlement(
+                sn = o.optString("sn"),
+                orderNo = o.optString("orderNo"),
+                amount = o.optDouble("amount", 0.0).takeUnless { it.isNaN() } ?: 0.0,
+                timeMs = o.optLong("time", 0L),
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    fun savePendingSettlements(items: List<PendingSettlement>) {
+        val arr = JSONArray()
+        items.forEach { i ->
+            arr.put(JSONObject().put("sn", i.sn).put("orderNo", i.orderNo)
+                .put("amount", i.amount).put("time", i.timeMs))
+        }
+        prefs.edit().putString(K_PENDING_SETTLEMENTS, arr.toString()).apply()
+    }
+
+    /** 记一条待对账（同 sn 覆盖，避免重复累积）。 */
+    fun recordPendingSettlement(item: PendingSettlement) {
+        savePendingSettlements(pendingSettlements().filterNot { it.sn == item.sn } + item)
+    }
+
     // ── 未完成交易 ─────────────────────────────────────────
 
     /** 控制请求发出前先落盘；超时或进程重启后一律「先查询、不重发」。 */
@@ -199,5 +265,16 @@ class ShowerStore(context: Context) {
 
         /** 使用起始时间戳（算用水时长）；键形如 `startedAt_<snCode>`。 */
         const val K_STARTED_PREFIX = "startedAt_"
+        const val K_FAVORITES = "favorites"
+        const val K_BOUND_ROOM = "bound_room"
+        const val K_PENDING_SETTLEMENTS = "pending_settlements"
     }
 }
+
+/** 待对账的结算记录：关阀后金额未确认时先记下，等账单回来再对账（0.8.0）。 */
+data class PendingSettlement(
+    val sn: String,
+    val orderNo: String,
+    val amount: Double,
+    val timeMs: Long,
+)

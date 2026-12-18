@@ -62,6 +62,10 @@ class ShowerController(
 
     /** 自动关停剩余秒数（0 = 未知）。由 [tick] 每秒刷新。 */
     var autoDisconSec by mutableStateOf(0); private set
+    /** 常用设备（收藏，按显示顺序）。 */
+    var favorites by mutableStateOf(store.favorites()); private set
+    /** 绑定的寝室键（空 = 不筛选）。 */
+    var boundRoom by mutableStateOf(store.boundRoom()); private set
     /** 已用水时长（秒）。 */
     var elapsedSec by mutableStateOf(0); private set
 
@@ -412,6 +416,32 @@ class ShowerController(
     }
 
     /** 每秒刷新倒计时与已用时长（只读本地时间戳，不发请求）。 */
+    /** 收藏 / 取消收藏。 */
+    fun toggleFavorite(sn: String) {
+        val list = store.favorites().toMutableList()
+        if (!list.remove(sn)) list.add(sn)
+        store.setFavorites(list)
+        favorites = store.favorites()
+    }
+
+    /** 常用设备上移/下移。 */
+    fun moveFavorite(sn: String, up: Boolean) {
+        favorites = store.moveFavorite(sn, up)
+    }
+
+    /** 绑定寝室（空串 = 取消绑定）。函数名避开属性 setter 的 JVM 签名。 */
+    fun bindRoom(key: String) {
+        store.setBoundRoom(key)
+        boundRoom = store.boundRoom()
+    }
+
+    /** 按绑定的寝室过滤设备（不绑定则全部显示）。 */
+    fun visibleDevices(): List<ShowerDevice> {
+        val bound = boundRoom
+        if (bound.isBlank()) return devices
+        return devices.filter { ShowerRoomKey.inSameRoom(bound, it.name) }
+    }
+
     fun tick() {
         val sn = selectedSn
         if (sn.isBlank()) return
