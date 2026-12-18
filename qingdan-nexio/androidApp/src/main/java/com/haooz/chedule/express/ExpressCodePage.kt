@@ -10,29 +10,35 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.chedule.express.platform.model.CodeType
+import com.haooz.chedule.express.platform.model.Platform
 import com.haooz.chedule.qingdan.qingdanDocScroll
 import com.haooz.chedule.ui.components.DocumentPageScaffold
 import com.haooz.chedule.ui.components.EmptyState
 import com.haooz.chedule.ui.components.text.miuix.Text
 
 /**
- * 快递 · 身份码页（骨架）。
+ * 快递 · 身份码页（0.8.x：接真实平台取码）。
  *
- * 四个平台（顺丰 / 淘宝菜鸟 / 京东 / 拼多多）的身份码同屏展示。
- * 本节点只立骨架：平台未接入时给引导文案；CODE128 条码按平台在节点 3 起接入。
- *
- * @param onExit 模块内返回一律退出模块（不逐页签回退）。
+ * 四个平台（顺丰 / 淘宝菜鸟 / 京东 / 拼多多）各一块：已登录的显示条码 + 码文本 + 有效期，
+ * 未登录或取码失败的给引导。「我的」页负责登录。
  */
 @Composable
-fun ExpressCodePage(onExit: () -> Unit) {
+fun ExpressCodePage(ctrl: ExpressController, onExit: () -> Unit) {
     val scheme = NexioTheme.colorScheme
+    // 进页面取一次码（有 30 秒节流）；切回本页重新进也走这里
+    LaunchedEffect(Unit) { ctrl.refreshCodes() }
+
     DocumentPageScaffold(title = "身份码", onBack = onExit) { scrollBehavior, _ ->
         Column(
             modifier = Modifier
@@ -42,29 +48,59 @@ fun ExpressCodePage(onExit: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Spacer(Modifier.height(8.dp))
+
             SmallTitle("平台身份码")
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                insideMargin = PaddingValues(16.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "在你常去的驿站，出示对应平台的取件身份码即可取件。",
-                        fontSize = 13.sp,
-                        color = scheme.onSurfaceVariant,
-                        lineHeight = 20.sp,
-                    )
-                    Text(
-                        text = "尚未接入任何平台。四个平台的身份码将在此同屏显示；登录入口在「我的」页。",
-                        fontSize = 12.sp,
-                        color = scheme.onSurfaceVariant,
-                    )
+            Text(
+                text = "在你常去的驿站，出示对应平台的取件身份码即可取件。条码约 3 分钟刷新一次。",
+                fontSize = 12.sp,
+                color = scheme.onSurfaceVariant,
+                lineHeight = 18.sp,
+            )
+
+            if (ctrl.needCainiaoActivate) {
+                Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("淘宝账号在菜鸟侧还没有档案", fontSize = 13.sp, color = scheme.onSurface)
+                        Text(
+                            "去菜鸟驿站完成一次取件或开通档案后，才能生成菜鸟身份码。",
+                            fontSize = 11.sp,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
-            EmptyState(
-                title = "还没有可用的身份码",
-                description = "去「我的」登录顺丰 / 淘宝菜鸟 / 京东 / 拼多多后，这里会显示各自的取件条码。",
-            )
+
+            // 按平台顺序渲染：已登录取到码的显条码，其余给状态
+            Platform.entries.forEach { p ->
+                val code = ctrl.codes[p]
+                val err = ctrl.codeErrors[p]
+                val loggedIn = ctrl.isLoggedIn(p)
+                if (code != null && code.type == CodeType.BARCODE) {
+                    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
+                        ExpressIdentityBlock(
+                            platformLabel = p.label,
+                            code = code.content,
+                            expiresInSec = code.expireAt?.let { (it - System.currentTimeMillis()) / 1000 },
+                        )
+                    }
+                } else if (loggedIn) {
+                    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
+                        Text(
+                            text = err?.let { "${p.label}：$it" } ?: "${p.label}：取码中…",
+                            fontSize = 12.sp,
+                            color = if (err != null) scheme.error else scheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            val anyCode = ctrl.codes.isNotEmpty()
+            if (!anyCode && !ctrl.codesLoading && !ctrl.isLoggedInAny()) {
+                EmptyState(
+                    title = "还没有可用的身份码",
+                    description = "去「我的」登录顺丰 / 淘宝菜鸟 / 京东 / 拼多多后，这里会显示各自的取件条码。",
+                )
+            }
             Spacer(Modifier.height(16.dp))
         }
     }

@@ -31,7 +31,7 @@ import com.haooz.chedule.ui.components.text.miuix.Text
  * @param onExit 模块内返回一律退出模块。
  */
 @Composable
-fun ExpressMinePage(onExit: () -> Unit) {
+fun ExpressMinePage(ctrl: ExpressController, onExit: () -> Unit) {
     val scheme = NexioTheme.colorScheme
     DocumentPageScaffold(title = "我的", onBack = onExit) { scrollBehavior, _ ->
         Column(

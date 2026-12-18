@@ -3,6 +3,7 @@
 package com.haooz.chedule.express
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.haooz.nexioui.icon.MinimalIcons
@@ -33,6 +34,11 @@ fun ExpressScreen(
     backdrop: GlassBackdrop,
     onExit: () -> Unit,
 ) {
+    // 控制器挂在这一层：切换页签时**不重建**（登录态、身份码都活在它身上）。
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val ctrl = remember { ExpressController(context, scope) }
+
     // 导航壳统一走组件层的 ModuleTabScaffold（与洗澡等模块共用同一套语义）。
     ModuleTabScaffold(
         tabs = ExpressTab.entries.map { ModuleTab(label = it.label, icon = it.icon()) },
@@ -41,9 +47,9 @@ fun ExpressScreen(
         backdrop = backdrop,
     ) { index ->
         when (ExpressTab.entries[index]) {
-            ExpressTab.CODE -> ExpressCodePage(onExit = onExit)
+            ExpressTab.CODE -> ExpressCodePage(ctrl = ctrl, onExit = onExit)
             ExpressTab.PARCEL -> ExpressParcelPage(backdrop = backdrop, onExit = onExit)
-            ExpressTab.MINE -> ExpressMinePage(onExit = onExit)
+            ExpressTab.MINE -> ExpressMinePage(ctrl = ctrl, onExit = onExit)
         }
     }
 }

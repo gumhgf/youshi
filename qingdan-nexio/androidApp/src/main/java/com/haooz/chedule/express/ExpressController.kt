@@ -103,4 +103,7 @@ class ExpressController(
 
     /** 该平台是否已登录。 */
     fun isLoggedIn(platform: Platform): Boolean = session.credentials.value.containsKey(platform)
+
+    /** 是否有任一平台已登录。 */
+    fun isLoggedInAny(): Boolean = session.credentials.value.isNotEmpty()
 }
