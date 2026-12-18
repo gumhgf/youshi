@@ -2,6 +2,9 @@
 
 package com.haooz.chedule.shower
 
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -76,26 +79,41 @@ object SpendingAnalytics {
     }
 
     /**
-     * `consumeDate` 常见格式（上游遇到过两种，这里都兼容）：
-     * - `2026-12-15 08:30:00`
-     * - `2026-12-15 08:30:00.000`
-     * - `2026-12-15`
-     * 解析失败返回 0（调用方按无效丢弃，不抛异常）。
+     * 解析 `consumeDate`（口径对齐 LinYu 的 `BillDateParser`）。
+     *
+     * 服务端已知会出现的格式（上游有单测覆盖）：
+     * - `2026-09-22 13:14:15`
+     * - `2026-09-22T13:14:15`
+     * - `2026-09-22 13:14:15.123`
+     *
+     * 用 `uuuu` + `ResolverStyle.STRICT`：**非法日期（如 02-30）必须解析失败**——
+     * 宽松模式下会被静默"修正"成 03-02，金额就落到错误的日期上了。
+     *
+     * 另兼容纯日期 `2026-09-22`（我们自己的兜底，LinYu 的样本里没有）。
+     * 解析失败返回 0，调用方按无效丢弃，不抛异常。
      */
     private fun parseDate(raw: String, zoneId: ZoneId): Long {
         val s = raw.trim()
         if (s.isEmpty()) return 0L
-        val norm = s.substringBefore('.').replace('T', ' ')
-        return try {
-            val parts = norm.split(' ')
-            val d = LocalDate.parse(parts[0])
-            val time = if (parts.size > 1) {
-                val t = parts[1].split(':').map { it.toIntOrNull() ?: 0 }
-                java.time.LocalTime.of(t[0].coerceIn(0, 23), t.getOrElse(1) { 0 }.coerceIn(0, 59), t.getOrElse(2) { 0 }.coerceIn(0, 59))
-            } else java.time.LocalTime.MIDNIGHT
-            d.atTime(time).atZone(zoneId).toInstant().toEpochMilli()
-        } catch (_: Throwable) {
-            0L
-        }
+        val dt = DateTimeFormatterHolder.formatters.firstNotNullOfOrNull { fmt ->
+            runCatching { LocalDateTime.parse(s, fmt) }.getOrNull()
+        } ?: return runCatching {
+            LocalDate.parse(s, DateTimeFormatterHolder.dateOnly)
+                .atStartOfDay().atZone(zoneId).toInstant().toEpochMilli()
+        }.getOrDefault(0L)
+        return dt.atZone(zoneId).toInstant().toEpochMilli()
     }
+}
+
+/** 账单日期格式表（严格模式：非法日期必须解析失败，不能静默修正）。 */
+private object DateTimeFormatterHolder {
+    private fun strict(pattern: String) = DateTimeFormatter.ofPattern(pattern)
+        .withResolverStyle(ResolverStyle.STRICT)
+
+    val formatters = listOf(
+        strict("uuuu-MM-dd HH:mm:ss"),
+        strict("uuuu-MM-dd'T'HH:mm:ss"),
+        strict("uuuu-MM-dd HH:mm:ss.SSS"),
+    )
+    val dateOnly = strict("uuuu-MM-dd")
 }
