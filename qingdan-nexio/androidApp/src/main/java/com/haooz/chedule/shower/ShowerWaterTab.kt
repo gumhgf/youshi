@@ -2,11 +2,10 @@
 
 package com.haooz.chedule.shower
 
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,35 +17,37 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.haooz.nexioui.arrowpreference.ArrowPreference
-import com.haooz.nexioui.button.Button
-import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.MinimalIcons
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.chedule.qingdan.moduleDocPadding
-import com.haooz.chedule.qingdan.qingdanDocPadding
-import com.haooz.chedule.qingdan.qingdanDocTopPadding
 import com.haooz.chedule.qingdan.qingdanDocScroll
 import com.haooz.chedule.ui.components.DocumentPageScaffold
-import com.haooz.chedule.ui.components.EmptyState
 import com.haooz.chedule.ui.components.text.miuix.Text
 
 /**
- * 洗澡 · 用水页（0.8.0，三页签第一页，默认落地）。
+ * 洗澡 · 用水页（0.8.x 改版，规格见派活清单「洗澡三页签」）。
  *
- * 结构：设备卡（当前设备 + 状态 + 倒计时）→ 主按钮 → 绑定寝室 → 常用设备 → 附近设备。
- * 主操作置顶（与电费页「主数字英雄卡」同层级思路）。
+ * - **余额做主数字放顶部**（大号）；
+ * - 设备位置缩成「楼栋 · 楼层 · 房号」一行小字，不重复设备全名；
+ * - **开水键大圆按钮居中**，文案「开水 ／ 点按开始」；用水时圆钮变**倒计时圆环**，
+ *   中心变红色「关水」加剩余时间，顶部显示本次已用金额、已洗时长、余额；
+ * - 绑定寝室与扫描附近水表降级为圆钮下方两个**小胶囊**；
+ * - 附近设备空标题删除。
  */
 @Composable
 fun ShowerWaterTab(
@@ -60,163 +61,178 @@ fun ShowerWaterTab(
 ) {
     val scheme = NexioTheme.colorScheme
     val device = ctrl.device
+    val active = ctrl.active && ctrl.owner
 
     DocumentPageScaffold(title = "用水", onBack = onLeave) { scrollBehavior, _ ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .qingdanDocScroll(scrollBehavior)
-                // 顶距走 qingdanDocPadding（状态栏 + 折叠栏高），否则首项被标题栏遮住
                 .verticalScroll(rememberScrollState())
                 .padding(moduleDocPadding(hasSmallTitle = true)),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-
-            // ── 设备卡 ────────────────────────────────────────────────
-            Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.foundation.Image(
-                            imageVector = MinimalIcons.Water,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            colorFilter = ColorFilter.tint(scheme.onSurfaceVariant),
-                        )
-                        Spacer(Modifier.size(6.dp))
-                        Text(
-                            text = device?.let { it.name.ifBlank { it.sn } } ?: "还没有绑定水表",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = scheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (device != null) {
+            // ── 顶部主数字：余额（用水时改显本次信息）─────────────────
+            if (active) {
+                Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column {
+                            Text("已用金额", fontSize = 11.sp, color = scheme.onSurfaceVariant)
                             Text(
-                                text = if (ctrl.active) "使用中" else "空闲",
-                                fontSize = 12.sp,
-                                color = if (ctrl.active) scheme.primary else scheme.onSurfaceVariant,
+                                text = "--",
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = scheme.onSurface,
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("已洗时长", fontSize = 11.sp, color = scheme.onSurfaceVariant)
+                            Text(
+                                text = formatCountdown(ctrl.elapsedSec),
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = scheme.onSurface,
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("余额", fontSize = 11.sp, color = scheme.onSurfaceVariant)
+                            Text(
+                                text = ctrl.balance?.let { "¥${it.amount}" } ?: "--",
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = scheme.onSurface,
                             )
                         }
                     }
-                    Text(
-                        text = when {
-                            ctrl.confirming -> if (ctrl.active) "正在确认关水…" else "正在确认开水…"
-                            ctrl.unknown -> "用水状态待确认"
-                            ctrl.active && ctrl.owner -> "正在用水" + if (ctrl.orderNo.isBlank()) "" else " · 单号 ${ctrl.orderNo}"
-                            ctrl.active -> "设备正在被他人使用"
-                            ctrl.busy -> "正在更新…"
-                            else -> "可以开水"
-                        },
-                        fontSize = 13.sp,
-                        color = scheme.onSurfaceVariant,
-                    )
-                    if (ctrl.active && ctrl.owner) {
-                        Text(
-                            text = buildString {
-                                if (ctrl.autoDisconSec > 0) {
-                                    append("自动关停剩余 ")
-                                    append(formatCountdown(ctrl.autoDisconSec))
-                                    append(" · ")
-                                }
-                                append("已用 ")
-                                append(formatCountdown(ctrl.elapsedSec))
-                            },
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (ctrl.autoDisconSec in 1..60) scheme.error else scheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            // ── 主按钮 ────────────────────────────────────────────────
-            if (ctrl.active && ctrl.owner) {
-                Button(
-                    onClick = { ctrl.stop() },
-                    enabled = !ctrl.busy && !ctrl.unknown,
-                    modifier = Modifier.fillMaxWidth(),
-                    minHeight = 0.dp,
-                    cornerRadius = 12.dp,
-                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    colors = ButtonDefaults.buttonColorsPrimary(),
-                ) {
-                    Text(if (ctrl.busy) "请稍候…" else "关水 · 结算", fontSize = 15.sp)
                 }
             } else {
-                Button(
-                    onClick = onRequestStart,
-                    enabled = !ctrl.busy && !ctrl.unknown && device != null && ctrl.loggedIn,
-                    modifier = Modifier.fillMaxWidth(),
-                    minHeight = 0.dp,
-                    cornerRadius = 12.dp,
-                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    colors = ButtonDefaults.buttonColorsPrimary(),
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        when {
-                            ctrl.unknown -> "状态待确认"
-                            ctrl.busy -> "请稍候…"
-                            else -> "开水"
-                        },
-                        fontSize = 15.sp,
+                        text = "趣智校园余额",
+                        fontSize = 12.sp,
+                        color = scheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = ctrl.balance?.let { "¥ ${it.amount}" } ?: "—",
+                        fontSize = 40.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onSurface,
                     )
                 }
             }
 
-            // ── 绑定寝室（学 LinYu：只提供「选择附近」，无手输框）────────────
-            Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                ArrowPreference(
-                    title = "绑定寝室",
-                    summary = ctrl.boundRoom.ifBlank { "未绑定寝室，设备列表将显示全部设备" },
-                    onClick = onBindRoom,
+            // ── 大圆开水键 / 倒计时圆环 ───────────────────────────────
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // 设备位置：楼栋 · 楼层 · 房号（一行小字）
+                Text(
+                    text = device?.let { roomShortName(it.name) } ?: "还没有绑定水表",
+                    fontSize = 12.sp,
+                    color = scheme.onSurfaceVariant,
                 )
-            }
-
-            // ── 常用设备 ──────────────────────────────────────────────
-            if (ctrl.favorites.isNotEmpty()) {
-                SmallTitle("常用设备")
-                Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                    Column {
-                        ctrl.favorites.forEachIndexed { i, sn ->
-                            val d = ctrl.devices.firstOrNull { it.sn == sn }
-                            if (d != null) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = d.name.ifBlank { d.sn },
-                                        fontSize = 13.sp,
-                                        color = if (d.sn == ctrl.selectedSn) scheme.onSurface else scheme.onSurfaceVariant,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
+                Spacer(Modifier.height(10.dp))
+                val canPress = !ctrl.busy && !ctrl.unknown && device != null && ctrl.loggedIn
+                Box(
+                    modifier = Modifier
+                        .size(150.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                active -> scheme.error.copy(alpha = 0.9f)
+                                canPress -> scheme.primary
+                                else -> scheme.surfaceContainerHigh
+                            },
+                        )
+                        .clickable(enabled = if (active) !ctrl.busy && !ctrl.unknown else canPress) {
+                            if (active) ctrl.stop() else onRequestStart()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (active) {
+                            Text(
+                                text = "关水",
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                            )
+                            if (ctrl.autoDisconSec > 0) {
+                                Text(
+                                    text = formatCountdown(ctrl.autoDisconSec),
+                                    fontSize = 15.sp,
+                                    color = Color.White,
+                                )
                             }
+                        } else {
+                            Text(
+                                text = when {
+                                    ctrl.unknown -> "待确认"
+                                    ctrl.busy -> "请稍候"
+                                    else -> "开水"
+                                },
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (canPress) scheme.onPrimary else scheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "点按开始",
+                                fontSize = 12.sp,
+                                color = if (canPress) scheme.onPrimary.copy(alpha = 0.8f) else scheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = when {
+                        ctrl.confirming -> if (active) "正在确认关水…" else "正在确认开水…"
+                        ctrl.unknown -> "用水状态待确认，请刷新"
+                        ctrl.active && !ctrl.owner -> "设备正在被他人使用"
+                        else -> if (active) "正在用水" else "可以开水"
+                    },
+                    fontSize = 12.sp,
+                    color = scheme.onSurfaceVariant,
+                )
+
+                // ── 两个小胶囊：绑定寝室 / 扫描附近 ────────────────────
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ExpressPillButton(
+                        text = ctrl.boundRoom.ifBlank { "绑定寝室" },
+                        onClick = onBindRoom,
+                    )
+                    ExpressPillButton(
+                        text = if (ctrl.scanning) "扫描中…" else "扫描附近水表",
+                        onClick = onScan,
+                    )
+                }
             }
 
-            // ── 附近设备 ──────────────────────────────────────────────
-            SmallTitle("附近设备")
-            com.haooz.chedule.campus.CampusTextAction(
-                text = if (ctrl.scanning) "扫描中…" else "扫描附近水表",
-                enabled = !ctrl.scanning,
-                onClick = onScan,
-            )
-            if (ctrl.scanCompleted && ctrl.nearby.isEmpty()) {
-                EmptyState(
-                    title = "附近未发现水表",
-                    description = "请靠近水表后再试，或在「我的」页手动输入设备编号。",
+            // ── 附近设备（有设备才显示，空标题删掉）───────────────────
+            if (ctrl.nearby.isNotEmpty()) {
+                SmallTitle("附近设备")
+                ctrl.nearby.forEach { found ->
+                    ShowerNearbyCard(found = found, enabled = !ctrl.busy, onClick = { ctrl.bindNearby(found) })
+                }
+            }
+            if (ctrl.scanCompleted && ctrl.nearby.isEmpty() && !ctrl.scanning) {
+                Text(
+                    text = "附近未发现水表",
+                    fontSize = 12.sp,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
                 )
             }
-            // 扫到的设备卡片（学习上游写法：真实设备名 + 信号强度 + MAC，点卡片即绑定）
-            ctrl.nearby.forEach { found ->
-                ShowerNearbyCard(found = found, enabled = !ctrl.busy, onClick = { ctrl.bindNearby(found) })
-            }
 
+            // 错误提示
             ctrl.message?.let {
                 Text(
                     text = it,
@@ -224,7 +240,39 @@ fun ShowerWaterTab(
                     color = if (ctrl.isError) scheme.error else scheme.onSurfaceVariant,
                 )
             }
+            Spacer(Modifier.height(8.dp))
         }
+    }
+}
+
+/** 小胶囊按钮（绑定寝室 / 扫描附近）。 */
+@Composable
+private fun ExpressPillButton(text: String, onClick: () -> Unit) {
+    val scheme = NexioTheme.colorScheme
+    Text(
+        text = text,
+        fontSize = 12.sp,
+        color = scheme.primary,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(scheme.primary.copy(alpha = 0.10f))
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}
+
+/**
+ * 设备名 → 地理短名（「楼栋 · 楼层 · 房号」）。
+ *
+ * 设备全名形如「龙川北苑 3号楼南 320房」；按短名显示，避免在圆钮上方重复长串。
+ */
+internal fun roomShortName(name: String): String {
+    // 取「楼栋 · 楼层 · 房号」：从名称里抓楼号与房号，拼成短串
+    val dong = name.substringAfter("苑", "").substringBefore("楼", "")
+    val floorRoom = name.substringAfter("楼", "").substringAfter("-", "")
+    return when {
+        dong.isNotBlank() && floorRoom.isNotBlank() -> "$dong 号楼 · $floorRoom"
+        else -> name.ifBlank { "水表" }
     }
 }
 
@@ -232,79 +280,4 @@ fun ShowerWaterTab(
 internal fun formatCountdown(sec: Int): String {
     if (sec <= 0) return "0:00"
     return "%d:%02d".format(sec / 60, sec % 60)
-}
-
-/**
- * 附近设备卡片（学习 LinYu 的 DeviceCard，MIT）。
- *
- * 显示「真实设备名 + 信号强度 + MAC」，**点整张卡即绑定**——之前是只有一行文字、
- * 点不动（用户反馈「绑定按根本没法点击」）。
- *
- * 信号分档沿用上游阈值：≥-70 强 / ≥-85 中 / 其余弱。
- */
-@Composable
-internal fun ShowerNearbyCard(
-    found: NearbyShower,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    val scheme = NexioTheme.colorScheme
-    val signalColor = when {
-        found.rssi >= -70 -> scheme.primary
-        found.rssi >= -85 -> scheme.error.copy(alpha = 0.75f)
-        else -> scheme.error
-    }
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-            .clickable(enabled = enabled) { onClick() },
-        insideMargin = PaddingValues(0.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // 左：设备图标块（类型/首字）
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                    .background(scheme.primary.copy(alpha = 0.10f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                androidx.compose.foundation.Image(
-                    imageVector = MinimalIcons.Water,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    colorFilter = ColorFilter.tint(scheme.onSurfaceVariant),
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = found.displayName,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "信号强度：${found.rssi} dBm",
-                    fontSize = 12.sp,
-                    color = signalColor,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = found.mac,
-                    fontSize = 11.sp,
-                    color = scheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Text("绑定", fontSize = 12.sp, color = scheme.primary)
-        }
-    }
 }

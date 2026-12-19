@@ -141,19 +141,15 @@ fun ShowerMineTab(
                                 color = scheme.onSurfaceVariant,
                             )
                         }
-                        com.haooz.nexioui.button.Button(
-                            onClick = { ctrl.logout() },
-                            enabled = !ctrl.busy,
-                            minHeight = 0.dp,
-                            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            // 红底白字：库里没有 onError 这个 token，且极简深色板的
-                            // onPrimary 是黑色（那套的 primary 是白），拿它做红底文字会糊。
-                            // error 两种主题都是深红，白字清晰。
-                            colors = com.haooz.nexioui.button.ButtonDefaults.buttonColors(
-                                color = scheme.error,
-                                contentColor = androidx.compose.ui.graphics.Color.White,
-                            ),
-                        ) { Text("退出登录", fontSize = 13.sp) }
+                        // 规格：退出登录降级，不挂大红胶囊 → 普通文字动作（低对比度）
+                        Text(
+                            text = "退出登录",
+                            fontSize = 12.sp,
+                            color = scheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clickable(enabled = !ctrl.busy) { ctrl.logout() }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                        )
                     }
                 }
             }
@@ -168,10 +164,19 @@ fun ShowerMineTab(
                         color = scheme.onSurface,
                     )
                     if (device != null) {
+                        // 规格：编号与蓝牙地址默认折叠（点一下展开）
+                        var showDetail by remember { mutableStateOf(false) }
                         Text(
-                            text = "编号 ${device.sn}" + if (device.mac.isBlank()) "" else " · 蓝牙 ${device.mac}",
+                            text = if (showDetail) {
+                                "编号 ${device.sn}" + if (device.mac.isBlank()) "" else " · 蓝牙 ${device.mac}"
+                            } else {
+                                "点击查看编号与蓝牙地址"
+                            },
                             fontSize = 11.sp,
                             color = scheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clickable { showDetail = !showDetail }
+                                .padding(vertical = 2.dp),
                         )
                     }
                     if (ctrl.devices.size > 1) {

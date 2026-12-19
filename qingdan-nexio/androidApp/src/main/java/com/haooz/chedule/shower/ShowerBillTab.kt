@@ -127,7 +127,7 @@ fun ShowerBillTab(
                     } else {
                         TrendChart(
                             points = summary.points.mapIndexed { i, p -> i.toFloat() to p.amount.toFloat() },
-                            kind = TrendChartKind.SMOOTH_LINE,
+                            kind = TrendChartKind.BAR,
                             modifier = Modifier.height(140.dp),
                             showValueLabels = false,
                         )
@@ -203,18 +203,13 @@ private fun ShowerBillCard(bill: ShowerBill, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = bill.deviceName.ifBlank { bill.consumeDate },
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.height(2.dp))
+                // 列表只写类型/时间/金额（规格）：设备全名只在详情弹窗里看
                 Text(
                     text = bill.deviceTypeLabel,
-                    fontSize = 12.sp,
-                    color = if (bill.isDrinkingWater) scheme.primary else scheme.onSurfaceVariant,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (bill.isDrinkingWater) scheme.primary else scheme.onSurface,
+                    maxLines = 1,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
