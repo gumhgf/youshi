@@ -4,6 +4,8 @@ package com.haooz.chedule.shower
 
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -209,22 +212,9 @@ fun ShowerWaterTab(
                     description = "请靠近水表后再试，或在「我的」页手动输入设备编号。",
                 )
             }
-            // 扫描到的设备：点一下就绑定并选为当前设备
+            // 扫到的设备卡片（学习上游写法：真实设备名 + 信号强度 + MAC，点卡片即绑定）
             ctrl.nearby.forEach { found ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-                        .clickable(enabled = !ctrl.busy) { ctrl.bind(found.mac) }
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(found.name, fontSize = 13.sp, color = scheme.onSurface)
-                        Text(found.mac, fontSize = 11.sp, color = scheme.onSurfaceVariant)
-                    }
-                    Text("绑定", fontSize = 12.sp, color = scheme.primary)
-                }
+                ShowerNearbyCard(found = found, enabled = !ctrl.busy, onClick = { ctrl.bindNearby(found) })
             }
 
             ctrl.message?.let {
@@ -242,4 +232,79 @@ fun ShowerWaterTab(
 internal fun formatCountdown(sec: Int): String {
     if (sec <= 0) return "0:00"
     return "%d:%02d".format(sec / 60, sec % 60)
+}
+
+/**
+ * 附近设备卡片（学习 LinYu 的 DeviceCard，MIT）。
+ *
+ * 显示「真实设备名 + 信号强度 + MAC」，**点整张卡即绑定**——之前是只有一行文字、
+ * 点不动（用户反馈「绑定按根本没法点击」）。
+ *
+ * 信号分档沿用上游阈值：≥-70 强 / ≥-85 中 / 其余弱。
+ */
+@Composable
+internal fun ShowerNearbyCard(
+    found: NearbyShower,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val scheme = NexioTheme.colorScheme
+    val signalColor = when {
+        found.rssi >= -70 -> scheme.primary
+        found.rssi >= -85 -> scheme.error.copy(alpha = 0.75f)
+        else -> scheme.error
+    }
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            .clickable(enabled = enabled) { onClick() },
+        insideMargin = PaddingValues(0.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // 左：设备图标块（类型/首字）
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                    .background(scheme.primary.copy(alpha = 0.10f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.foundation.Image(
+                    imageVector = MinimalIcons.Water,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    colorFilter = ColorFilter.tint(scheme.onSurfaceVariant),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = found.displayName,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = scheme.onSurface,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "信号强度：${found.rssi} dBm",
+                    fontSize = 12.sp,
+                    color = signalColor,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = found.mac,
+                    fontSize = 11.sp,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text("绑定", fontSize = 12.sp, color = scheme.primary)
+        }
+    }
 }

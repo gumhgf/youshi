@@ -208,24 +208,16 @@ fun ShowerMineTab(
                             fontSize = 12.sp,
                         )
                     }
+                    // 扫到的设备：用真实名 + 信号 + MAC 的卡片（与「用水」页同一套）
                     ctrl.nearby.forEach { found ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-                                .clickable(enabled = !ctrl.busy) {
-                                    ctrl.bind(found.mac)
-                                    showBind = false
-                                }
-                                .padding(horizontal = 6.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(found.name, fontSize = 13.sp, color = scheme.onSurface)
-                                Text(found.mac, fontSize = 11.sp, color = scheme.onSurfaceVariant)
-                            }
-                            Text("绑定", fontSize = 12.sp, color = scheme.primary)
-                        }
+                        com.haooz.chedule.shower.ShowerNearbyCard(
+                            found = found,
+                            enabled = !ctrl.busy,
+                            onClick = {
+                                ctrl.bindNearby(found)
+                                showBind = false
+                            },
+                        )
                     }
                 }
             }

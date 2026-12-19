@@ -220,17 +220,55 @@ class ShowerController(
 
     // ── 设备 ──────────────────────────────────────────────
 
+    /**
+     * 绑定水表。
+     *
+     * @param raw 手动输入的 12 位编号（也接受扫到的 MAC）
+     *
+     * 口径（学习 LinYu）：绑定失败**不能静默**——查不到就明说「没找到这台设备」，
+     * 而不是什么都不发生（服务端「查无此设备」返回的是 success 且 data=null，不是报错）。
+     */
     fun bind(raw: String) {
-        val code = ShowerApi.deviceCode(raw) ?: return message("编号格式不对，应为 12 位十六进制")
         val account = auth ?: return
         if (active || unknown) return message("请先结束当前用水或刷新确认状态")
         action {
             stopScan()
-            val device = io { api.device(account, code) }
+            // 先按候选 MAC 试（广播地址 ↔ 台账 MAC），手动输入的唯一编号也能命中
+            val device = ShowerDeviceInfoCache.load(api, account, raw, force = true)
+            if (device == null) {
+                message = "没找到这台水表：请确认编号，或靠近设备重新扫描"
+                isError = true
+                return@action
+            }
             io { store.addDevice(device) }
             devices = store.devices()
             selectedSn = device.sn
             message = "已绑定 ${device.name.ifBlank { device.sn }}"
+            isError = false
+            refreshDevice()
+        }
+    }
+
+    /**
+     * 绑定扫到的一台设备（带真实名 / sn，无需再查）。
+     * 绑定入口从「附近设备」点卡片直接调用。
+     */
+    fun bindNearby(found: NearbyShower) {
+        val account = auth ?: return
+        if (active || unknown) return message("请先结束当前用水或刷新确认状态")
+        if (found.sn.isBlank()) {
+            message = "这台设备没能识别（不是本校区的表，或网络不通）"
+            isError = true
+            return
+        }
+        action {
+            stopScan()
+            val device = ShowerDeviceInfoCache.load(api, account, found.mac)
+            val target = device ?: ShowerDevice(found.sn, found.deviceName.ifBlank { found.name }, found.mac)
+            io { store.addDevice(target) }
+            devices = store.devices()
+            selectedSn = target.sn
+            message = "已绑定 ${target.name.ifBlank { target.sn }}"
             isError = false
             refreshDevice()
         }
@@ -260,22 +298,50 @@ class ShowerController(
         }
     }
 
+    /** 本轮扫描里已经发起过设备信息查询的 MAC（一轮只查一次，避免重复打接口）。 */
+    private val queriedThisScan = mutableSetOf<String>()
+
+    /**
+     * 扫附近水表（学习自 LinYu 的流程）。
+     *
+     * 三处关键口径：
+     * 1. **扫到就查设备信息**（`/device/info/mac`）：只拿广播名是不够的——真实设备名
+     *    （「龙川北苑 3 号楼南 320房」）和 snCode 都在台账里；查不到就没法绑定。
+     *    每台**一轮只查一次**（扫描回调对同一台每 ~200ms 就来一条，不设防会无限重查）。
+     * 2. **扫描结束后才排序**：RSSI 一直在小幅波动，实时重排会让列表不停跳动，
+     *    用户正要点的时候被挪走——澡堂里点错意味着替别人付水费。
+     * 3. 5 秒自动结束（热水器广播间隔很短，再久只是让用户干等）。
+     */
     fun scanNearby() {
         if (scanJob?.isActive == true || !loggedIn) return
+        val account = auth ?: return
         scanning = true
         scanCompleted = false
         scanError = null
         nearby.clear()
+        queriedThisScan.clear()
         scanJob = scope.launch {
             try {
                 withTimeoutOrNull(5_000) {
                     scanner.scan().collect { found ->
-                        if (nearby.none { it.mac == found.mac }) nearby.add(found)
-                        val sorted = nearby.sortedByDescending { it.rssi }
-                        nearby.clear()
-                        nearby.addAll(sorted)
+                        val existing = nearby.firstOrNull { it.mac == found.mac }
+                        if (existing == null) {
+                            nearby.add(found)
+                            // 每台一轮只查一次设备信息，拿到真实名与 sn
+                            if (queriedThisScan.add(found.mac)) {
+                                launch { fetchNearbyInfo(account, found.mac) }
+                            }
+                        } else if (kotlin.math.abs(existing.rssi - found.rssi) > 5) {
+                            // 同设备再次扫到：只更新信号（抖动小于 5 不更新，减少重组）
+                            val i = nearby.indexOf(existing)
+                            nearby[i] = existing.copy(rssi = found.rssi)
+                        }
                     }
                 }
+                // ⚠️ 扫描**结束后**才排序（实时排序会让列表跳，见方法注释）
+                val sorted = nearby.sortedByDescending { it.rssi }
+                nearby.clear()
+                nearby.addAll(sorted)
                 scanCompleted = true
             } catch (e: CancellationException) {
                 throw e
@@ -284,6 +350,20 @@ class ShowerController(
             } finally {
                 scanning = false
             }
+        }
+    }
+
+    /**
+     * 给扫到的一台设备补真实信息（名称 / sn）。
+     *
+     * 查不到就保持广播名——不静默失败：界面会显示「未识别设备」并在点它时说明原因。
+     * 内部按候选 MAC 逐个试（广播地址 ↔ 台账 MAC 差首字节最高两位）。
+     */
+    private suspend fun fetchNearbyInfo(account: ShowerAuth, mac: String) {
+        val info = ShowerDeviceInfoCache.load(api, account, mac) ?: return
+        val i = nearby.indexOfFirst { it.mac == mac }
+        if (i >= 0) {
+            nearby[i] = nearby[i].copy(deviceName = info.name, sn = info.sn)
         }
     }
 

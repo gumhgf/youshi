@@ -12,7 +12,22 @@ import android.os.Build
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 
-data class NearbyShower(val name: String, val mac: String, val rssi: Int)
+/**
+ * 扫到的一台水表。
+ *
+ * [name] 是**蓝牙广播名**（如 `KLCXKJ-Water`），[deviceName] 是向服务器查到的**真实设备名**
+ * （如「龙川北苑 3 号楼南 320房」）。后者为空表示还没查到（或这台不是本校区的表）。
+ */
+data class NearbyShower(
+    val name: String,
+    val mac: String,
+    val rssi: Int,
+    val deviceName: String = "",
+    val sn: String = "",
+) {
+    /** 界面显示名：优先真实设备名，查不到才退回广播名。 */
+    val displayName: String get() = deviceName.ifBlank { name }
+}
 
 /** Finds nearby water meters for binding; valve control uses a separate GATT connection. */
 class ShowerScanner(private val context: Context) {
