@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,6 +73,8 @@ import com.haooz.chedule.data.util.lengthOfMonth
 import com.haooz.chedule.data.util.localDateTimeAt
 import com.haooz.chedule.data.util.millisBetween
 import com.haooz.chedule.data.util.nowLocalTime
+import com.haooz.chedule.data.today.latestCourseEndMinutes
+import com.haooz.chedule.data.today.shouldCollapseTodayCourses
 import com.haooz.chedule.data.util.parseHourMinute
 import com.haooz.chedule.data.util.plusDays
 import com.haooz.chedule.data.util.todayLocalDate
@@ -567,6 +570,21 @@ fun TodayScreen(
     val highlightCardOpacity = (p + CombinationDefaults.HIGHLIGHT_SURFACE_ALPHA_BONUS)
         .coerceIn(0f, 1f)
 
+    // 课程卡自动收起（0.8.x 派活清单 §四 首页新增）：
+    // 当日无课、或全部课已结束满 N 分钟 → 课程区收起；点「今日课程已结束」入口临时展开。
+    var courseManuallyExpanded by remember { mutableStateOf(false) }
+    // 每分钟醒一次（与上方日期采样同频够用；单独醒避免依赖那个循环的日期变化）
+    var collapseNowMinutes by remember { mutableIntStateOf(nowLocalTime().hour * 60 + nowLocalTime().minute) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val t = nowLocalTime()
+            collapseNowMinutes = t.hour * 60 + t.minute
+            delay(30_000L.milliseconds)
+        }
+    }
+    // 切日/回看别的日期 → 收起态不跨页（次日有课自动恢复）
+    LaunchedEffect(currentLocalDate) { courseManuallyExpanded = false }
+
     val isTablet = navBarStyle == "rail"
     val nativeChromeInset = LocalHostNavigation.current
         ?.takeIf { it.showsNativeTabBar && !isTablet }
@@ -734,6 +752,19 @@ fun TodayScreen(
                     pageCourses.filter { coursePeriods[it] == Course.PERIOD_EVENING }
                 }
 
+                // 课程区是否自动收起（0.8.x 规格 §四 首页新增）：
+                // 只在「今天」页判；别的日期页照常显示（不收起）。
+                val collapseCourses = isPageToday && shouldCollapseTodayCourses(
+                    courses = pageCourses,
+                    lastEndMinutes = remember(pageCourses, sectionTimes) {
+                        latestCourseEndMinutes(pageCourses, sectionTimes)
+                    },
+                    nowMinutes = collapseNowMinutes,
+                    delayMinutes = TodayCourseCollapseSettings.delayMinutes,
+                    manuallyExpanded = courseManuallyExpanded,
+                    enabled = TodayCourseCollapseSettings.enabled,
+                )
+
                 val holidayCountdownSnapshot = remember(
                     isPageToday,
                     countdownNow.date,
@@ -894,7 +925,7 @@ fun TodayScreen(
                                 sectionTimes = sectionTimes,
                                 surfaceOpacity = highlightCardOpacity
                             )
-                            if (isPageToday) {
+                            if (isPageToday && !collapseCourses) {
                                 Spacer(modifier = Modifier.height(12.dp))
                                 todayAssistantCard?.invoke(
                                     TodayAssistantCardData(
@@ -930,7 +961,11 @@ fun TodayScreen(
                             ),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            if (scheduleViewMode == ScheduleViewMode.TIMELINE && pageCourses.isNotEmpty()) {
+                            if (collapseCourses) {
+                                item(key = "today-course-collapsed") {
+                                    CourseCollapsedRow(onExpand = { courseManuallyExpanded = true })
+                                }
+                            } else if (scheduleViewMode == ScheduleViewMode.TIMELINE && pageCourses.isNotEmpty()) {
                                 addTodayTimeline(
                                     pageCourses, sectionTimes, displayWeek, isPageToday, todayIsDark,
                                     courseCardOpacity,
@@ -998,7 +1033,7 @@ fun TodayScreen(
                                 surfaceOpacity = highlightCardOpacity
                             )
                         }
-                        if (isPageToday) {
+                        if (isPageToday && !collapseCourses) {
                             item {
                                 todayAssistantCard?.invoke(
                                     TodayAssistantCardData(
@@ -1014,7 +1049,11 @@ fun TodayScreen(
                                 )
                             }
                         }
-                        if (scheduleViewMode == ScheduleViewMode.TIMELINE && pageCourses.isNotEmpty()) {
+                        if (collapseCourses) {
+                            item(key = "today-course-collapsed-mobile") {
+                                CourseCollapsedRow(onExpand = { courseManuallyExpanded = true })
+                            }
+                        } else if (scheduleViewMode == ScheduleViewMode.TIMELINE && pageCourses.isNotEmpty()) {
                             addTodayTimeline(
                                 pageCourses, sectionTimes, displayWeek, isPageToday, todayIsDark,
                                 courseCardOpacity,
@@ -1610,6 +1649,35 @@ private fun LazyListScope.addTodayTimeline(
                 showTeacher = showTeacher,
             ),
             onCourseClick = onCourseClick,
+        )
+    }
+}
+
+/**
+ * 收起的课程区入口（0.8.x 派活清单 §四 首页新增）：一行小字「今日课程已结束」，
+ * 点按临时展开（本次不再自动收起）。
+ */
+@Composable
+private fun CourseCollapsedRow(onExpand: () -> Unit) {
+    val scheme = NexioTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onExpand() }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "今日课程已结束",
+            fontSize = 12.5.sp,
+            color = scheme.onSurfaceVariantSummary,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = "展开",
+            fontSize = 12.sp,
+            color = scheme.primary,
         )
     }
 }

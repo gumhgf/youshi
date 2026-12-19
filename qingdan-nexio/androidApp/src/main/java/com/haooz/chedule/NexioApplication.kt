@@ -97,6 +97,8 @@ class NexioApplication : Application() {
         com.haooz.chedule.qingdan.QdExamReminderSettings.load()
         // 考试「全部导入课表」总开关（0.8.x；默认开）+ 启动时把应占格考试推给课表桥。
         com.haooz.chedule.qingdan.QdExamImportSettings.load()
+        // 今日页课程卡自动收起设置（0.8.x；开关默认开、延迟默认 20 分钟）。
+        com.haooz.chedule.ui.activities.today.TodayCourseCollapseSettings.load()
         // 启动时把应占格的考试推给课表桥（否则冷启动到课表前桥是空的）
         runCatching { com.haooz.chedule.qingdan.QdExamImportSettings.push(this) }
         // 加载通知栏快捷添加开关（0.4.7，默认关）。

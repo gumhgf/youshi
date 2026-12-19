@@ -670,6 +670,60 @@ fun PreferenceSettingsScreen(
                     }
                 }
 
+                // 今日页「课程卡自动收起」（0.8.x 派活清单 §四 首页新增）：
+                // 当日无课、或全部课已结束满 N 分钟 → 课程区收起；设置里可关、延迟 10/20/30。
+                item {
+                    SmallTitle(text = "今日页")
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        insideMargin = PaddingValues(0.dp)
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            var collapseOn by remember {
+                                mutableStateOf(
+                                    com.haooz.chedule.ui.activities.today.TodayCourseCollapseSettings.enabled
+                                )
+                            }
+                            SwitchPreference(
+                                title = "课程卡自动收起",
+                                summary = "当日无课、或全部课程结束一段时间后收起给下方腾位置",
+                                checked = collapseOn,
+                                onCheckedChange = {
+                                    collapseOn = it
+                                    com.haooz.chedule.ui.activities.today.TodayCourseCollapseSettings.updateEnabled(it)
+                                }
+                            )
+                            var collapseDelay by remember {
+                                mutableStateOf(
+                                    com.haooz.chedule.ui.activities.today.TodayCourseCollapseSettings.delayMinutes
+                                )
+                            }
+                            val delayEntry = DropdownEntry(
+                                items = com.haooz.chedule.ui.activities.today.TodayCourseCollapseSettings.delayOptions
+                                    .map { d ->
+                                        DropdownItem(
+                                            text = "$d 分钟",
+                                            selected = collapseDelay == d,
+                                            onClick = {
+                                                collapseDelay = d
+                                                com.haooz.chedule.ui.activities.today.TodayCourseCollapseSettings
+                                                    .updateDelayMinutes(d)
+                                            }
+                                        )
+                                    }
+                            )
+                            OverlayDropdownMenu(
+                                title = "收起延迟",
+                                summary = "全部课程结束后再过多久收起",
+                                entry = delayEntry,
+                                collapseOnSelection = true,
+                                liquidGlassBackdrop = liquidGlassBackdrop,
+                                dropdownColors = liquidGlassDropdownColors,
+                            )
+                        }
+                    }
+                }
+
                 item {
                     SmallTitle(
                         text = PreferenceStr.appSettings(),
