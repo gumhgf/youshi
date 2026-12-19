@@ -167,7 +167,7 @@ fun PddLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: ()
                 // 二维码（白底，扫码需要对比度）
                 if (!needSms && quiz == null && verifyUrl == null) {
                     qrContent?.let { content ->
-                        val bmp = remember(content) { renderQr(content) }
+                        val bmp = remember(content) { renderQrBitmap(content) }
                         if (bmp != null) {
                             Box(
                                 modifier = Modifier
@@ -366,22 +366,3 @@ private fun pddVerifyPageUrl(vat: String, secretKey: String, ticket: String): St
         "?VerifyAuthToken=${q(vat)}&secret_key=${q(secretKey)}" +
         "&ticket=${q(ticket)}&from=qr_code_login"
 }
-
-/** 用 ZXing 渲染二维码 Bitmap（白底黑点，边距 2 模块）。 */
-private fun renderQr(content: String, size: Int = 560): android.graphics.Bitmap? = runCatching {
-    val matrix = QRCodeWriter().encode(
-        content,
-        BarcodeFormat.QR_CODE,
-        size,
-        size,
-        mapOf(EncodeHintType.MARGIN to 2),
-    )
-    android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.RGB_565).also { bmp ->
-        val pixels = IntArray(size * size)
-        var p = 0
-        for (y in 0 until size) for (x in 0 until size) {
-            pixels[p++] = if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
-        }
-        bmp.setPixels(pixels, 0, size, 0, 0, size, size)
-    }
-}.getOrNull()

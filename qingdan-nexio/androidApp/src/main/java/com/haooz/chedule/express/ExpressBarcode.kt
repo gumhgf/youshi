@@ -2,59 +2,24 @@
 
 package com.haooz.chedule.express
 
-import androidx.compose.foundation.background
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.haooz.nexioui.theme.NexioTheme
-import com.haooz.chedule.ui.components.text.miuix.Text
+import com.haooz.nexioui.barcode.Barcode
+import com.haooz.nexioui.barcode.IdentityCodeBlock
+import com.haooz.nexioui.barcode.QrCodeImage
 
 /**
- * CODE128 条码（Canvas 自绘，0.8.x）。
+ * 身份码展示（0.8.x）：**全部委托给 nexioui 的 barcode 组件**，本文件只做编码适配。
  *
- * 为什么不用 zxing：只有这一种码型，自算模块序列 + Canvas 直接画即可；
- * 编码见 [com.haooz.chedule.express.Code128]（纯 Kotlin，已与参考实现逐位对齐）。
- *
- * **适配双风格**：条码的黑必须固定用**纯黑 + 纯白底**——不能用 theme 的 onSurface/surface，
- * 因为主题的深色底在浅色主题下可能不是纯白、深色主题下文字是浅色，扫不出来。
- * 所以这里显式 `Color.Black` / `Color.White`，与趋势图等走 token 的图不同（扫码需要对比度）。
+ * 之前这里是自绘 Canvas，现已抽进库（`nexioui/barcode`）：
+ * - 玻璃包 / 极简线框两套外框自动切换（读 `LocalNexioMinimalStyle`）
+ * - 码面固定黑白（扫码对比度），主题只影响外框
+ * - 圆角、边框、留白都走库里的风格口径，各模块不用各写一套
  */
-@Composable
-fun ExpressBarcode(
-    content: String,
-    modifier: Modifier = Modifier,
-    barWidth: androidx.compose.ui.unit.Dp = 1.5.dp,
-) {
-    val modules = remember(content) { Code128.encode(content) }
-    Canvas(modifier = modifier.fillMaxWidth().height(96.dp)) {
-        if (modules.isEmpty()) return@Canvas
-        val avail = size.width
-        val natural = modules.size * barWidth.toPx()
-        val w = if (natural <= avail) barWidth.toPx() else avail / modules.size
-        val totalW = w * modules.size
-        val startX = (avail - totalW) / 2f
-        // 白底（扫码对比度需要，不随主题变）
-        drawRect(Color.White, Offset(0f, 0f), Size(size.width, size.height))
-        var x = startX
-        for (isBar in modules) {
-            if (isBar) drawRect(Color.Black, Offset(x, 0f), Size(w, size.height))
-            x += w
-        }
-    }
-}
-
-/** 身份码卡片里的条码 + 文案（平台名 / 码内容 / 有效期提示）。 */
 @Composable
 fun ExpressIdentityBlock(
     platformLabel: String,
@@ -62,30 +27,17 @@ fun ExpressIdentityBlock(
     expiresInSec: Long?,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = NexioTheme.colorScheme
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(platformLabel, fontSize = 12.sp, color = scheme.onSurfaceVariant)
-        ExpressBarcode(content = code, modifier = Modifier.fillMaxWidth())
-        Text(
-            text = code,
-            fontSize = 12.sp,
-            color = scheme.onSurface,
-        )
-        expiresInSec?.let {
-            Text(
-                text = if (it > 0) "约 ${it / 60} 分钟后需刷新" else "已过期，请刷新",
-                fontSize = 11.sp,
-                color = scheme.onSurfaceVariant,
-            )
-        }
-    }
+    val modules = remember(code) { Code128.encode(code) }
+    IdentityCodeBlock(
+        label = platformLabel,
+        content = code,
+        modifier = modifier,
+        modules = modules,
+        expiresInSec = expiresInSec,
+    )
 }
 
-/**
- * 二维码身份码块（淘宝菜鸟用 QR，其余平台是 CODE128）。
- *
- * 白底黑点固定色：与条码同理，扫码需要对比度，不能跟随主题。
- */
+/** 二维码身份码块（淘宝菜鸟用 QR）。渲染交给库组件，这里只负责生成位图。 */
 @Composable
 fun ExpressQrIdentityBlock(
     platformLabel: String,
@@ -93,46 +45,53 @@ fun ExpressQrIdentityBlock(
     expiresInSec: Long?,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = NexioTheme.colorScheme
-    val bmp = remember(code) {
-        runCatching {
-            val size = 480
-            val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(
-                code,
-                com.google.zxing.BarcodeFormat.QR_CODE,
-                size,
-                size,
-                mapOf(com.google.zxing.EncodeHintType.MARGIN to 2),
-            )
-            android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.RGB_565).also { b ->
-                val px = IntArray(size * size)
-                var i = 0
-                for (y in 0 until size) for (x in 0 until size) {
-                    px[i++] = if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
-                }
-                b.setPixels(px, 0, size, 0, 0, size, size)
-            }
-        }.getOrNull()
-    }
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(platformLabel, fontSize = 12.sp, color = scheme.onSurfaceVariant)
-        if (bmp != null) {
-            androidx.compose.foundation.Image(
-                bitmap = bmp.asImageBitmap(),
-                contentDescription = "$platformLabel 身份码",
-                modifier = Modifier.fillMaxWidth().height(200.dp).background(androidx.compose.ui.graphics.Color.White),
-                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-            )
-        } else {
-            Text("二维码渲染失败", fontSize = 12.sp, color = scheme.error)
-        }
-        Text(text = code, fontSize = 12.sp, color = scheme.onSurface)
-        expiresInSec?.let {
-            Text(
-                text = if (it > 0) "约 ${it / 60} 分钟后需刷新" else "已过期，请刷新",
-                fontSize = 11.sp,
-                color = scheme.onSurfaceVariant,
+    val bitmap = remember(code) { renderQrBitmap(code)?.asImageBitmap() }
+    val scheme = com.haooz.nexioui.theme.NexioTheme.colorScheme
+    // 二维码场景：标签 → 二维码 → 码文本 → 有效期，用 Column 顺序排列
+    androidx.compose.foundation.layout.Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+    ) {
+        com.haooz.nexioui.text.NexioText(
+            text = platformLabel,
+            style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2,
+            color = scheme.onSurfaceVariant,
+        )
+        QrCodeImage(bitmap = bitmap, modifier = Modifier.fillMaxWidth(), size = 190.dp)
+        com.haooz.nexioui.text.NexioText(
+            text = code,
+            style = com.haooz.nexioui.theme.NexioTheme.textStyles.body2,
+            color = scheme.onSurface,
+        )
+        expiresInSec?.let { sec ->
+            com.haooz.nexioui.text.NexioText(
+                text = if (sec > 0) "约 ${sec / 60} 分钟后需刷新" else "已过期，请刷新",
+                style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2,
+                color = if (sec > 0) scheme.onSurfaceVariant else scheme.error,
             )
         }
     }
 }
+
+/**
+ * 用 ZXing 渲染二维码位图（白底黑点、2 模块边距）。
+ *
+ * 只在**生成**二维码时用 zxing（本项目不做扫码识别）；渲染失败返回 null，由 UI 降级提示。
+ */
+internal fun renderQrBitmap(content: String, size: Int = 560): android.graphics.Bitmap? = runCatching {
+    val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(
+        content,
+        com.google.zxing.BarcodeFormat.QR_CODE,
+        size,
+        size,
+        mapOf(com.google.zxing.EncodeHintType.MARGIN to 2),
+    )
+    android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.RGB_565).also { bmp ->
+        val pixels = IntArray(size * size)
+        var p = 0
+        for (y in 0 until size) for (x in 0 until size) {
+            pixels[p++] = if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        }
+        bmp.setPixels(pixels, 0, size, 0, 0, size, size)
+    }
+}.getOrNull()
