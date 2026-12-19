@@ -16,7 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -163,11 +166,35 @@ private fun HomeTile(tile: TileData, modifier: Modifier = Modifier) {
     }
 }
 
-/** 首页瓷砖的数据读取（读本机缓存，不发网络）。 */
+/**
+ * 首页瓷砖的数据读取（读本机缓存，不发网络）。
+ *
+ * 0.8.x 修 stale：原来 `remember(exams, today)` 只在考试/日期变化时重算，
+ * 从洗澡页回来（余额变了、开了水）首页还挂着旧状态。
+ * 现在挂 `ON_RESUME` 与 `shower_account` 的 prefs 监听，回到首页立即重算。
+ */
 @Composable
 fun rememberHomeTileData(exams: List<QdExam>, today: LocalDate): HomeTileData {
     val context = LocalContext.current
-    return remember(exams, today) {
+    // 刷新信号：回前台 + 洗澡存储变化都 +1
+    var revision by remember { mutableIntStateOf(0) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) revision++
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    androidx.compose.runtime.DisposableEffect(context) {
+        val prefs = context.getSharedPreferences("shower_account", android.content.Context.MODE_PRIVATE)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            revision++
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return remember(exams, today, revision) {
         val shower = runCatching {
             com.haooz.chedule.shower.ShowerStore(context).cachedBalance()?.amount
         }.getOrNull()

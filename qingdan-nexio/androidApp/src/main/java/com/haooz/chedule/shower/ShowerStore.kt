@@ -188,6 +188,23 @@ class ShowerStore(context: Context) {
     /** 控制请求发出前先落盘；超时或进程重启后一律「先查询、不重发」。 */
     fun pending(): Boolean = prefs.getBoolean(K_PENDING, false)
 
+    /**
+     * 是否**真在用水**（首页/卡片状态口径，0.8.x 修 stale）。
+     *
+     * 只看蓝牙会话：有会话 = 开了阀、有条子（运行中或待结算）。
+     * 不能拿 [pending] 当「用水进行中」——它只是「命令已发、等核对」的落盘标记，
+     * 进程被杀/网络失败后会**残留**，用它会导致首页一直显示「用水进行中」而实际没用水。
+     */
+    fun usingWater(): Boolean = bleSession() != null
+
+    /**
+     * 有「命令已发但没拿到结果」的残留标记（无蓝牙会话）。
+     *
+     * 这种状态既不能算「用水进行中」，也不该当「空闲」——界面应显示「状态待确认」，
+     * 由下一次进入洗澡页的核对把它清掉。
+     */
+    fun awaitingVerify(): Boolean = pending() && bleSession() == null
+
     fun pending(value: Boolean, accountPhone: String? = null) {
         val editor = prefs.edit().putBoolean(K_PENDING, value)
         if (value && accountPhone != null) editor.putString(K_CONTROL_PHONE, accountPhone)

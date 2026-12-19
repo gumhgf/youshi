@@ -189,7 +189,9 @@ internal class CampusDashboardState(
             inProgress = academic?.summary?.inProgress,
             eduUpdatedAt = maxOf(academic?.savedAt ?: 0L, latest?.fetchedAt ?: 0L),
             showerConnected = account != null,
-            showerUsing = shower.bleSession() != null || shower.pending(),
+            // 0.8.x 修 stale：只认蓝牙会话（真在用水）；pending 只是「命令已发待核对」的落盘标记，
+            // 进程被杀后会残留，不能当「正在用水」
+            showerUsing = shower.usingWater(),
             showerDevices = if (account != null) shower.devices().size else 0,
             dormBound = dorm.loadConfig() != null,
             acBound = AcPowerStore(context).hasOpenid(),

@@ -62,8 +62,8 @@ fun QingdanMineRoute(router: AppRouter) {
             "趣智校园 · 未登录" to false
         } else {
             val n = runCatching { showerStore.devices().size }.getOrDefault(0)
-            val using = runCatching { showerStore.bleSession() != null || showerStore.pending() }
-                .getOrDefault(false)
+            // 0.8.x 修 stale：只认蓝牙会话（真在用水），pending 不算
+            val using = runCatching { showerStore.usingWater() }.getOrDefault(false)
             if (using) "趣智校园 · 用水进行中/待结算" to true
             else "趣智校园 · 已绑定 $n 台水表" to (n > 0)
         }

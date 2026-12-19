@@ -34,7 +34,8 @@ class ShowerWidgetProvider : AppWidgetProvider() {
         fun update(context: Context, mgr: AppWidgetManager, id: Int) {
             val store = runCatching { ShowerStore(context) }.getOrNull()
             val auth = runCatching { store?.auth() }.getOrNull()
-            val using = runCatching { store?.bleSession() != null || store?.pending() == true }
+            // 0.8.x 修 stale：只认蓝牙会话（真在用水），pending 不算
+            val using = runCatching { store?.usingWater() == true }
                 .getOrDefault(false)
             val deviceCount = runCatching { store?.devices()?.size ?: 0 }.getOrDefault(0)
             val status = when {
