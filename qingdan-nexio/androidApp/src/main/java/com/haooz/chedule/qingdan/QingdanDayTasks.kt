@@ -1,6 +1,7 @@
 package com.haooz.chedule.qingdan
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,9 +16,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,14 +99,52 @@ fun DayTasksSection(
                 color = if (minimal) palette.ink3 else scheme.onSurfaceVariantActions,
                 modifier = Modifier.alignByBaseline(),
             )
+            // 添加入口放大标题右侧（v0.8.x 规格 §四「添加入口放标题右侧」）——
+            // 原先那条「＋ 添加当日任务」整行胶囊撤掉，收紧任务区。
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "＋",
+                fontSize = 18.sp,
+                color = if (minimal) palette.ink else scheme.primary,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable { onAddTaskForDate(date) }
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
         }
         if (dayTasks.isEmpty()) {
-            Text(
-                "这一天没有安排任务",
-                fontSize = 13.sp,
-                color = if (minimal) palette.ink3 else scheme.onSurfaceVariantSummary,
-                modifier = Modifier.padding(vertical = 2.dp),
-            )
+            // 空状态收成虚线框（v0.8.x 规格 §四）：点框也能加任务
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(
+                        width = 1.dp,
+                        color = if (minimal) palette.hairline else scheme.outline.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                    .clickable { onAddTaskForDate(date) }
+                    .drawBehind {
+                        // 虚线感：在框内再描一道虚线边（Compose 的 border 没有虚线）
+                        val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
+                        drawRoundRect(
+                            color = (if (minimal) palette.hairline else scheme.outline).copy(alpha = 0.5f),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                width = 1.dp.toPx(),
+                                pathEffect = dash,
+                            ),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx()),
+                        )
+                    }
+                    .padding(vertical = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "这一天没有安排任务",
+                    fontSize = 13.sp,
+                    color = if (minimal) palette.ink3 else scheme.onSurfaceVariantSummary,
+                )
+            }
         } else {
             (active + done).forEach { task ->
                 val course = task.courseId?.let { coursesById[it] }
@@ -122,38 +164,5 @@ fun DayTasksSection(
         // 与上方任务行缩进不一致。现在改成：极简下用 1dp 虚线感的
         // 上分隔（hairline 实线，极简没有虚线语义）+ 更紧的行内小钮；
         // 玻璃下维持浅底胶囊。
-        if (minimal) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp)
-                    .height(1.dp)
-                    .background(palette.hairline),
-            )
-        }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp)
-                .then(
-                    if (minimal) {
-                        Modifier
-                    } else {
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(scheme.surfaceContainerHigh.copy(alpha = 0.6f))
-                    },
-                )
-                .clip(CircleShape)
-                .clickable { onAddTaskForDate(date) }
-                .padding(horizontal = 12.dp, vertical = if (minimal) 6.dp else 8.dp),
-        ) {
-            Text(
-                "＋ 添加当日任务",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = if (minimal) palette.ink else scheme.primary,
-            )
-        }
     }
 }
