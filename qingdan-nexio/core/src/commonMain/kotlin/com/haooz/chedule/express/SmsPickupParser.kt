@@ -134,11 +134,22 @@ fun smsDedupeKeyOf(code: String, station: String, receivedAt: Long): String {
  * - 有运单号 → `平台|运单号`
  * - 无运单号 → `平台|取件码|驿站`（都空时退化 `平台|unknown`）
  */
-fun dedupeKeyOf(platform: String, trackingNo: String?, pickupCode: String?, station: String): String {
+fun dedupeKeyOf(
+    platform: String,
+    trackingNo: String?,
+    pickupCode: String?,
+    station: String,
+    /** 平台内唯一 id（`ExpressItem.id`）。无单号无取件码时用它兜底，避免同平台互相覆盖。 */
+    itemId: String? = null,
+): String {
     val tn = trackingNo?.trim().orEmpty()
     if (tn.isNotEmpty()) return "$platform|$tn"
+    val id = itemId?.trim().orEmpty()
+    if (id.isNotEmpty()) return "$platform|id|$id"
     val code = pickupCode?.trim().orEmpty()
     val st = station.trim()
     if (code.isNotEmpty() || st.isNotEmpty()) return "$platform|$code|$st"
-    return "$platform|unknown"
+    // 全空：**不要**退化成 "$platform|unknown"——同平台多个这种包裹会互相覆盖。
+    // 用平台 + 固定标记，让它们各自成为独立行（内容变了就更新同一条，可接受）。
+    return "$platform|bare"
 }

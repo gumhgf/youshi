@@ -75,13 +75,26 @@ fun ExpressCodePage(ctrl: ExpressController, onExit: () -> Unit) {
                 val code = ctrl.codes[p]
                 val err = ctrl.codeErrors[p]
                 val loggedIn = ctrl.isLoggedIn(p)
-                if (code != null && code.type == CodeType.BARCODE) {
+                if (code != null) {
                     Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-                        ExpressIdentityBlock(
-                            platformLabel = p.label,
-                            code = code.content,
-                            expiresInSec = code.expireAt?.let { (it - System.currentTimeMillis()) / 1000 },
-                        )
+                        // 淘宝是 QR、其余是 CODE128——两种都要渲染，否则淘宝永远显示"取码中"
+                        when (code.type) {
+                            CodeType.BARCODE -> ExpressIdentityBlock(
+                                platformLabel = p.label,
+                                code = code.content,
+                                expiresInSec = code.expireAt?.let { (it - System.currentTimeMillis()) / 1000 },
+                            )
+                            CodeType.QR -> ExpressQrIdentityBlock(
+                                platformLabel = p.label,
+                                code = code.content,
+                                expiresInSec = code.expireAt?.let { (it - System.currentTimeMillis()) / 1000 },
+                            )
+                            CodeType.IMAGE_URL -> Text(
+                                text = "${p.label}：该平台返回的是图片码，暂不支持显示",
+                                fontSize = 12.sp,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 } else if (loggedIn) {
                     Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {

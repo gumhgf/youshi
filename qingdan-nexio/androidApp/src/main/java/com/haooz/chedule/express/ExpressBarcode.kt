@@ -2,6 +2,8 @@
 
 package com.haooz.chedule.express
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -69,6 +71,62 @@ fun ExpressIdentityBlock(
             fontSize = 12.sp,
             color = scheme.onSurface,
         )
+        expiresInSec?.let {
+            Text(
+                text = if (it > 0) "约 ${it / 60} 分钟后需刷新" else "已过期，请刷新",
+                fontSize = 11.sp,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * 二维码身份码块（淘宝菜鸟用 QR，其余平台是 CODE128）。
+ *
+ * 白底黑点固定色：与条码同理，扫码需要对比度，不能跟随主题。
+ */
+@Composable
+fun ExpressQrIdentityBlock(
+    platformLabel: String,
+    code: String,
+    expiresInSec: Long?,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = NexioTheme.colorScheme
+    val bmp = remember(code) {
+        runCatching {
+            val size = 480
+            val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(
+                code,
+                com.google.zxing.BarcodeFormat.QR_CODE,
+                size,
+                size,
+                mapOf(com.google.zxing.EncodeHintType.MARGIN to 2),
+            )
+            android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.RGB_565).also { b ->
+                val px = IntArray(size * size)
+                var i = 0
+                for (y in 0 until size) for (x in 0 until size) {
+                    px[i++] = if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+                }
+                b.setPixels(px, 0, size, 0, 0, size, size)
+            }
+        }.getOrNull()
+    }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(platformLabel, fontSize = 12.sp, color = scheme.onSurfaceVariant)
+        if (bmp != null) {
+            androidx.compose.foundation.Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = "$platformLabel 身份码",
+                modifier = Modifier.fillMaxWidth().height(200.dp).background(androidx.compose.ui.graphics.Color.White),
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            )
+        } else {
+            Text("二维码渲染失败", fontSize = 12.sp, color = scheme.error)
+        }
+        Text(text = code, fontSize = 12.sp, color = scheme.onSurface)
         expiresInSec?.let {
             Text(
                 text = if (it > 0) "约 ${it / 60} 分钟后需刷新" else "已过期，请刷新",

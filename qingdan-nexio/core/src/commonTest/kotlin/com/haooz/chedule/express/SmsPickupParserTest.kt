@@ -147,7 +147,17 @@ class SmsPickupParserTest {
     }
 
     @Test
-    fun `全空退化键不崩`() {
-        assertEquals("SF|unknown", dedupeKeyOf("SF", null, null, ""))
+    fun `全空退化键不崩且不互相覆盖`() {
+        // 旧实现退化成 "SF|unknown"，同平台多个这种包裹会互相覆盖；现在用独立标记
+        assertEquals("SF|bare", dedupeKeyOf("SF", null, null, ""))
+        assertEquals(dedupeKeyOf("SF", null, null, ""), dedupeKeyOf("SF", null, null, ""))
+    }
+
+    @Test
+    fun `有 itemId 时优先用 itemId 兜底`() {
+        // 同平台两条既无单号也无码的包裹：id 不同 → 键不同（不会被合并掉）
+        val a = dedupeKeyOf("TAOBAO", null, null, "菜鸟驿站", itemId = "111")
+        val b = dedupeKeyOf("TAOBAO", null, null, "菜鸟驿站", itemId = "222")
+        assertTrue(a != b, "同平台无单号无码的包裹必须按 id 区分")
     }
 }

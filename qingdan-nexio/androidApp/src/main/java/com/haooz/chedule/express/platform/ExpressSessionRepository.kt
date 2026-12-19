@@ -101,6 +101,9 @@ class ExpressSessionRepository(context: Context) {
                     val adapter = adapters?.get(p) ?: continue
                     val alive = try {
                         adapter.checkAlive(cred)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        // 协程取消必须重抛：否则会被当成"登录失效"写进状态
+                        throw e
                     } catch (e: Exception) {
                         AppLog.w("Session", "${p.label} checkAlive: ${e.message}")
                         false

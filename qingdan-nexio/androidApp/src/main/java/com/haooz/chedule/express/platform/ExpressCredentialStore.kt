@@ -39,9 +39,21 @@ class ExpressCredentialStore(context: Context) {
         prefs.edit().putString(cred.platform.name, aes.encrypt(json.toString())).apply()
     }
 
+    /**
+     * 读取凭据。
+     *
+     * 解密失败（Keystore 密钥被清、系统恢复备份后密钥不匹配等）会返回 null 并**清掉该条**：
+     * 留着一条解不开的密文没有意义，留着还会让"我明明登录过"反复出现。
+     * 调用方据此把该平台当未登录，用户重新登录即可。
+     */
     fun load(platform: Platform): Credential? = runCatching {
         val raw = prefs.getString(platform.name, null) ?: return null
-        val plain = aes.decrypt(raw) ?: return null
+        val plain = aes.decrypt(raw)
+        if (plain == null) {
+            // 密钥失效：清掉坏数据，避免每次启动都重试
+            prefs.edit().remove(platform.name).apply()
+            return null
+        }
         val json = JSONObject(plain)
         val extraJson = json.optJSONObject("extra") ?: JSONObject()
         val extra = buildMap { for (k in extraJson.keys()) put(k, extraJson.optString(k)) }

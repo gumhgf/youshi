@@ -53,6 +53,8 @@ class ExpressController(
      * @param force false 时 30 秒内不重复拉（切页/回到前台自动调用）
      */
     fun refreshCodes(force: Boolean = false) {
+        // 防重入：已在取码时忽略（否则两个协程互相覆盖 codes）
+        if (codesLoading) return
         val now = System.currentTimeMillis()
         if (!force && now - lastRefreshAt < 30_000) return
         lastRefreshAt = now
@@ -70,6 +72,10 @@ class ExpressController(
                 } catch (e: PlatformError.NeedActivate) {
                     activate = true
                     err[p] = e.message ?: "需要激活"
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    // 页面销毁/协程取消：必须重抛，否则会把取消当成失败写进错误态
+                    codesLoading = false
+                    throw e
                 } catch (e: PlatformError.NeedRelogin) {
                     err[p] = "登录已失效，请重新登录"
                 } catch (e: Exception) {
@@ -244,6 +250,7 @@ class ExpressController(
                                 ExpressParcel(
                                     dedupeKey = dedupeKeyOf(
                                         p.name, it.trackingNo, it.pickupCode, it.station,
+                                        itemId = it.id,
                                     ),
                                     platform = p.name,
                                     trackingNo = it.trackingNo,
@@ -258,6 +265,9 @@ class ExpressController(
                             )
                         }
                     }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    parcelsLoading = false
+                    throw e
                 } catch (e: PlatformError.NeedRelogin) {
                     errs[p] = "登录已失效"
                 } catch (e: Exception) {

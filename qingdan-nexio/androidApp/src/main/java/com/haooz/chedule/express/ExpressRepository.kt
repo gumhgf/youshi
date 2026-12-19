@@ -51,31 +51,34 @@ class ExpressRepository(context: Context) {
         smsExcerpt: String?,
         receivedAt: Long,
     ): Boolean {
-        val existing = q.selectPickupById(id).executeAsOneOrNull()
         val now = System.currentTimeMillis()
-        if (existing != null) {
-            if (existing.deleted != 0L) return false // tombstone：删过的不要被扫回来
-            q.updatePickupFromScan(
+        // 同 upsertParcel：查-改-插三步要原子，否则并发扫描会主键冲突
+        return db.transactionWithResult {
+            val existing = q.selectPickupById(id).executeAsOneOrNull()
+            if (existing != null) {
+                if (existing.deleted != 0L) return@transactionWithResult false // tombstone：删过的不要被扫回来
+                q.updatePickupFromScan(
+                    carrier = carrier,
+                    station = station,
+                    sms_excerpt = smsExcerpt,
+                    updated_at = now,
+                    id = id,
+                )
+                return@transactionWithResult true
+            }
+            q.insertPickupFromScan(
+                id = id,
+                code = code,
                 carrier = carrier,
                 station = station,
+                source = ExpressSource.SMS.name,
                 sms_excerpt = smsExcerpt,
+                received_at = receivedAt,
+                created_at = now,
                 updated_at = now,
-                id = id,
             )
-            return true
+            true
         }
-        q.insertPickupFromScan(
-            id = id,
-            code = code,
-            carrier = carrier,
-            station = station,
-            source = ExpressSource.SMS.name,
-            sms_excerpt = smsExcerpt,
-            received_at = receivedAt,
-            created_at = now,
-            updated_at = now,
-        )
-        return true
     }
 
     /** 手动添加 / 粘贴解析：直接落库（不受扫描去重影响）。 */
@@ -144,22 +147,16 @@ class ExpressRepository(context: Context) {
 
     fun waitingCount(): Long = q.countWaitingParcels().executeAsOne()
 
+    /**
+     * 写入/更新一条平台包裹。
+     *
+     * SQLite 3.18 没有 `ON CONFLICT DO UPDATE`（3.24 才有），所以是「先 UPDATE，0 行再 INSERT」。
+     * **必须包在事务里**：两个线程同时 UPDATE 到 0 行、又同时 INSERT 时，后一个会因主键冲突抛异常
+     * （冒烟时表现为刷新偶发崩溃）。事务让这两步原子化。
+     */
     fun upsertParcel(p: ExpressParcel) {
-        val updated = q.updateParcel(
-            pickup_code = p.pickupCode,
-            station = p.station,
-            status = p.status.name,
-            carrier = p.carrier,
-            goods_name = p.goodsName,
-            arrived_at = p.arrivedAt,
-            raw_updated_at = p.rawUpdatedAt,
-            dedupe_key = p.dedupeKey,
-        ).value
-        if (updated == 0L) {
-            q.insertParcel(
-                dedupe_key = p.dedupeKey,
-                platform = p.platform,
-                tracking_no = p.trackingNo,
+        db.transaction {
+            val updated = q.updateParcel(
                 pickup_code = p.pickupCode,
                 station = p.station,
                 status = p.status.name,
@@ -167,7 +164,22 @@ class ExpressRepository(context: Context) {
                 goods_name = p.goodsName,
                 arrived_at = p.arrivedAt,
                 raw_updated_at = p.rawUpdatedAt,
-            )
+                dedupe_key = p.dedupeKey,
+            ).value
+            if (updated == 0L) {
+                q.insertParcel(
+                    dedupe_key = p.dedupeKey,
+                    platform = p.platform,
+                    tracking_no = p.trackingNo,
+                    pickup_code = p.pickupCode,
+                    station = p.station,
+                    status = p.status.name,
+                    carrier = p.carrier,
+                    goods_name = p.goodsName,
+                    arrived_at = p.arrivedAt,
+                    raw_updated_at = p.rawUpdatedAt,
+                )
+            }
         }
     }
 
