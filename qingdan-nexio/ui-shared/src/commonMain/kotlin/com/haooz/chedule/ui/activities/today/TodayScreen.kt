@@ -963,7 +963,9 @@ fun TodayScreen(
                         ) {
                             if (collapseCourses) {
                                 item(key = "today-course-collapsed") {
-                                    CourseCollapsedRow(onExpand = { courseManuallyExpanded = true })
+                                    androidx.compose.foundation.layout.Box(Modifier.animateItem()) {
+                                        CourseCollapsedRow(onExpand = { courseManuallyExpanded = true })
+                                    }
                                 }
                             } else if (scheduleViewMode == ScheduleViewMode.TIMELINE && pageCourses.isNotEmpty()) {
                                 addTodayTimeline(
@@ -1051,7 +1053,9 @@ fun TodayScreen(
                         }
                         if (collapseCourses) {
                             item(key = "today-course-collapsed-mobile") {
-                                CourseCollapsedRow(onExpand = { courseManuallyExpanded = true })
+                                androidx.compose.foundation.layout.Box(Modifier.animateItem()) {
+                                    CourseCollapsedRow(onExpand = { courseManuallyExpanded = true })
+                                }
                             }
                         } else if (scheduleViewMode == ScheduleViewMode.TIMELINE && pageCourses.isNotEmpty()) {
                             addTodayTimeline(
