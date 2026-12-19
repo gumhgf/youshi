@@ -22,21 +22,37 @@ import javax.crypto.spec.GCMParameterSpec
  */
 class KeystoreAes(private val keyAlias: String) {
 
+    /**
+     * 缓存的 SecretKey（0.8.x 性能）：`secretKey()` 每次都要 load KeyStore + getEntry，
+     * 在进入洗澡页这类路径上会被连续调好几次（auth / balance / bleSession），
+     * 主线程同步做下来就是掉帧。SecretKey 实例本身线程安全、且同一别名不会变，
+     * 缓存一份即可；密钥被系统清掉时下一次加解密失败会抛异常，调用方按既有口径处理。
+     */
+    @Volatile
+    private var cachedKey: SecretKey? = null
+
     private fun secretKey(): SecretKey {
-        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (keyStore.getEntry(keyAlias, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        generator.init(
-            KeyGenParameterSpec.Builder(
-                keyAlias,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+        cachedKey?.let { return it }
+        synchronized(this) {
+            cachedKey?.let { return it }
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            (keyStore.getEntry(keyAlias, null) as? KeyStore.SecretKeyEntry)?.let {
+                cachedKey = it.secretKey
+                return it.secretKey
+            }
+            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            generator.init(
+                KeyGenParameterSpec.Builder(
+                    keyAlias,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+                )
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build(),
             )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build(),
-        )
-        return generator.generateKey()
+            return generator.generateKey().also { cachedKey = it }
+        }
     }
 
     fun encrypt(plain: String): String {
