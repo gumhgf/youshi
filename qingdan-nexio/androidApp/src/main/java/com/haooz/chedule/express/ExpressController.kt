@@ -38,6 +38,12 @@ class ExpressController(
     var codesLoading by mutableStateOf(false); private set
     /** 淘宝菜鸟档案未建（waybill-5026）→ 提示去菜鸟激活。 */
     var needCainiaoActivate by mutableStateOf(false); private set
+    /** 平台包裹（聚合四个平台，写入本地缓存后从库里读）。 */
+    var parcels by mutableStateOf<List<ExpressParcel>>(emptyList()); private set
+    var parcelsLoading by mutableStateOf(false); private set
+    var parcelsErrors by mutableStateOf<Map<Platform, String>>(emptyMap()); private set
+
+    private val repo = ExpressRepository(context)
 
     private var lastRefreshAt = 0L
 
@@ -208,6 +214,60 @@ class ExpressController(
         com.haooz.chedule.express.platform.pdd.PddQrClient(
             com.haooz.chedule.express.platform.pdd.PddAntiContent(context.applicationContext),
         )
+    }
+
+    /**
+     * 刷新平台包裹（0.8.x）。
+     *
+     * 口径（对齐调研报告 §3.3.6 与用户定的「每页最多 3 次请求/平台」）：
+     * - 只拉**第 1 页**（page=0），不做无限翻页；
+     * - 每个平台独立 try：**一个平台失败不影响其它平台**（京东只有身份码，列表返回空）；
+     * - 结果写入本地 `express_parcel` 表，UI 从库里读（离线可查）。
+     */
+    fun refreshParcels() {
+        if (parcelsLoading) return
+        val creds = session.credentials.value
+        if (creds.isEmpty()) {
+            parcels = repo.parcels()
+            return
+        }
+        scope.launch {
+            parcelsLoading = true
+            val errs = mutableMapOf<Platform, String>()
+            for ((p, cred) in creds) {
+                val adapter = session.adapter(p) ?: continue
+                try {
+                    val items = withContext(Dispatchers.IO) { adapter.fetchExpressList(cred, 0) }
+                    withContext(Dispatchers.IO) {
+                        items.forEach { it ->
+                            repo.upsertParcel(
+                                ExpressParcel(
+                                    dedupeKey = dedupeKeyOf(
+                                        p.name, it.trackingNo, it.pickupCode, it.station,
+                                    ),
+                                    platform = p.name,
+                                    trackingNo = it.trackingNo,
+                                    pickupCode = it.pickupCode,
+                                    station = it.station,
+                                    status = it.status.toLocal(),
+                                    carrier = p.label,
+                                    goodsName = it.summary,
+                                    arrivedAt = it.arrivedAt,
+                                    rawUpdatedAt = System.currentTimeMillis(),
+                                ),
+                            )
+                        }
+                    }
+                } catch (e: PlatformError.NeedRelogin) {
+                    errs[p] = "登录已失效"
+                } catch (e: Exception) {
+                    errs[p] = e.message ?: "刷新失败"
+                }
+            }
+            parcels = withContext(Dispatchers.IO) { repo.parcels() }
+            parcelsErrors = errs
+            parcelsLoading = false
+        }
     }
 
     fun logout(platform: Platform) {

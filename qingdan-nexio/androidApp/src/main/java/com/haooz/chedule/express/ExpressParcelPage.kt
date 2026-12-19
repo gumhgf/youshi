@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +59,7 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 fun ExpressParcelPage(
+    ctrl: ExpressController,
     backdrop: GlassBackdrop,
     onExit: () -> Unit,
 ) {
@@ -111,6 +113,8 @@ fun ExpressParcelPage(
 
     // 进页面：开关已开则扫一次（频率克制，仅页面进入时）
     LaunchedEffect(Unit) {
+        // 平台包裹：有登录态才拉（无凭据直接读本地缓存）
+        ctrl.refreshParcels()
         if (smsEnabled && SmsReader.hasPermission(context)) scanSms()
         if (ExpressPrefs.expireEnabled()) {
             withContext(Dispatchers.IO) { repo.expireStale() }
@@ -186,7 +190,23 @@ fun ExpressParcelPage(
 
             when (segment) {
                 0 -> {
-                    if (pending.isEmpty()) {
+                    // 平台包裹（顺丰/淘宝/拼多多有列表，京东只有身份码）
+                    val platformParcels = ctrl.parcels.filter { it.status == ExpressParcelStatus.WAIT_PICKUP }
+                    if (platformParcels.isNotEmpty()) {
+                        SmallTitle("驿站待取")
+                        platformParcels.forEach { parcel ->
+                            ExpressParcelCard(parcel)
+                            Spacer(Modifier.height(8.dp))
+                        }
+                    }
+                    ctrl.parcelsErrors.takeIf { it.isNotEmpty() }?.let { errs ->
+                        Text(
+                            text = errs.entries.joinToString("；") { "${it.key.label}：${it.value}" },
+                            fontSize = 11.sp,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                    if (pending.isEmpty() && platformParcels.isEmpty()) {
                         EmptyState(
                             title = "暂无待取件",
                             description = if (smsEnabled) {
@@ -195,7 +215,7 @@ fun ExpressParcelPage(
                                 "开启短信识别，或手动添加取件码。"
                             },
                         )
-                    } else {
+                    } else if (pending.isNotEmpty()) {
                         SmallTitle("待取件")
                         pending.forEach { p ->
                             ExpressPickupCard(
@@ -214,11 +234,20 @@ fun ExpressParcelPage(
                     }
                 }
                 1 -> {
-                    SmallTitle("运输中")
-                    EmptyState(
-                        title = "暂无在途包裹",
-                        description = "接入平台后，在途包裹会显示在这里。",
-                    )
+                    val inTransit = ctrl.parcels.filter { it.status == ExpressParcelStatus.IN_TRANSIT }
+                    if (inTransit.isNotEmpty()) {
+                        SmallTitle("运输中")
+                        inTransit.forEach { parcel ->
+                            ExpressParcelCard(parcel)
+                            Spacer(Modifier.height(8.dp))
+                        }
+                    } else {
+                        SmallTitle("运输中")
+                        EmptyState(
+                            title = "暂无在途包裹",
+                            description = "登录平台后，在途包裹会显示在这里。",
+                        )
+                    }
                 }
                 else -> {
                     if (picked.isEmpty()) {
@@ -310,5 +339,67 @@ private fun ExpressActionPill(text: String, filled: Boolean, onClick: () -> Unit
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
         )
+    }
+}
+/**
+ * 平台包裹卡片（0.8.x）：驿站 + 运单号/取件码 + 状态。
+ *
+ * 与短信取件码卡刻意区分：平台包裹**不一定有取件码**（在途件没有），
+ * 所以右列在有码时显示大字码、无码时显示状态文案。
+ */
+@Composable
+private fun ExpressParcelCard(parcel: ExpressParcel) {
+    val scheme = NexioTheme.colorScheme
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(0.dp),
+        colors = CardDefaults.defaultColors(scheme.surfaceContainerHigh, scheme.onSurface),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = parcel.station.ifBlank { parcel.platform },
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = scheme.onSurface,
+                    maxLines = 1,
+                )
+                val sub = buildString {
+                    append(parcel.carrier)
+                    parcel.trackingNo?.takeIf { it.isNotBlank() }?.let { append(" · "); append(it) }
+                    parcel.goodsName?.takeIf { it.isNotBlank() }?.let { append(" · "); append(it) }
+                }
+                Text(
+                    text = sub,
+                    fontSize = 11.sp,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            if (!parcel.pickupCode.isNullOrBlank()) {
+                Text(
+                    text = parcel.pickupCode,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface,
+                )
+            } else {
+                Text(
+                    text = when (parcel.status) {
+                        ExpressParcelStatus.WAIT_PICKUP -> "待取"
+                        ExpressParcelStatus.IN_TRANSIT -> "运输中"
+                        ExpressParcelStatus.PICKED -> "已签收"
+                        ExpressParcelStatus.TIMEOUT -> "已过期"
+                        ExpressParcelStatus.UNKNOWN -> "未知"
+                    },
+                    fontSize = 12.sp,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }

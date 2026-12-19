@@ -48,7 +48,7 @@ fun ExpressScreen(
     ) { index ->
         when (ExpressTab.entries[index]) {
             ExpressTab.CODE -> ExpressCodePage(ctrl = ctrl, onExit = onExit)
-            ExpressTab.PARCEL -> ExpressParcelPage(backdrop = backdrop, onExit = onExit)
+            ExpressTab.PARCEL -> ExpressParcelPage(ctrl = ctrl, backdrop = backdrop, onExit = onExit)
             ExpressTab.MINE -> ExpressMinePage(ctrl = ctrl, onExit = onExit)
         }
     }

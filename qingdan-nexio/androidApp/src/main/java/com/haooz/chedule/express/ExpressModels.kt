@@ -76,3 +76,18 @@ data class ExpressParcel(
     val arrivedAt: Long?,
     val rawUpdatedAt: Long,
 )
+
+/**
+ * 平台状态 → 本地状态（0.8.x）。
+ *
+ * 两个枚举的成员名一致，但**刻意写成显式映射**而不是 `valueOf`：
+ * 平台侧日后加状态时，这里会编译报错而不是运行时炸（`valueOf` 会抛异常）。
+ */
+fun com.haooz.chedule.express.platform.model.ExpressStatus.toLocal(): ExpressParcelStatus =
+    when (this) {
+        com.haooz.chedule.express.platform.model.ExpressStatus.WAIT_PICKUP -> ExpressParcelStatus.WAIT_PICKUP
+        com.haooz.chedule.express.platform.model.ExpressStatus.IN_TRANSIT -> ExpressParcelStatus.IN_TRANSIT
+        com.haooz.chedule.express.platform.model.ExpressStatus.PICKED -> ExpressParcelStatus.PICKED
+        com.haooz.chedule.express.platform.model.ExpressStatus.TIMEOUT -> ExpressParcelStatus.TIMEOUT
+        com.haooz.chedule.express.platform.model.ExpressStatus.UNKNOWN -> ExpressParcelStatus.UNKNOWN
+    }
