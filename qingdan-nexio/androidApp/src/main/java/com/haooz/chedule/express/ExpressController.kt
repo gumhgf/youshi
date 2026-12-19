@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
  * - 包裹刷新与本地仓库写入留给后续节点（[ExpressParcelPage] 现在用短信/手动数据）。
  */
 class ExpressController(
-    context: Context,
+    private val context: Context,
     private val scope: CoroutineScope,
 ) {
     val session = ExpressSessionRepository(context)
@@ -94,6 +94,121 @@ class ExpressController(
             val cred = withContext(Dispatchers.IO) { adapter.loginWithSmsCode(phone, sms) }
             session.upsert(cred)
         }
+
+    // ── 顺丰：极验四件套 → 发码；登录 ─────────────────────────────
+
+    /** 顺丰发码（需先过极验滑块，gt 是四件套 JSON）。 */
+    suspend fun sfSendSms(phone: String, gt: Map<String, String>?): Result<Unit> =
+        runCatching {
+            val adapter = session.adapter(Platform.SF)
+            if (adapter !is com.haooz.chedule.express.platform.sf.SfAdapter) error("顺丰适配器未就绪")
+            withContext(Dispatchers.IO) { adapter.sendSmsCode(phone, gt) }
+        }
+
+    suspend fun sfLogin(phone: String, sms: String): Result<Unit> =
+        runCatching {
+            val adapter = session.adapter(Platform.SF)
+            if (adapter !is com.haooz.chedule.express.platform.sf.SfAdapter) error("顺丰适配器未就绪")
+            val cred = withContext(Dispatchers.IO) { adapter.loginWithSmsCode(phone, sms) }
+            session.upsert(cred)
+        }
+
+    // ── 京东：prepareSmsLogin → 滑块（WebView 截 vt）→ sendSmsWithVt → verifySmsCode ──
+
+    /** 京东准备短信登录：返回滑块页 URL（需 WebView 加载并注入桥）。 */
+    suspend fun jdPrepareSms(phone: String): Result<String> =
+        runCatching {
+            val adapter = session.adapter(Platform.JD)
+            if (adapter !is com.haooz.chedule.express.platform.jd.JdAdapter) error("京东适配器未就绪")
+            withContext(Dispatchers.IO) { adapter.prepareSmsLogin(phone) }
+        }
+
+    /** 京东滑块通过后发码（vt 由 WebView 截获）。 */
+    suspend fun jdSendSmsWithVt(vt: String): Result<Unit> =
+        runCatching {
+            val adapter = session.adapter(Platform.JD)
+            if (adapter !is com.haooz.chedule.express.platform.jd.JdAdapter) error("京东适配器未就绪")
+            withContext(Dispatchers.IO) { adapter.sendSmsWithVt(vt) }
+        }
+
+    /** 京东提交短信验证码，换 pt_key/pin。 */
+    suspend fun jdVerifySms(sms: String): Result<Unit> =
+        runCatching {
+            val adapter = session.adapter(Platform.JD)
+            if (adapter !is com.haooz.chedule.express.platform.jd.JdAdapter) error("京东适配器未就绪")
+            val cred = withContext(Dispatchers.IO) { adapter.verifySmsCode(sms) }
+            session.upsert(cred)
+        }
+
+    /** 京东手动粘贴 Cookie（pt_key + pin），不校验直接落库（与 mashangqu 口径一致）。 */
+    suspend fun jdLoginWithCookie(ptKey: String, pin: String): Result<Unit> =
+        runCatching {
+            val adapter = session.adapter(Platform.JD)
+            if (adapter !is com.haooz.chedule.express.platform.jd.JdAdapter) error("京东适配器未就绪")
+            val cred = withContext(Dispatchers.IO) { adapter.loginWithCookie(ptKey, pin) }
+            session.upsert(cred)
+        }
+
+    // ── 淘宝：短信登录（可能多账号选择 / 风控页）──────────────────
+
+    sealed class TbLoginOutcome {
+        data object Done : TbLoginOutcome()
+        data class NeedSelect(val accounts: List<com.haooz.chedule.express.platform.taobao.TbAccountOption>) : TbLoginOutcome()
+        data class RiskCheck(val url: String) : TbLoginOutcome()
+    }
+
+    suspend fun tbSendSms(phone: String): Result<Unit> =
+        runCatching {
+            val adapter = session.adapter(Platform.TAOBAO) ?: error("平台未接入")
+            withContext(Dispatchers.IO) { adapter.sendSmsCode(phone) }
+        }
+
+    suspend fun tbLogin(phone: String, sms: String): Result<TbLoginOutcome> =
+        runCatching {
+            val adapter = session.adapter(Platform.TAOBAO)
+            if (adapter !is com.haooz.chedule.express.platform.taobao.TaobaoAdapter) error("淘宝适配器未就绪")
+            when (val r = withContext(Dispatchers.IO) { adapter.smsLogin(phone, sms) }) {
+                is com.haooz.chedule.express.platform.taobao.TaobaoAdapter.SmsLoginResult.Done -> {
+                    session.upsert(r.cred); TbLoginOutcome.Done
+                }
+                is com.haooz.chedule.express.platform.taobao.TaobaoAdapter.SmsLoginResult.NeedSelect ->
+                    TbLoginOutcome.NeedSelect(r.accounts)
+                is com.haooz.chedule.express.platform.taobao.TaobaoAdapter.SmsLoginResult.RiskCheck ->
+                    TbLoginOutcome.RiskCheck(r.url)
+            }
+        }
+
+    /** 淘宝选账号后收尾。 */
+    suspend fun tbSelectAccount(uniqId: String): Result<TbLoginOutcome> =
+        runCatching {
+            val adapter = session.adapter(Platform.TAOBAO)
+            if (adapter !is com.haooz.chedule.express.platform.taobao.TaobaoAdapter) error("淘宝适配器未就绪")
+            when (val r = withContext(Dispatchers.IO) { adapter.selectAccount(uniqId) }) {
+                is com.haooz.chedule.express.platform.taobao.TaobaoAdapter.SelectResult.Done -> {
+                    session.upsert(r.cred); TbLoginOutcome.Done
+                }
+                is com.haooz.chedule.express.platform.taobao.TaobaoAdapter.SelectResult.RiskCheck ->
+                    TbLoginOutcome.RiskCheck(r.url)
+            }
+        }
+
+    /** 淘宝风控页完成后用 WebView Cookie 收尾。 */
+    suspend fun tbCompleteRiskCheck(cookieHeader: String): Result<Unit> =
+        runCatching {
+            val adapter = session.adapter(Platform.TAOBAO)
+            if (adapter !is com.haooz.chedule.express.platform.taobao.TaobaoAdapter) error("淘宝适配器未就绪")
+            val cred = withContext(Dispatchers.IO) { adapter.completeRiskCheck(cookieHeader) }
+            session.upsert(cred)
+        }
+
+    // ── 拼多多：扫码登录 ────────────────────────────────────────
+
+    /** 拼多多二维码客户端（懒构造）。 */
+    private val pddQr by lazy {
+        com.haooz.chedule.express.platform.pdd.PddQrClient(
+            com.haooz.chedule.express.platform.pdd.PddAntiContent(context.applicationContext),
+        )
+    }
 
     fun logout(platform: Platform) {
         session.clear(platform)

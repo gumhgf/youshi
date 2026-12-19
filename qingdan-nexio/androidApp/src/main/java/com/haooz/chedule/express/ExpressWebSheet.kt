@@ -54,9 +54,20 @@ fun ExpressWebSheet(
     onClose: () -> Unit,
     onJsMessage: ((String) -> Unit)? = null,
     onPageUrl: ((String) -> Unit)? = null,
+    /** 把 assets/ 映射到 https://appassets.androidplatform.net/（极验 gt4 要求 https origin）。 */
+    serveAssets: Boolean = false,
+    /** 每次页面加载完成后注入的 JS（京东滑块截 vt 用）。 */
+    injectOnFinished: String? = null,
 ) {
     val context = LocalContext.current
     val scheme = NexioTheme.colorScheme
+    // assets 映射（懒构造，仅 serveAssets 时用）
+    val assetLoader: androidx.webkit.WebViewAssetLoader? = remember(serveAssets) {
+        if (!serveAssets) null
+        else androidx.webkit.WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", androidx.webkit.WebViewAssetLoader.AssetsPathHandler(context))
+            .build()
+    }
     val webView = remember {
         WebView(context).apply {
             settings.javaScriptEnabled = true
@@ -79,15 +90,20 @@ fun ExpressWebSheet(
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     url?.let { onPageUrl?.invoke(it) }
+                    injectOnFinished?.let { view?.evaluateJavascript(it, null) }
                 }
 
                 override fun shouldInterceptRequest(
                     view: WebView?,
                     request: WebResourceRequest?,
                 ): WebResourceResponse? {
+                    val req = request ?: return null
+                    // assets 映射（serveAssets=true 时）：极验 gt4.js 要求正常 https origin
+                    if (serveAssets) {
+                        assetLoader?.shouldInterceptRequest(req.url)?.let { return it }
+                    }
                     // 极验/滑块页（京东、顺丰）的 JSONP 请求在本 WebView 被 ORB 拦时
                     // 原生代发兜底：与 mashangqu 的做法一致（只代理 gcaptcha4/gstatic 域）。
-                    val req = request ?: return null
                     val host = req.url.host ?: return null
                     if (req.method == "GET" &&
                         (host.endsWith("gcaptcha4.geetest.com") || host.endsWith("gstatic.geetest.com"))
