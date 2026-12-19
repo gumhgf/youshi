@@ -909,22 +909,36 @@ fun TasksPage(
             }
             .let { base -> if (todayOnly) base.filter { it.dueDate == today } else base }
     }
-    // 刚勾完、还在原地停留（约 2 秒）再滑入已完成的 task id（0.8.x 规格 §三）。
-    // 期间任务仍显示在「未完成」区（done 已落库，但显示按停留态算），可点回。
-    var doneStaying by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val doneStayScope = rememberCoroutineScope()
+    // 刚勾完、还在原地停留（约 2 秒）的 task id（0.8.x 规格 §三）。
+    // **延迟写库**：这 2 秒内只改界面状态（任务仍在「未完成」区、显示删除线），
+    // 不落库；期间再点一次即取消（移除 id，什么都不写）。2 秒后才 repo.setTaskDone 落库，
+    // 任务随即滑入已完成区。
+    //
+    // 为什么不用「先落库 + 显示层兜」：那样勾选瞬间 active/done 池就变，sections 整体
+    // 重建，视觉上会先跳一下再回来；延迟写库则库里、界面都不动，只有标记变，没有闪动。
+    var pendingDone by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val pendingDoneScope = rememberCoroutineScope()
 
-    /** 标记「刚勾完，原地停留 2 秒」（点回即取消停留）。 */
-    fun stayDoneThenMove(task: QdTask) {
-        doneStaying = doneStaying + task.id
-        doneStayScope.launch {
+    /** 勾选 → 2 秒后落库。期间再点一次取消（不写库）。 */
+    fun scheduleDone(task: QdTask) {
+        if (task.id in pendingDone) {
+            // 两秒内点回：取消，不写库
+            pendingDone = pendingDone - task.id
+            return
+        }
+        pendingDone = pendingDone + task.id
+        pendingDoneScope.launch {
             kotlinx.coroutines.delay(2000)
-            doneStaying = doneStaying - task.id
+            // 可能已被点回取消（集合里没有它了）→ 不写库
+            if (task.id !in pendingDone) return@launch
+            pendingDone = pendingDone - task.id
+            repo.setTaskDone(task, true)
         }
     }
 
-    val active = remember(visible, doneStaying) { visible.filter { !it.done || it.id in doneStaying } }
-    val done = remember(visible, doneStaying) { visible.filter { it.done && it.id !in doneStaying } }
+    // 显示池：停留中的任务算未完成（继续留在原位置、显示删除线）
+    val active = remember(visible, pendingDone) { visible.filter { !it.done || it.id in pendingDone } }
+    val done = remember(visible, pendingDone) { visible.filter { it.done && it.id !in pendingDone } }
 
     // ── 子任务嵌套（0.3.6）──
     // 嵌套只发生在清单类视图（全部任务 / 单个清单 / 收集箱）：子任务挂在父
@@ -1560,7 +1574,9 @@ fun TasksPage(
                 }
                 itemsIndexed(searchResults, key = { _, task -> "search-${task.id}" }) { _, task ->
                     SwipeTaskRow(
-                        task = task,
+                        // 停留中（2 秒内待落库）：界面上当作已完成显示（勾圈 + 删除线），
+                        // 但库里仍是未完成；两秒后落库它才真正移区。
+                        task = if (task.id in pendingDone) task.copy(done = true) else task,
                         // 收集箱视图内不显示清单名（规格）；其余视图仍显示
                         list = if (isInboxView) null else listById[task.listId],
                         tags = task.tagIds.mapNotNull { tagById[it] },
@@ -1578,10 +1594,10 @@ fun TasksPage(
                             } else if (openSwipeId != null) {
                                 openSwipeId = null
                             } else {
-                                repo.setTaskDone(task, !task.done)
-                                // 刚勾完成 → 原地停留 2 秒再进已完成区
-                                if (!task.done) stayDoneThenMove(task)
-                                else doneStaying = doneStaying - task.id
+                                // 勾选：延迟 2 秒落库（期间界面只改标记、可点回取消）
+                                // 取消勾选（已完成的点回未完成）：立即落库
+                                if (!task.done) scheduleDone(task)
+                                else repo.setTaskDone(task, false)
                             }
                         },
                         onClick = {
@@ -1814,7 +1830,9 @@ fun TasksPage(
                         }).then(connector).padding(start = (row.depth * 16).dp)
                     ) {
                     SwipeTaskRow(
-                        task = task,
+                        // 停留中（2 秒内待落库）：界面上当作已完成显示（勾圈 + 删除线），
+                        // 但库里仍是未完成；两秒后落库它才真正移区。
+                        task = if (task.id in pendingDone) task.copy(done = true) else task,
                         // 收集箱视图内不显示清单名（规格）；其余视图仍显示
                         list = if (isInboxView) null else listById[task.listId],
                         tags = task.tagIds.mapNotNull { tagById[it] },
@@ -1832,10 +1850,10 @@ fun TasksPage(
                             } else if (openSwipeId != null) {
                                 openSwipeId = null
                             } else {
-                                repo.setTaskDone(task, !task.done)
-                                // 刚勾完成 → 原地停留 2 秒再进已完成区
-                                if (!task.done) stayDoneThenMove(task)
-                                else doneStaying = doneStaying - task.id
+                                // 勾选：延迟 2 秒落库（期间界面只改标记、可点回取消）
+                                // 取消勾选（已完成的点回未完成）：立即落库
+                                if (!task.done) scheduleDone(task)
+                                else repo.setTaskDone(task, false)
                             }
                         },
                         onClick = {
