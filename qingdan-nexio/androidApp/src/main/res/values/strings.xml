@@ -1,6 +1,7 @@
 <resources>
     <string name="app_name">有事</string>
     <string name="import_schedule">导入课程表</string>
+    <string name="import_exam">导入考试</string>
     <string name="widget_course_reminder">课程提醒</string>
     <string name="widget_today_tomorrow">今明课程</string>
     <string name="widget_today_course">今日课程</string>

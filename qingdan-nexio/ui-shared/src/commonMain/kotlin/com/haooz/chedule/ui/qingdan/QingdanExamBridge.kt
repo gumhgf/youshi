@@ -33,6 +33,14 @@ object QingdanExamBridge {
     }
 
     /**
+     * 其他 App 分享进来的待导入文本（0.8.x 派活清单 §四 第 4 条）。
+     *
+     * 宿主（MainActivity）收到 ACTION_SEND 的 EXTRA_TEXT 后写这里并跳考试页；
+     * 考试页组合时读一次、预填进 AI 导入框后清空（防重复消费）。
+     */
+    var pendingImportText: String? by mutableStateOf(null)
+
+    /**
      * 课表格上的一场考试。
      *
      * @param id 考试 id

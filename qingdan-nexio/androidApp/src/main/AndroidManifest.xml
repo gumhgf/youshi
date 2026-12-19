@@ -150,6 +150,22 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- 0.8.x 派活清单 §四 第 4 条：其他 App 分享文本进来直达考试导入。
+             单独一个 alias 是为了在分享菜单里区分「导入课程表」和「导入考试」；
+             目标仍是 MainActivity，由它读 EXTRA_TEXT 走考试页的 JSON 导入。 -->
+        <activity-alias
+            android:name=".ExamImportAlias"
+            android:targetActivity=".ui.activities.MainActivity"
+            android:exported="true"
+            android:label="@string/import_exam"
+            android:theme="@style/Theme.课程表"
+            tools:ignore="InvalidManifestAttribute">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
 
         <provider
             android:name="androidx.core.content.FileProvider"

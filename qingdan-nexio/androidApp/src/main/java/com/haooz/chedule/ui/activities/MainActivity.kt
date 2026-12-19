@@ -127,6 +127,9 @@ class MainActivity : ComponentActivity() {
 
     // Compose State 跟踪 intent，变化时触发重组
     var shareIntentVersion by mutableIntStateOf(0)
+
+    /** 从其他 App 分享进来的文本（0.8.x 派活清单 §四 第 4 条）：直达考试导入。 */
+    var shareIntentText: String? = null
         private set
 
     var titleBarHeight by mutableStateOf(56.dp)
@@ -167,6 +170,7 @@ class MainActivity : ComponentActivity() {
     fun clearShareIntent() {
         shareIntentUri = null
         shareIntentAction = null
+        shareIntentText = null
     }
 
     private fun updateFreeformWindowState() {
@@ -475,6 +479,20 @@ class MainActivity : ComponentActivity() {
                     android.net.Uri::class.java
                 )
                 shareIntentAction = Intent.ACTION_SEND
+                // 文本分享（无文件流）：考试 JSON / 通知文本 → 直达考试导入
+                val sharedText = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                if (shareIntentUri == null && !sharedText.isNullOrBlank()) {
+                    shareIntentText = sharedText
+                    // 交给考试页预填（组合时消费一次就清）
+                    com.haooz.chedule.ui.qingdan.QingdanExamBridge.pendingImportText = sharedText
+                    // ExamImportAlias 走这里的也是同一条路：直接进考试页
+                    if (intent.component?.className?.endsWith("ExamImportAlias") == true ||
+                        sharedText.trimStart().startsWith("[") ||
+                        sharedText.trimStart().startsWith("```")
+                    ) {
+                        pendingRoute = com.haooz.chedule.ui.navigation.AppRoute.QingdanExam
+                    }
+                }
             }
         }
     }

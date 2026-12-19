@@ -66,6 +66,18 @@ fun QingdanExamPage(onBack: () -> Unit) {
     var mergeConflicts by remember { mutableStateOf<List<ExamEduMerge.Conflict>>(emptyList()) }
     // 同步结果提示（一行小字，读不到缓存/全部跳过时也要有反馈）
     var syncHint by remember { mutableStateOf<String?>(null) }
+    // 分享进来的文本（预填 AI 导入框）
+    var prefillImport by remember { mutableStateOf<String?>(null) }
+
+    // 其他 App 分享文本进来（规格 §四 第 4 条）：预填 AI 导入框、直接打开弹窗。
+    LaunchedEffect(Unit) {
+        val shared = com.haooz.chedule.ui.qingdan.QingdanExamBridge.pendingImportText
+        if (!shared.isNullOrBlank()) {
+            com.haooz.chedule.ui.qingdan.QingdanExamBridge.pendingImportText = null
+            prefillImport = shared
+            showAi = true
+        }
+    }
 
     // 进考试页时按当前考试集重排提醒（考试被增删改后闹钟跟着变）
     LaunchedEffect(exams) {
@@ -233,7 +245,11 @@ fun QingdanExamPage(onBack: () -> Unit) {
     }
     if (showAi) {
         ExamAiImportDialog(
-            onDismiss = { showAi = false },
+            initialText = prefillImport,
+            onDismiss = {
+                showAi = false
+                prefillImport = null
+            },
             onImport = { items ->
                 items.forEach { item ->
                     // 只有日期有效的条目才导入（无效的在预览里已标红）
@@ -496,12 +512,14 @@ private fun ExamField(label: String, value: String, onChange: (String) -> Unit) 
 /** AI 添加：复制固定提示词 → 粘贴 JSON → 预览（标红可改可删）→ 导入。 */
 @Composable
 private fun ExamAiImportDialog(
+    initialText: String? = null,
     onDismiss: () -> Unit,
     onImport: (List<ExamJsonItem>) -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
     val context = LocalContext.current
-    var pasted by remember { mutableStateOf("") }
+    // 分享进来的文本直接预填（用户不用再粘贴）
+    var pasted by remember { mutableStateOf(initialText.orEmpty()) }
     var parsed by remember { mutableStateOf<List<ExamJsonItem>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
