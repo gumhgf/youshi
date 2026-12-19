@@ -61,6 +61,8 @@ fun QingdanExamPage(onBack: () -> Unit) {
     val exams by repo.exams.collectAsState()
     val today = remember { LocalDate.now() }
     var showAdd by remember { mutableStateOf(false) }
+    // 编辑：非空时复用同一个表单对话框（回填字段、保存走 updateExam）
+    var editingExam by remember { mutableStateOf<QdExam?>(null) }
     var showAi by remember { mutableStateOf(false) }
     // 教务同步的「合并确认」（规格 §四 第 5 条：同名同日期提示合并、不出两条）
     var mergeConflicts by remember { mutableStateOf<List<ExamEduMerge.Conflict>>(emptyList()) }
@@ -159,6 +161,7 @@ fun QingdanExamPage(onBack: () -> Unit) {
                         onDelete = { repo.deleteExam(exam) },
                         // 一键生成复习任务进清单（默认提前 7 天，标题带课程名）
                         onAddReview = { repo.addExamReviewTask(exam) },
+                        onEdit = { editingExam = exam },
                     )
                 }
             }
@@ -212,12 +215,36 @@ fun QingdanExamPage(onBack: () -> Unit) {
         }
     }
 
-    if (showAdd) {
+    if (showAdd || editingExam != null) {
+        val editing = editingExam
         ExamAddDialog(
-            onDismiss = { showAdd = false },
-            onConfirm = { course, date, start, end, loc, seat, note ->
-                repo.addExam(course, date, start, end, loc, seat, note, QdExamSource.MANUAL)
+            initial = editing,
+            onDismiss = {
                 showAdd = false
+                editingExam = null
+            },
+            onConfirm = { course, date, start, end, loc, seat, note ->
+                if (editing != null) {
+                    // 编辑：只改表单字段；来源 / 课表占格开关 / 创建时间保持原样
+                    repo.updateExam(
+                        editing.copy(
+                            course = course,
+                            date = date,
+                            startTime = start,
+                            endTime = end,
+                            location = loc,
+                            seat = seat,
+                            note = note,
+                            updatedAt = System.currentTimeMillis(),
+                        ),
+                    )
+                    // 改了时间/地点后课表占格立即跟着变（桥里是快照）
+                    QdExamImportSettings.push(context)
+                } else {
+                    repo.addExam(course, date, start, end, loc, seat, note, QdExamSource.MANUAL)
+                }
+                showAdd = false
+                editingExam = null
             },
         )
     }
@@ -355,6 +382,7 @@ private fun ExamCard(
     onToggleImport: (Boolean) -> Unit,
     onDelete: () -> Unit,
     onAddReview: () -> Unit,
+    onEdit: () -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
     Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
@@ -421,6 +449,15 @@ private fun ExamCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
+                    text = "编辑",
+                    fontSize = 12.sp,
+                    color = scheme.primary,
+                    modifier = Modifier
+                        .clickable { onEdit() }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
                     text = if (exam.importSchedule) "课表已占格" else "导入课表",
                     fontSize = 12.sp,
                     color = if (exam.importSchedule) scheme.primary else scheme.onSurfaceVariant,
@@ -447,15 +484,18 @@ private fun ExamCard(
 private fun ExamAddDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, LocalDate, String, String, String, String, String) -> Unit,
+    initial: QdExam? = null,
 ) {
     val scheme = NexioTheme.colorScheme
-    var course by remember { mutableStateOf("") }
-    var dateText by remember { mutableStateOf("") }
-    var start by remember { mutableStateOf("") }
-    var end by remember { mutableStateOf("") }
-    var location by remember { mutableStateOf("") }
-    var seat by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
+    // key 用考试 id：从「添加」切到「编辑」时字段要重新回填
+    val initialKey = initial?.id
+    var course by remember(initialKey) { mutableStateOf(initial?.course.orEmpty()) }
+    var dateText by remember(initialKey) { mutableStateOf(initial?.date?.toString().orEmpty()) }
+    var start by remember(initialKey) { mutableStateOf(initial?.startTime.orEmpty()) }
+    var end by remember(initialKey) { mutableStateOf(initial?.endTime.orEmpty()) }
+    var location by remember(initialKey) { mutableStateOf(initial?.location.orEmpty()) }
+    var seat by remember(initialKey) { mutableStateOf(initial?.seat.orEmpty()) }
+    var note by remember(initialKey) { mutableStateOf(initial?.note.orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -467,7 +507,12 @@ private fun ExamAddDialog(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("添加考试", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+            Text(
+                text = if (initial != null) "编辑考试" else "添加考试",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface,
+            )
             ExamField("课程名", course) { course = it }
             ExamField("日期（2027-01-07）", dateText) { dateText = it }
             ExamField("开始时间（09:00）", start) { start = it }
