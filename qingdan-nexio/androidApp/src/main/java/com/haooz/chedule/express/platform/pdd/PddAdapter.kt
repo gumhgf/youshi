@@ -232,11 +232,14 @@ class PddAdapter constructor(
         val result = env.obj("result")
         val code = result?.str("identification_code")
             ?: throw PlatformError.ParseFailed(platform, "身份码响应缺 identification_code：$env")
+        // ⚠️ expire_mills 是**剩余毫秒数**（上游注释「expire ~587s」），不是绝对时间戳。
+        // 之前直接当时间戳用 → 永远是过去 → 界面一直显示「已过期」。这里换算成绝对时刻。
+        val remainMs = result.optLong("expire_mills")?.takeIf { it > 0 }
         return IdentityCode(
             platform = platform,
             type = CodeType.BARCODE,
             content = code,
-            expireAt = result.optLong("expire_mills")?.takeIf { it > 0 },
+            expireAt = remainMs?.let { System.currentTimeMillis() + it },
         )
     }
 

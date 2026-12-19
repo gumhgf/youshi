@@ -235,7 +235,7 @@ class TaobaoAdapter constructor() : PlatformAdapter {
     }
 
     /** 身份码（§5.2 直调 mtop）：mtop.cainiao.pickup.identity.getIdentityMessage（v=1.0，data={}）。
-     *  返回 XNST 前缀动态码（每次调用不同、无静态段），码内容为字符串 → 本地 ZXing 渲染 QR；
+     *  返回 XNST 前缀动态码（每次调用不同、无静态段），码内容为字符串 → 本地渲染 CODE128 条码；
      *  响应无显式时效字段，按页面行为取 180s 级刷新周期。 */
     override suspend fun fetchIdentityCode(cred: Credential): IdentityCode {
         val json = mtop.request(cred, API_IDENTITY_MESSAGE, "1.0", "{}")
@@ -245,9 +245,11 @@ class TaobaoAdapter constructor() : PlatformAdapter {
             ?.content
             ?.takeIf { it.isNotBlank() }
             ?: throw PlatformError.ParseFailed(Platform.TAOBAO, "身份码响应缺 identityCode 字段")
+        // 上游实测：所有平台的身份码**都按 CODE128 条码渲染**（未按 type 分流），
+        // 淘宝也不例外——它是 XNST 前缀的动态串，仍走条形码。之前按 type=QR 渲染是错判。
         return IdentityCode(
             platform = platform,
-            type = CodeType.QR,
+            type = CodeType.BARCODE,
             content = content,
             expireAt = System.currentTimeMillis() + IDENTITY_CODE_TTL_MILLIS,
         )

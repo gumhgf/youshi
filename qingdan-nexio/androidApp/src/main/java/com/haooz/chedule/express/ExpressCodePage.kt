@@ -2,6 +2,8 @@
 
 package com.haooz.chedule.express
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,6 +44,25 @@ fun ExpressCodePage(ctrl: ExpressController, onExit: () -> Unit) {
     // 进页面取一次码（有 30 秒节流）；切回本页重新进也走这里
     LaunchedEffect(Unit) { ctrl.refreshCodes() }
 
+    // 每秒看有没有码过期：有就自动重取（否则停在这儿会一直显示「已过期」）。
+    // ⚠️ 自己再兜一层节流：force=true 会绕过控制器里的 30 秒限制，
+    // 万一某平台 expireAt 一直落在过去，这里不兜就是每秒刷一次接口。
+    LaunchedEffect(Unit) {
+        var lastAutoRefresh = 0L
+        while (true) {
+            kotlinx.coroutines.delay(1000)
+            val now = System.currentTimeMillis()
+            val anyExpired = ctrl.codes.values.any { c ->
+                val at = c.expireAt ?: return@any false
+                at <= now
+            }
+            if (anyExpired && now - lastAutoRefresh > 20_000) {
+                lastAutoRefresh = now
+                ctrl.refreshCodes(force = true)
+            }
+        }
+    }
+
     DocumentPageScaffold(title = "身份码", onBack = onExit) { scrollBehavior, _ ->
         Column(
             modifier = Modifier
@@ -54,12 +75,28 @@ fun ExpressCodePage(ctrl: ExpressController, onExit: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SmallTitle("平台身份码")
-            Text(
-                text = "在你常去的驿站，出示对应平台的取件身份码即可取件。条码约 3 分钟刷新一次。",
-                style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1,
-                color = scheme.onSurfaceVariant,
-                lineHeight = 18.sp,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "在你常去的驿站，出示对应平台的取件身份码即可取件。",
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1,
+                    color = scheme.onSurfaceVariant,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                com.haooz.nexioui.button.FlatTextButton(
+                    text = if (ctrl.codesLoading) "刷新中…" else "刷新",
+                    onClick = { ctrl.refreshCodes(force = true) },
+                    enabled = !ctrl.codesLoading,
+                    minWidth = 0.dp,
+                    minHeight = 0.dp,
+                    insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    textStyle = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1,
+                )
+            }
 
             if (ctrl.needCainiaoActivate) {
                 Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
@@ -81,7 +118,8 @@ fun ExpressCodePage(ctrl: ExpressController, onExit: () -> Unit) {
                 val loggedIn = ctrl.isLoggedIn(p)
                 if (code != null) {
                     Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-                        // 淘宝是 QR、其余是 CODE128——两种都要渲染，否则淘宝永远显示"取码中"
+                        // 四个平台实测都是 CODE128 条码（上游口径：未按 type 分流）。
+                        // QR 分支保留——万一平台改回二维码，不至于显示成空白。
                         when (code.type) {
                             CodeType.BARCODE -> ExpressIdentityBlock(
                                 platformLabel = p.label,
