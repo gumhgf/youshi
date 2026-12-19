@@ -2,10 +2,9 @@
 
 package com.haooz.chedule.shower
 
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,8 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
@@ -32,16 +29,18 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.chedule.qingdan.moduleDocPadding
-import com.haooz.chedule.qingdan.qingdanDocPadding
-import com.haooz.chedule.qingdan.qingdanDocTopPadding
 import com.haooz.chedule.qingdan.qingdanDocScroll
 import com.haooz.chedule.ui.components.DocumentPageScaffold
 import com.haooz.chedule.ui.components.text.miuix.Text
 
 /**
- * 洗澡 · 我的页（0.8.0，三页签第三页）。
+ * 洗澡 · 我的页（0.8.x 重构）。
  *
- * 账号（手机号/登录态/退出）→ 水表管理（列表/绑定/移除/附近扫描）→ 通知与提醒。
+ * 改动（用户反馈「选项没有背景、完全平铺」+「退出登录失效」）：
+ * - **所有设置项都进 Card**（之前 ArrowPreference / SwitchPreference 直接平铺在页面上，
+ *   没有卡片背景，看着就是稀疏的一列文字）；
+ * - **账号卡的退出登录挪到右边、做成红色按钮**（之前是左边一个可点的文字，又跟
+ *   「请先关水并刷新确认」的拦截混在一起，看起来就是「点了没反应」）。
  */
 @Composable
 fun ShowerMineTab(
@@ -50,10 +49,9 @@ fun ShowerMineTab(
     onRequestScan: () -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
-    val context = LocalContext.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     var codeInput by remember { mutableStateOf("") }
     var showBind by remember { mutableStateOf(false) }
-    var secret by remember { mutableStateOf("") }
     val device = ctrl.device
 
     DocumentPageScaffold(title = "我的", onBack = onLeave) { scrollBehavior, _ ->
@@ -61,7 +59,6 @@ fun ShowerMineTab(
             modifier = Modifier
                 .fillMaxSize()
                 .qingdanDocScroll(scrollBehavior)
-                // 顶距走 qingdanDocPadding（状态栏 + 折叠栏高），否则首项被标题栏遮住
                 .verticalScroll(rememberScrollState())
                 .padding(moduleDocPadding(hasSmallTitle = true)),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -73,8 +70,7 @@ fun ShowerMineTab(
                 Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = "用趣智校园的手机号登录（学校需先在官方 App 里绑定过）。" +
-                                "密码/登录态加密保存在本机，不进备份包。",
+                            text = "用趣智校园的手机号登录（学校需先在官方 App 里绑定过）。",
                             color = scheme.onSurfaceVariant,
                             fontSize = 12.sp,
                         )
@@ -127,34 +123,42 @@ fun ShowerMineTab(
                     }
                 }
             } else {
+                // 已登录：左边账号信息，右边**红色退出按钮**（用户要的样式）
                 Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "已登录",
-                                fontSize = 15.sp,
-                                color = scheme.onSurface,
-                                modifier = Modifier.weight(1f),
-                            )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = maskedShowerPhone(ctrl.phone),
-                                fontSize = 12.sp,
+                                fontSize = 15.sp,
+                                color = scheme.onSurface,
+                            )
+                            Text(
+                                text = "趣智校园",
+                                fontSize = 11.sp,
                                 color = scheme.onSurfaceVariant,
                             )
                         }
-                        Text(
-                            text = "退出登录",
-                            fontSize = 13.sp,
-                            color = scheme.error,
-                            modifier = Modifier
-                                .padding(vertical = 4.dp)
-                                .clickable(enabled = !ctrl.busy) { ctrl.logout() },
-                        )
+                        com.haooz.nexioui.button.Button(
+                            onClick = { ctrl.logout() },
+                            enabled = !ctrl.busy,
+                            minHeight = 0.dp,
+                            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            // 红底白字：库里没有 onError 这个 token，且极简深色板的
+                            // onPrimary 是黑色（那套的 primary 是白），拿它做红底文字会糊。
+                            // error 两种主题都是深红，白字清晰。
+                            colors = com.haooz.nexioui.button.ButtonDefaults.buttonColors(
+                                color = scheme.error,
+                                contentColor = androidx.compose.ui.graphics.Color.White,
+                            ),
+                        ) { Text("退出登录", fontSize = 13.sp) }
                     }
                 }
             }
 
-            // ── 水表管理 ──────────────────────────────────────────────
+            // ── 水表管理（全部进卡）───────────────────────────────────
             SmallTitle("水表")
             Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -196,11 +200,22 @@ fun ShowerMineTab(
                             label = "12 位设备编号",
                             singleLine = true,
                         )
+                        com.haooz.nexioui.button.Button(
+                            onClick = {
+                                ctrl.bind(codeInput)
+                                codeInput = ""
+                                showBind = false
+                            },
+                            enabled = !ctrl.busy && codeInput.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth(),
+                            minHeight = 0.dp,
+                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            colors = com.haooz.nexioui.button.ButtonDefaults.buttonColorsPrimary(),
+                        ) { Text("绑定编号", fontSize = 13.sp) }
                     }
                     ctrl.scanError?.let {
                         Text(it, color = scheme.error, fontSize = 12.sp)
                     }
-                    // 扫描到的设备：**点一下就绑定**（旧版就是这么做的，重写时漏了）
                     if (ctrl.scanCompleted && ctrl.nearby.isEmpty()) {
                         Text(
                             "附近未发现水表，请靠近后再试",
@@ -208,57 +223,63 @@ fun ShowerMineTab(
                             fontSize = 12.sp,
                         )
                     }
-                    // 扫到的设备：用真实名 + 信号 + MAC 的卡片（与「用水」页同一套）
-                    ctrl.nearby.forEach { found ->
-                        com.haooz.chedule.shower.ShowerNearbyCard(
-                            found = found,
-                            enabled = !ctrl.busy,
-                            onClick = {
-                                ctrl.bindNearby(found)
-                                showBind = false
-                            },
-                        )
-                    }
                 }
             }
-            ArrowPreference(
-                title = "绑定水表",
-                summary = if (showBind) "收起" else "输入设备编号或扫描附近",
-                onClick = { showBind = !showBind },
-            )
-            ArrowPreference(
-                title = "扫描附近水表",
-                summary = if (ctrl.scanning) "扫描中…" else "蓝牙扫描，按信号强度排序",
-                onClick = onRequestScan,
-            )
+            // 两个入口也进卡（之前是平铺的 ArrowPreference，没有背景）
+            Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                Column {
+                    ArrowPreference(
+                        title = "绑定水表",
+                        summary = if (showBind) "收起" else "输入设备编号或扫描附近",
+                        onClick = { showBind = !showBind },
+                    )
+                    ArrowPreference(
+                        title = "扫描附近水表",
+                        summary = if (ctrl.scanning) "扫描中…" else "蓝牙扫描，按信号强度排序",
+                        onClick = onRequestScan,
+                    )
+                }
+            }
+            // 扫到的设备：真实名 + 信号 + MAC 的卡片
+            ctrl.nearby.forEach { found ->
+                ShowerNearbyCard(
+                    found = found,
+                    enabled = !ctrl.busy,
+                    onClick = {
+                        ctrl.bindNearby(found)
+                        showBind = false
+                    },
+                )
+            }
 
-            // ── 通知与提醒 ────────────────────────────────────────────
+            // ── 通知与提醒（全部进卡）─────────────────────────────────
             SmallTitle("通知与提醒")
-            Text(
-                text = "自动关停倒计时会在用水时显示；到期前提醒可在下方开关。",
-                fontSize = 12.sp,
-                color = scheme.onSurfaceVariant,
-            )
-            var alertOn by remember { mutableStateOf(ShowerNotifyPrefs.countdownAlertEnabled(context)) }
-            var monitorOn by remember { mutableStateOf(ShowerNotifyPrefs.monitorEnabled(context)) }
-            com.haooz.nexioui.switchpreference.SwitchPreference(
-                title = "倒计时结束提醒",
-                summary = "计时结束时提醒你水已自动关闭",
-                checked = alertOn,
-                onCheckedChange = {
-                    alertOn = it
-                    ShowerNotifyPrefs.setCountdownAlert(context, it)
-                },
-            )
-            com.haooz.nexioui.switchpreference.SwitchPreference(
-                title = "后台用水监控",
-                summary = "用水期间保持运行（会有一条常驻通知）",
-                checked = monitorOn,
-                onCheckedChange = {
-                    monitorOn = it
-                    ShowerNotifyPrefs.setMonitor(context, it)
-                },
-            )
+            Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                Column {
+                    var alertOn by remember { mutableStateOf(ShowerNotifyPrefs.countdownAlertEnabled(context)) }
+                    var monitorOn by remember { mutableStateOf(ShowerNotifyPrefs.monitorEnabled(context)) }
+                    com.haooz.nexioui.switchpreference.SwitchPreference(
+                        title = "倒计时结束提醒",
+                        summary = "计时结束时提醒你水已自动关闭",
+                        checked = alertOn,
+                        onCheckedChange = {
+                            alertOn = it
+                            ShowerNotifyPrefs.setCountdownAlert(context, it)
+                        },
+                    )
+                    com.haooz.nexioui.switchpreference.SwitchPreference(
+                        title = "后台用水监控",
+                        summary = "用水期间保持运行（会有一条常驻通知）",
+                        checked = monitorOn,
+                        onCheckedChange = {
+                            monitorOn = it
+                            ShowerNotifyPrefs.setMonitor(context, it)
+                        },
+                    )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
+

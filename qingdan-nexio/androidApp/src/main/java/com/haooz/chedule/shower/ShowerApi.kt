@@ -84,11 +84,37 @@ data class ShowerBill(
     val consumeDate: String,
     val consumeMoney: String,
     val description: String,
+    val deviceTypeName: String? = null,
+    val deviceDescription: String? = null,
     val sourceProjectId: String? = null,
     val sourceAccountId: String? = null,
 ) {
     /** 金额（元），解析失败返回 null。 */
     val amount: Double? get() = consumeMoney.toDoubleOrNull()
+
+    /**
+     * 设备名（如「龙川北苑 3号楼南 320房」）。
+     *
+     * `description` 形如 `设备:龙川北苑 3号楼南 320房`（冒号前是字段名），
+     * 取冒号后的部分显示；没有冒号就用原文。
+     */
+    val deviceName: String get() {
+        val name = description.substringAfter(":", "")
+        return name.ifBlank { description }
+    }
+
+    /** 设备类型标签：洗手台热水器 / 卫生间热水器 / 饮水机（口径对齐 LinYu 的 deviceTypeLabel）。 */
+    val deviceTypeLabel: String get() {
+        val all = listOf(description, deviceTypeName.orEmpty(), deviceDescription.orEmpty())
+        return when {
+            all.any { it.contains("饮水") || it.contains("直饮") || it.contains("冷水") } -> "饮水机"
+            description.contains("洗手台") || deviceTypeName.orEmpty().contains("洗手台") -> "洗手台热水器"
+            else -> "卫生间热水器"
+        }
+    }
+
+    /** 设备类型图标（热水器用 Default 图标，不学上游的 emoji）。 */
+    val isDrinkingWater: Boolean get() = deviceTypeLabel == "饮水机"
 }
 class ShowerSessionExpired : IOException("洗澡账户登录已失效，请重新登录")
 
@@ -179,6 +205,8 @@ class ShowerApi(private val baseUrl: String = "https://v3-api.china-qzxy.cn",
                 consumeDate = dto.optString("consumeDate").orEmpty(),
                 consumeMoney = dto.optString("consumeMoney").orEmpty(),
                 description = dto.optString("description").orEmpty(),
+                deviceTypeName = dto.optString("deviceTypeName").takeUnless { it == "null" || it.isBlank() },
+                deviceDescription = dto.optString("deviceDescription").takeUnless { it == "null" || it.isBlank() },
                 sourceProjectId = item.optString("sourceProjectId").takeUnless { it == "null" || it.isBlank() },
                 sourceAccountId = item.optString("sourceAccountId").takeUnless { it == "null" || it.isBlank() },
             )

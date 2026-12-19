@@ -3,9 +3,6 @@
 package com.haooz.chedule.shower
 
 import androidx.compose.foundation.clickable
-import com.haooz.chedule.ui.components.PowerCache
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,7 +12,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -27,20 +31,25 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.chedule.qingdan.moduleDocPadding
-import com.haooz.chedule.qingdan.qingdanDocPadding
-import com.haooz.chedule.qingdan.qingdanDocTopPadding
 import com.haooz.chedule.qingdan.qingdanDocScroll
 import com.haooz.chedule.ui.components.DocumentPageScaffold
 import com.haooz.chedule.ui.components.EmptyState
+import com.haooz.chedule.ui.components.PowerCache
 import com.haooz.chedule.ui.components.charts.TrendChart
 import com.haooz.chedule.ui.components.charts.TrendChartKind
 import com.haooz.chedule.ui.components.text.miuix.Text
 
 /**
- * 洗澡 · 账单页（0.8.0，三页签第二页）。
+ * 洗澡 · 账单页（0.8.x 重构，学 LinYu 的 WalletScreen）。
  *
- * 结构：余额卡 → 消费趋势卡（7天/本月 · 折线/柱状）→ 账单列表（近 3 个月）。
- * 颜色全走 `NexioTheme` token；图表复用组件层的 [TrendChart]，不另写一套 Canvas。
+ * 结构（自上而下）：
+ * 1. **余额卡**：大数字 + 刷新 + 更新时间；
+ * 2. **消费趋势卡**：7 天 / 本月切换 + 趋势图 + 合计/笔数/笔均；
+ * 3. **账单列表**：**每条一张可点卡片**（设备名 + 类型 + 时间 + 金额），点开看详情。
+ *
+ * 与重构前的差别：之前账单是「一行文字」，没有卡片框、不能点击——用户原话
+ * 「也没个框架太丑了，而且也不能点击查看详情」。现在照上游的 `BillCard` 来：
+ * 卡片里左侧三行（设备名 / 设备类型 / 时间），右侧金额，整卡可点。
  */
 @Composable
 fun ShowerBillTab(
@@ -51,18 +60,17 @@ fun ShowerBillTab(
 ) {
     val scheme = NexioTheme.colorScheme
     val summary = ctrl.trendSummary()
+    var detailBill by remember { mutableStateOf<ShowerBill?>(null) }
 
     DocumentPageScaffold(title = "账单", onBack = onLeave) { scrollBehavior, _ ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .qingdanDocScroll(scrollBehavior)
-                // 顶距走 qingdanDocPadding（状态栏 + 折叠栏高），否则首项被标题栏遮住
                 .verticalScroll(rememberScrollState())
                 .padding(moduleDocPadding(hasSmallTitle = true)),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-
             // ── 余额卡 ────────────────────────────────────────────────
             Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(18.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -134,8 +142,22 @@ fun ShowerBillTab(
                 }
             }
 
-            // ── 账单列表 ──────────────────────────────────────────────
-            SmallTitle("账单记录")
+            // ── 账单列表（每条一张卡片，可点看详情）──────────────────────
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SmallTitle("账单记录")
+                Text(
+                    text = if (ctrl.billsLoading) "刷新中…" else "刷新",
+                    fontSize = 12.sp,
+                    color = scheme.primary,
+                    modifier = Modifier
+                        .clickable(enabled = !ctrl.billsLoading) { onRefreshBills() }
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+            }
             if (ctrl.billsLoading && ctrl.bills.isEmpty()) {
                 Text("加载中…", fontSize = 13.sp, color = scheme.onSurfaceVariant)
             } else if (ctrl.bills.isEmpty()) {
@@ -145,39 +167,148 @@ fun ShowerBillTab(
                 )
             } else {
                 ctrl.bills.forEach { bill ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = bill.description.ifBlank { bill.consumeDate },
-                                fontSize = 13.sp,
-                                color = scheme.onSurface,
-                            )
-                            Text(
-                                text = bill.consumeDate,
-                                fontSize = 11.sp,
-                                color = scheme.onSurfaceVariant,
-                            )
-                        }
-                        Text(
-                            text = "¥" + (bill.amount?.let { "%.2f".format(it) } ?: bill.consumeMoney),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = scheme.onSurface,
-                        )
-                    }
+                    ShowerBillCard(bill = bill, onClick = { detailBill = bill })
                 }
             }
             ctrl.billsError?.let {
                 Text("账单加载失败：$it", fontSize = 12.sp, color = scheme.error)
             }
-            com.haooz.chedule.campus.CampusTextAction(
-                text = if (ctrl.billsLoading) "加载中…" else "刷新账单",
-                enabled = !ctrl.billsLoading,
-                onClick = onRefreshBills,
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+
+    // ── 账单详情弹窗（照 LinYu 的「账单详情」口径：设备名/类型/金额/时间/订单号）──
+    detailBill?.let { bill ->
+        ShowerBillDetailDialog(bill = bill, onDismiss = { detailBill = null })
+    }
+}
+
+/**
+ * 账单卡片（照 LinYu 的 `BillCard`）。
+ *
+ * 左列三行：设备名 / 设备类型（着色） / 消费时间；右列金额（强调色）。
+ * **整卡可点** → 打开详情弹窗。
+ */
+@Composable
+private fun ShowerBillCard(bill: ShowerBill, onClick: () -> Unit) {
+    val scheme = NexioTheme.colorScheme
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        insideMargin = PaddingValues(14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = bill.deviceName.ifBlank { bill.consumeDate },
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = scheme.onSurface,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = bill.deviceTypeLabel,
+                    fontSize = 12.sp,
+                    color = if (bill.isDrinkingWater) scheme.primary else scheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = bill.consumeDate.take(16),
+                    fontSize = 11.sp,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "¥" + (bill.amount?.let { "%.2f".format(it) } ?: bill.consumeMoney),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = scheme.error,
             )
+        }
+    }
+}
+
+/**
+ * 账单详情弹窗。
+ *
+ * 字段口径与上游一致：设备名 / 设备类型 / 消费金额 / 消费时间 / 订单号。
+ * 用 `Dialog { Card { … } }`（与电费页弹窗同款样式，不用 material3 AlertDialog）。
+ */
+@Composable
+private fun ShowerBillDetailDialog(bill: ShowerBill, onDismiss: () -> Unit) {
+    val scheme = NexioTheme.colorScheme
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(24.dp),
+            insideMargin = PaddingValues(20.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("账单详情", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("设备名", fontSize = 13.sp, color = scheme.onSurfaceVariant)
+                    Text(
+                        bill.deviceName.ifBlank { "—" },
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = scheme.onSurface,
+                        modifier = Modifier.padding(start = 16.dp),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("设备类型", fontSize = 13.sp, color = scheme.onSurfaceVariant)
+                    Text(bill.deviceTypeLabel, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = scheme.onSurface)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("消费金额", fontSize = 13.sp, color = scheme.onSurfaceVariant)
+                    Text(
+                        "¥" + (bill.amount?.let { "%.2f".format(it) } ?: bill.consumeMoney),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = scheme.onSurface,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("消费时间", fontSize = 13.sp, color = scheme.onSurfaceVariant)
+                    Text(bill.consumeDate.take(19), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = scheme.onSurface)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("订单号", fontSize = 13.sp, color = scheme.onSurfaceVariant)
+                    Text(bill.orderId, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = scheme.onSurface)
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    com.haooz.nexioui.button.Button(
+                        onClick = onDismiss,
+                        minHeight = 0.dp,
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        colors = com.haooz.nexioui.button.ButtonDefaults.buttonColorsPrimary(),
+                    ) { Text("确定") }
+                }
+            }
         }
     }
 }

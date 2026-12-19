@@ -196,10 +196,18 @@ class ShowerController(
 
     fun logout() {
         if (busy) return
-        if (store.bleSession() != null || store.pending() || (active && owner)) {
+        // 有蓝牙会话 / 有活跃订单时要先结束用水——这两类能核对，不能放行。
+        if (store.bleSession() != null || (active && owner)) {
             return message("请先关水并刷新确认，再退出账户")
         }
         action {
+            // 只有 pending 而没有会话/设备时：那是「先落盘再发命令」的残留状态，
+            // 无从核对，不能因此挡住退出登录（线上就是这么卡住的）。
+            if (store.pending()) {
+                io { store.pending(false) }
+                unknown = false
+                confirming = false
+            }
             io { store.logout() }
             auth = null
             loggedIn = false
@@ -230,8 +238,12 @@ class ShowerController(
      */
     fun bind(raw: String) {
         val account = auth ?: return
-        if (active || unknown) return message("请先结束当前用水或刷新确认状态")
+        if (active) return message("请先结束当前用水或刷新确认状态")
         action {
+            if (!clearStalePendingIfUnverifiable()) {
+                message("请先结束当前用水或刷新确认状态")
+                return@action
+            }
             stopScan()
             // 先按候选 MAC 试（广播地址 ↔ 台账 MAC），手动输入的唯一编号也能命中
             val device = ShowerDeviceInfoCache.load(api, account, raw, force = true)
@@ -255,13 +267,17 @@ class ShowerController(
      */
     fun bindNearby(found: NearbyShower) {
         val account = auth ?: return
-        if (active || unknown) return message("请先结束当前用水或刷新确认状态")
+        if (active) return message("请先结束当前用水或刷新确认状态")
         if (found.sn.isBlank()) {
             message = "这台设备没能识别（不是本校区的表，或网络不通）"
             isError = true
             return
         }
         action {
+            if (!clearStalePendingIfUnverifiable()) {
+                message("请先结束当前用水或刷新确认状态")
+                return@action
+            }
             stopScan()
             val device = ShowerDeviceInfoCache.load(api, account, found.mac)
             val target = device ?: ShowerDevice(found.sn, found.deviceName.ifBlank { found.name }, found.mac)
@@ -274,10 +290,37 @@ class ShowerController(
         }
     }
 
+    /**
+     * 把**无从核对**的「未知状态」清掉。
+     *
+     * 什么时候会留下它：`startWater()` 在**发命令之前**就 `store.pending(true)`（防丢单），
+     * 如果这几秒里进程被杀/App 被清，就只剩一个 pending=true，而 bleSession 从没写进去。
+     *
+     * 判断口径：`unknown` 只有在**有蓝牙会话**、或**有设备可查云端**时才有意义
+     * （那两种情况都有地方可以核对）。两者都没有时它是残留——无从核对也无从结束，
+     * 继续拦着只会让用户永远无法绑定/选设备（线上刚好卡在这一步：
+     * pending=true + 无 session + 无设备）。
+     *
+     * @return true = 当前可以继续操作
+     */
+    private suspend fun clearStalePendingIfUnverifiable(): Boolean {
+        if (!unknown) return true
+        if (store.bleSession() != null) return false   // 有会话 → 可以核对，拦着
+        if (device != null) return false               // 有设备 → 云端可查，拦着让 refresh 核对
+        io { store.pending(false) }
+        unknown = false
+        confirming = false
+        return true
+    }
+
     fun select(sn: String) {
-        if (active || unknown) return message("请先结束当前用水或刷新确认状态")
+        if (active) return message("请先结束当前用水或刷新确认状态")
         if (devices.none { it.sn == sn }) return
         action {
+            if (!clearStalePendingIfUnverifiable()) {
+                message("请先结束当前用水或刷新确认状态")
+                return@action
+            }
             io { store.saveDevices(devices, sn) }
             selectedSn = sn
             active = false
@@ -288,8 +331,12 @@ class ShowerController(
     }
 
     fun removeDevice(sn: String) {
-        if (active || unknown) return message("请先结束当前用水或刷新确认状态")
+        if (active) return message("请先结束当前用水或刷新确认状态")
         action {
+            if (!clearStalePendingIfUnverifiable()) {
+                message("请先结束当前用水或刷新确认状态")
+                return@action
+            }
             val rest = devices.filterNot { it.sn == sn }
             val next = if (selectedSn == sn) rest.firstOrNull()?.sn.orEmpty() else selectedSn
             io { store.saveDevices(rest, next) }
@@ -412,6 +459,13 @@ class ShowerController(
         val account = auth ?: return
         val device = device
         if (device == null) {
+            // 没有任何水表：上次「先落盘再发命令」留下的 pending 无从核对（也没有蓝牙会话）。
+            // 不清掉的话 unknown 永远为 true，绑定/选设备会被永久挡住。
+            if (store.bleSession() == null && store.pending()) {
+                io { store.pending(false) }
+                unknown = false
+                confirming = false
+            }
             io { api.validate(account) }
             return
         }
