@@ -263,7 +263,22 @@ fun qdSessionSummary(sessions: List<QdTaskSession>): String? = when {
     else -> "${sessions.size} 节课"
 }
 
+/**
+ * 卡片上的课程标签（0.8.x 改版）：**只留短名一行**。
+ *
+ * 规则：去掉课程名后面的括号类别（`大学外语Ⅲ（英语，普通类）` → `大学外语Ⅲ`），
+ * 不带类型与课节摘要（那些在详情页看全名）。
+ *
+ * 之前的「课程名 · 类型 · 课节摘要」会把标签撑到两行以上，卡片高度不齐。
+ */
+fun qdCourseShortLabel(courseName: String): String {
+    // 全角/半角括号都剥（课程名常见「（英语，普通类）」这类后缀）
+    val short = courseName.substringBefore('（').substringBefore('(').trim()
+    return short.ifBlank { courseName }
+}
+
 /** 带课节摘要的卡片标签：「课程名 · 类型 · 课节摘要」，缺哪段省哪段。 */
+@Deprecated("0.8.x 卡片标签改短名，用 qdCourseShortLabel；详情页再显示全名")
 fun qdCourseChipLabel(
     courseName: String,
     linkType: String?,

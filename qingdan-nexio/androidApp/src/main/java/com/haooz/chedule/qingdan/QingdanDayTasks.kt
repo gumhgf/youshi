@@ -112,7 +112,7 @@ fun DayTasksSection(
                     tags = task.tagIds.mapNotNull { tagById[it] },
                     onToggleDone = { onToggleTaskDone(task) },
                     onClick = { onEditTask(task) },
-                    courseName = course?.name?.let { qdCourseChipLabel(it, task.linkType, task.sessions) },
+                    courseName = course?.name?.let { qdCourseShortLabel(it) },
                     courseColor = course?.let { Color(it.colorRes.toInt()) },
                 )
             }

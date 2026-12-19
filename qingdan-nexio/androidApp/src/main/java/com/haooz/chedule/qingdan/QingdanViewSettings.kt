@@ -47,6 +47,7 @@ object QingdanViewSettings {
         groupMode = store.getString("qingdan_group_mode", GROUP_DATE) ?: GROUP_DATE
         sortMode = store.getString("qingdan_sort_mode", SORT_MANUAL) ?: SORT_MANUAL
         tagLogic = store.getString("qingdan_tag_logic", TAG_OR) ?: TAG_OR
+        doneExpanded = store.getBoolean("qingdan_done_expanded", false)
     }
 
     fun updateGroupMode(value: String) {
@@ -62,5 +63,22 @@ object QingdanViewSettings {
     fun updateTagLogic(value: String) {
         tagLogic = value
         prefs().edit { putString("qingdan_tag_logic", value) }
+    }
+
+    // ── 已完成区展开态（0.8.x 派活清单 §三）────────────────────────
+    // 默认**收起**成一行「已完成 · 数量」+ 展开入口，点展开才渲染列表；
+    // 展开状态**持久化**（下次进还是展开的）。
+
+    /** 已完成区是否展开（默认 false = 收起）。 */
+    var doneExpanded by mutableStateOf(false)
+        private set
+
+    fun loadDoneExpanded() {
+        doneExpanded = prefs().getBoolean("qingdan_done_expanded", false)
+    }
+
+    fun toggleDoneExpanded() {
+        doneExpanded = !doneExpanded
+        prefs().edit { putBoolean("qingdan_done_expanded", doneExpanded) }
     }
 }

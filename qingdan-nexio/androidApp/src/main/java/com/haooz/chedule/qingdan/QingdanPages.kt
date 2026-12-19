@@ -296,6 +296,9 @@ fun TaskRow(
                     fontWeight = FontWeight.Medium,
                     color = if (task.done) scheme.onSurfaceVariantSummary else scheme.onSurface,
                     textDecoration = if (task.done) TextDecoration.LineThrough else TextDecoration.None,
+                    // 规格：标题一行省略（卡片等高）
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
                 val meta = buildList {
                     // 时间段（0.5.1）：跨天整段一条；同日日期照旧 + 时刻换区间
@@ -320,6 +323,8 @@ fun TaskRow(
                             }
                         }
                     }
+                    // 类型（作业/备忘录…）并入副标题（规格：与日期时间同一行）
+                    QdLinkType.label(task.linkType)?.let { add(it) }
                     list?.let { add(it.name) }
                     if (task.repeatRule.isNotEmpty()) add(
                         // 0.4.4：短文案统一走 QdRepeat（农历/艾宾浩斯/自定义可回显）
@@ -353,7 +358,14 @@ fun TaskRow(
                                     .background((courseColor ?: scheme.primary).copy(alpha = 0.20f))
                                     .padding(horizontal = 7.dp, vertical = 2.dp),
                             ) {
-                                Text(courseName, fontSize = 11.sp, color = scheme.onSurface)
+                                Text(
+                                    courseName,
+                                    fontSize = 11.sp,
+                                    color = scheme.onSurface,
+                                    // 规格：标签单行不换行、超长省略
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
                             }
                         }
                         tags.forEach { tag ->
@@ -579,6 +591,9 @@ private fun MinimalTaskRow(
                     } else {
                         TextDecoration.None
                     },
+                    // 规格：标题一行省略（卡片等高）
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
             }
             val meta = buildList {
@@ -604,6 +619,7 @@ private fun MinimalTaskRow(
                         }
                     }
                 }
+                QdLinkType.label(task.linkType)?.let { add(it) }
                 if (task.repeatRule.isNotEmpty()) add(QdRepeat.shortLabel(task.repeatRule))
                 if (task.subtasks.isNotEmpty()) {
                     add("检查事项 ${task.subtasks.count { it.done }}/${task.subtasks.size}")
@@ -633,7 +649,13 @@ private fun MinimalTaskRow(
                                     .background(courseColor ?: pal.ink2),
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text(courseName, fontSize = 11.sp, color = pal.ink2)
+                            Text(
+                                courseName,
+                                fontSize = 11.sp,
+                                color = pal.ink2,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
                         }
                     }
                     tags.take(2).forEach { tag ->
@@ -887,8 +909,22 @@ fun TasksPage(
             }
             .let { base -> if (todayOnly) base.filter { it.dueDate == today } else base }
     }
-    val active = remember(visible) { visible.filter { !it.done } }
-    val done = remember(visible) { visible.filter { it.done } }
+    // 刚勾完、还在原地停留（约 2 秒）再滑入已完成的 task id（0.8.x 规格 §三）。
+    // 期间任务仍显示在「未完成」区（done 已落库，但显示按停留态算），可点回。
+    var doneStaying by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val doneStayScope = rememberCoroutineScope()
+
+    /** 标记「刚勾完，原地停留 2 秒」（点回即取消停留）。 */
+    fun stayDoneThenMove(task: QdTask) {
+        doneStaying = doneStaying + task.id
+        doneStayScope.launch {
+            kotlinx.coroutines.delay(2000)
+            doneStaying = doneStaying - task.id
+        }
+    }
+
+    val active = remember(visible, doneStaying) { visible.filter { !it.done || it.id in doneStaying } }
+    val done = remember(visible, doneStaying) { visible.filter { it.done && it.id !in doneStaying } }
 
     // ── 子任务嵌套（0.3.6）──
     // 嵌套只发生在清单类视图（全部任务 / 单个清单 / 收集箱）：子任务挂在父
@@ -903,6 +939,8 @@ fun TasksPage(
             task.id to (kids.count { it.done } to kids.size)
         }
     }
+    /** 是否收集箱视图（0.8.x：全应用约定「清单首项 = 收集箱」）。收集箱视图内不显示「收集箱」字样。 */
+    val isInboxView = listFilter != null && lists.firstOrNull()?.id == listFilter
     val nestedMode = !todayOnly && !QdTimeView.isView(listFilter)
     // 展开状态只记会话内（按 task id，不落库）；重组/切视图不丢，切页签重建才清。
     var expandedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -1523,10 +1561,11 @@ fun TasksPage(
                 itemsIndexed(searchResults, key = { _, task -> "search-${task.id}" }) { _, task ->
                     SwipeTaskRow(
                         task = task,
-                        list = listById[task.listId],
+                        // 收集箱视图内不显示清单名（规格）；其余视图仍显示
+                        list = if (isInboxView) null else listById[task.listId],
                         tags = task.tagIds.mapNotNull { tagById[it] },
                         courseName = task.courseId?.let { courseById[it]?.name }?.let { name ->
-                            qdCourseChipLabel(name, task.linkType, task.sessions)
+                            qdCourseShortLabel(name)
                         },
                         courseColor = task.courseId?.let { courseById[it]?.let { c -> Color(c.colorRes.toInt()) } },
                         isOpen = openSwipeId == task.id,
@@ -1540,6 +1579,9 @@ fun TasksPage(
                                 openSwipeId = null
                             } else {
                                 repo.setTaskDone(task, !task.done)
+                                // 刚勾完成 → 原地停留 2 秒再进已完成区
+                                if (!task.done) stayDoneThenMove(task)
+                                else doneStaying = doneStaying - task.id
                             }
                         },
                         onClick = {
@@ -1606,6 +1648,29 @@ fun TasksPage(
                 }
             }
             sections.forEach { section ->
+                // ── 已完成区默认收起（0.8.x 派活清单 §三）───────────────
+                // 默认只显示一行「已完成 · 数量」+ 展开入口，点展开才渲染列表；
+                // 展开状态持久化（QingdanViewSettings.doneExpanded）。
+                if (section.key == "done" && !QingdanViewSettings.doneExpanded) {
+                    item(key = "header-done-collapsed") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { QingdanViewSettings.toggleDoneExpanded() }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            GroupHeader("已完成 · ${section.tasks.size}")
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "展开",
+                                fontSize = 12.sp,
+                                color = NexioTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                    return@forEach
+                }
                 item(key = "header-${section.key}") {
                     // 分组标题同步位移（0.4.7 追加，真机反馈）：0.4.6 只给
                     // 任务行条目根挂了 animateItem，标题是独立 item 没挂——
@@ -1629,6 +1694,19 @@ fun TasksPage(
                         },
                     ) {
                         GroupHeader("${section.title} · ${section.tasks.size}")
+                    }
+                }
+                // 展开态：标题行给「收起」入口
+                if (section.key == "done") {
+                    item(key = "header-done-collapse") {
+                        Text(
+                            text = "收起",
+                            fontSize = 12.sp,
+                            color = NexioTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clickable { QingdanViewSettings.toggleDoneExpanded() }
+                                .padding(vertical = 4.dp),
+                        )
                     }
                 }
                 // 拖动进行中，本组按会话快照渲染（0.3.6 嵌套模式下快照已剔除
@@ -1737,10 +1815,11 @@ fun TasksPage(
                     ) {
                     SwipeTaskRow(
                         task = task,
-                        list = listById[task.listId],
+                        // 收集箱视图内不显示清单名（规格）；其余视图仍显示
+                        list = if (isInboxView) null else listById[task.listId],
                         tags = task.tagIds.mapNotNull { tagById[it] },
                         courseName = task.courseId?.let { courseById[it]?.name }?.let { name ->
-                            qdCourseChipLabel(name, task.linkType, task.sessions)
+                            qdCourseShortLabel(name)
                         },
                         courseColor = task.courseId?.let { courseById[it]?.let { c -> Color(c.colorRes.toInt()) } },
                         isOpen = openSwipeId == task.id,
@@ -1754,6 +1833,9 @@ fun TasksPage(
                                 openSwipeId = null
                             } else {
                                 repo.setTaskDone(task, !task.done)
+                                // 刚勾完成 → 原地停留 2 秒再进已完成区
+                                if (!task.done) stayDoneThenMove(task)
+                                else doneStaying = doneStaying - task.id
                             }
                         },
                         onClick = {
@@ -1921,12 +2003,12 @@ fun TasksPage(
                 ) {
                     TaskRow(
                         task = dragTask,
-                        list = listById[dragTask.listId],
+                        list = if (isInboxView) null else listById[dragTask.listId],
                         tags = dragTask.tagIds.mapNotNull { tagById[it] },
                         onToggleDone = {},
                         onClick = {},
                         courseName = dragTask.courseId?.let { courseById[it]?.name }?.let { name ->
-                            qdCourseChipLabel(name, dragTask.linkType, dragTask.sessions)
+                            qdCourseShortLabel(name)
                         },
                         courseColor = dragTask.courseId?.let { courseById[it]?.let { c -> Color(c.colorRes.toInt()) } },
                         childDone = childCounts[dragTask.id]?.first ?: 0,
