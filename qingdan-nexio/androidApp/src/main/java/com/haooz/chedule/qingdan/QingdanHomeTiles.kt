@@ -1,0 +1,210 @@
+// Copyright (C) 2026 Haooz · AGPL-3.0-only
+
+package com.haooz.chedule.qingdan
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.chedule.ui.components.text.material.Text
+import java.time.LocalDate
+
+/**
+ * 首页 2×2 数据瓷砖（0.8.x 派活清单 §四 首页）。
+ *
+ * 规格：洗澡、学业、快递、最近考试四块进 2 乘 2 网格（原来三张灰卡改成瓷砖）：
+ * - 洗澡：主数字是**余额**；
+ * - 学业：主数字是 **GPA**；
+ * - 快递：**件数与驿站**；
+ * - 最近考试：**倒计时天数与课程日期**；
+ * - 习惯打卡：**无习惯时不显示**，有习惯时以今日进度环瓷砖加入网格；
+ * - 点瓷砖直达对应功能。
+ */
+@Composable
+fun HomeTileGrid(
+    showerBalance: String?,
+    gpa: String?,
+    pickupCount: Int,
+    pickupStation: String,
+    examDays: Int?,
+    examCourse: String,
+    examDate: String,
+    habitTotal: Int,
+    habitDone: Int,
+    onShower: () -> Unit,
+    onAcademic: () -> Unit,
+    onExpress: () -> Unit,
+    onExam: () -> Unit,
+    onHabits: (() -> Unit)?,
+) {
+    val tiles = buildList {
+        // 洗澡（余额）
+        add(TileData(
+            title = "洗澡",
+            value = showerBalance ?: "—",
+            caption = if (showerBalance != null) "余额" else "未登录",
+            onClick = onShower,
+        ))
+        // 学业（GPA）
+        add(TileData(
+            title = "学业",
+            value = gpa ?: "—",
+            caption = if (gpa != null) "GPA" else "未同步",
+            onClick = onAcademic,
+        ))
+        // 快递（件数 + 驿站）
+        add(TileData(
+            title = "待取快递",
+            value = pickupCount.toString(),
+            caption = if (pickupCount > 0) pickupStation.ifBlank { "件待取" } else "没有待取",
+            onClick = onExpress,
+        ))
+        // 最近考试（倒计时 + 课程日期）
+        add(TileData(
+            title = "最近考试",
+            value = when (examDays) {
+                null -> "—"
+                0 -> "今天"
+                else -> "${examDays}天"
+            },
+            caption = if (examCourse.isNotBlank()) "$examCourse · $examDate" else examDate,
+            onClick = onExam,
+        ))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        tiles.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { tile ->
+                    HomeTile(tile, Modifier.weight(1f))
+                }
+                // 奇数个补一个占位，保证两列等宽
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        // 习惯打卡：无习惯时不显示（规格）；有则进网格（今日进度环）
+        if (habitTotal > 0 && onHabits != null) {
+            HomeTile(
+                TileData(
+                    title = "习惯打卡",
+                    value = "$habitDone/$habitTotal",
+                    caption = "今日完成",
+                    onClick = onHabits,
+                ),
+                Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+private data class TileData(
+    val title: String,
+    val value: String,
+    val caption: String,
+    val onClick: () -> Unit,
+)
+
+@Composable
+private fun HomeTile(tile: TileData, modifier: Modifier = Modifier) {
+    val scheme = NexioTheme.colorScheme
+    Column(
+        modifier
+            // 方形视觉：保持等高（2 乘 2）
+            .aspectRatio(1.55f)
+            .clip(RoundedCornerShape(16.dp))
+            .background(scheme.surfaceContainerHigh)
+            .clickable { tile.onClick() }
+            .padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            tile.title,
+            fontSize = 11.5.sp,
+            color = scheme.onSurfaceVariantSummary,
+            maxLines = 1,
+        )
+        Column {
+            Text(
+                tile.value,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                tile.caption,
+                fontSize = 11.sp,
+                color = scheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** 首页瓷砖的数据读取（读本机缓存，不发网络）。 */
+@Composable
+fun rememberHomeTileData(exams: List<QdExam>, today: LocalDate): HomeTileData {
+    val context = LocalContext.current
+    return remember(exams, today) {
+        val shower = runCatching {
+            com.haooz.chedule.shower.ShowerStore(context).cachedBalance()?.amount
+        }.getOrNull()
+        val gpa = runCatching {
+            EduGradeRepo.snapshots(context).sortedByDescending { it.fetchedAt }
+                .firstOrNull()?.weightedGpa?.let { "%.2f".format(it) }
+        }.getOrNull()
+        val (pickupCount, station) = runCatching {
+            val repo = com.haooz.chedule.express.ExpressRepository(context)
+            val pending = repo.pending().size
+            val platformWaiting = repo.parcels(
+                com.haooz.chedule.express.ExpressParcelStatus.WAIT_PICKUP,
+            ).size
+            val total = pending + platformWaiting
+            val st = repo.pending().firstOrNull()?.station.orEmpty()
+            total to st
+        }.getOrDefault(0 to "")
+        val next = exams.filter { it.daysLeft(today) >= 0 }.minByOrNull { it.date }
+        HomeTileData(
+            showerBalance = shower,
+            gpa = gpa,
+            pickupCount = pickupCount,
+            pickupStation = station,
+            examDays = next?.daysLeft(today),
+            examCourse = next?.course.orEmpty(),
+            examDate = next?.date?.toString().orEmpty(),
+        )
+    }
+}
+
+/** 首页瓷砖的数据快照。 */
+data class HomeTileData(
+    val showerBalance: String?,
+    val gpa: String?,
+    val pickupCount: Int,
+    val pickupStation: String,
+    val examDays: Int?,
+    val examCourse: String,
+    val examDate: String,
+)

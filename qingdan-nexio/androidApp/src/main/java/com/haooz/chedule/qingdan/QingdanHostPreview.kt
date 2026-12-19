@@ -83,6 +83,14 @@ fun QingdanHostDayTasks(
         baseOrder
     }
 
+    // 2×2 数据瓷砖（0.8.x 规格 §四 首页下半部分）：
+    // 洗澡 / 学业 / 待取快递 / 最近考试 四块进网格；习惯打卡有习惯时也进网格。
+    val tileData = rememberHomeTileData(exams, date)
+    val router = LocalAppRouter.current
+    // 网格在「第一个瓷砖类卡片」的位置渲染一次（跟着 order 走）
+    val tileIds = setOf("shower", "academic", "exams", "habits")
+    val firstTileIndex = order.indexOfFirst { it in tileIds }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         order.forEach { id ->
             when (id) {
@@ -104,17 +112,33 @@ fun QingdanHostDayTasks(
                         editorOpen = true
                     },
                 )
-                "habits" -> HomeCard("习惯打卡") { HomeHabitsRow(habits, checkins) }
                 "countdowns" -> HomeCard("倒数纪念日") { HomeCountdownsRow(countdowns) }
                 "focus" -> HomeCard("今日专注") { HomeFocusRow(focusSessions) }
-                "shower" -> HomeCard("洗澡", onClick = { openMainExtra(context, "extra_open_shower") }) {
-                    HomeShowerRow()
-                }
-                "exams" -> HomeCard("最近考试", onClick = { openMainExtra(context, "qingdan_open_exam") }) {
-                    HomeExamsRow(exams)
-                }
-                "academic" -> HomeCard("学业管理", onClick = { openMainExtra(context, "extra_open_academic") }) {
-                    HomeAcademicRow()
+                else -> if (id in tileIds) {
+                    // 四个瓷砖类卡片合并成一格网，只在第一个瓷砖位置渲染一次
+                    if (order.indexOf(id) == firstTileIndex) {
+                        val todayEpoch = date.toEpochDay()
+                        val habitDone = habits.count { (it.id to todayEpoch) in checkins }
+                        HomeTileGrid(
+                            showerBalance = tileData.showerBalance,
+                            gpa = tileData.gpa,
+                            pickupCount = tileData.pickupCount,
+                            pickupStation = tileData.pickupStation,
+                            examDays = tileData.examDays,
+                            examCourse = tileData.examCourse,
+                            examDate = tileData.examDate,
+                            habitTotal = habits.size,
+                            habitDone = habitDone,
+                            onShower = { openMainExtra(context, "extra_open_shower") },
+                            onAcademic = { openMainExtra(context, "extra_open_academic") },
+                            onExam = { openMainExtra(context, "qingdan_open_exam") },
+                            onExpress = { router.navigate(AppRoute.Express) },
+                            // 有习惯才有这一格（无习惯时不显示，规格）；点了去习惯页
+                            onHabits = if (habits.isNotEmpty()) {
+                                { router.navigate(AppRoute.QingdanHabits) }
+                            } else null,
+                        )
+                    }
                 }
             }
         }
