@@ -58,6 +58,7 @@ fun QingdanHostDayTasks(
     val checkins by repo.habitCheckins.collectAsState()
     val countdowns by repo.countdowns.collectAsState()
     val focusSessions by repo.focusSessions.collectAsState()
+    val exams by repo.exams.collectAsState()
     val listById = remember(lists) { lists.associateBy { it.id } }
     val tagById = remember(tags) { tags.associateBy { it.id } }
     val coursesById = remember(courses) { courses.associateBy { it.id } }
@@ -71,7 +72,16 @@ fun QingdanHostDayTasks(
     QdHomeCards.revision.value
 
     val enabled = QdHomeCards.enabled()
-    val order = QdHomeCards.order().filter { it in enabled }
+    val baseOrder = QdHomeCards.order().filter { it in enabled }
+    // 考试周自动置顶（规格 §四 第 6 条）：最近 7 天内有考试 → 「最近考试」卡排到最前
+    val inExamWeek = remember(exams, date) {
+        exams.any { it.daysLeft(date) in 0..7 }
+    }
+    val order = if (inExamWeek) {
+        baseOrder.sortedBy { if (it == "exams") 0 else 1 }
+    } else {
+        baseOrder
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         order.forEach { id ->
@@ -99,6 +109,9 @@ fun QingdanHostDayTasks(
                 "focus" -> HomeCard("今日专注") { HomeFocusRow(focusSessions) }
                 "shower" -> HomeCard("洗澡", onClick = { openMainExtra(context, "extra_open_shower") }) {
                     HomeShowerRow()
+                }
+                "exams" -> HomeCard("最近考试", onClick = { openMainExtra(context, "qingdan_open_exam") }) {
+                    HomeExamsRow(exams)
                 }
                 "academic" -> HomeCard("学业管理", onClick = { openMainExtra(context, "extra_open_academic") }) {
                     HomeAcademicRow()
@@ -234,6 +247,44 @@ private fun HomeShowerRow() {
         }.getOrDefault("点开查看")
     }
     Text(status, fontSize = 12.5.sp, color = scheme.onSurfaceVariantSummary)
+}
+
+/**
+ * 最近考试卡（规格 §四 第 6 条）：显示**最近一门考试的倒计时天数与课程日期**。
+ * 没有未考考试时给一行引导；考试周由外层把这张卡排到最前。
+ */
+@Composable
+private fun HomeExamsRow(exams: List<QdExam>) {
+    val scheme = NexioTheme.colorScheme
+    val today = LocalDate.now()
+    val upcoming = exams
+        .filter { it.daysLeft(today) >= 0 }
+        .sortedBy { it.date }
+    val next = upcoming.firstOrNull()
+    if (next == null) {
+        Text(
+            "还没有考试 · 点开添加",
+            fontSize = 12.5.sp,
+            color = scheme.onSurfaceVariantSummary,
+        )
+    } else {
+        val days = next.daysLeft(today)
+        Text(
+            text = when {
+                days == 0 -> "今天 · ${next.course}"
+                else -> "${days} 天后 · ${next.course}"
+            },
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (days in 0..7) scheme.error else scheme.onSurface,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = next.date.toString() + if (next.startTime.isNotBlank()) " ${next.startTime}" else "",
+            fontSize = 12.sp,
+            color = scheme.onSurfaceVariantSummary,
+        )
+    }
 }
 
 @Composable

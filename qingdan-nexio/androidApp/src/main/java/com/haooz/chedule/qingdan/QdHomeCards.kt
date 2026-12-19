@@ -25,6 +25,7 @@ object QdHomeCards {
         Card("focus", "今日专注", "今天的专注时长"),
         Card("shower", "洗澡", "趣智校园余额/用水状态，点进洗澡"),
         Card("academic", "学业管理", "GPA/学分进度，点进学业分析"),
+        Card("exams", "最近考试", "下一场考试的倒计时，考试周置顶"),
     )
 
     private val ids = ALL.map { it.id }
