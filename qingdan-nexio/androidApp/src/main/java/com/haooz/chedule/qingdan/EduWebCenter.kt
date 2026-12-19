@@ -1147,3 +1147,24 @@ private object EduRowCache {
             if (rows.isEmpty()) null else rows to root.optLong("fetched_at")
         }.getOrNull()
 }
+
+/**
+ * 教务缓存里的考试行（0.8.x 派活清单 §四）：给考试页「从教务同步」用。
+ *
+ * 只读缓存文件、不重新抓网——教务页那边点「读取考试信息」后留下的就是这份。
+ * 返回 (title, primary, secondary) 三元组（只读所需字段）。
+ */
+fun eduCachedExamRows(context: android.content.Context): List<Triple<String, String, String>> {
+    val cached = eduPrivateRowCacheLoad(context, EduWebModule.EXAMS) ?: return emptyList()
+    return cached.first
+}
+
+/** 供同包函数读私有缓存（[EduRowCache] 是 private，这里包一层）。 */
+private fun eduPrivateRowCacheLoad(
+    context: android.content.Context,
+    module: EduWebModule,
+): Pair<List<Triple<String, String, String>>, Long>? =
+    runCatching {
+        val cached = EduRowCache.load(context, module) ?: return@runCatching null
+        cached.first.map { Triple(it.title, it.primary, it.secondary) } to cached.second
+    }.getOrNull()

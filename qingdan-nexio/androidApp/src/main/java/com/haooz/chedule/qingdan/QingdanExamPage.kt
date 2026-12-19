@@ -62,6 +62,10 @@ fun QingdanExamPage(onBack: () -> Unit) {
     val today = remember { LocalDate.now() }
     var showAdd by remember { mutableStateOf(false) }
     var showAi by remember { mutableStateOf(false) }
+    // 教务同步的「合并确认」（规格 §四 第 5 条：同名同日期提示合并、不出两条）
+    var mergeConflicts by remember { mutableStateOf<List<ExamEduMerge.Conflict>>(emptyList()) }
+    // 同步结果提示（一行小字，读不到缓存/全部跳过时也要有反馈）
+    var syncHint by remember { mutableStateOf<String?>(null) }
 
     // 进考试页时按当前考试集重排提醒（考试被增删改后闹钟跟着变）
     LaunchedEffect(exams) {
@@ -81,6 +85,39 @@ fun QingdanExamPage(onBack: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ExamActionPill("手动添加", primary = true) { showAdd = true }
                 ExamActionPill("AI 添加", primary = false) { showAi = true }
+                ExamActionPill("从教务同步", primary = false) {
+                    // 只读教务页留下的缓存，不重新抓网
+                    val candidates = eduCachedExamRows(context).mapNotNull { (t, p, sec) ->
+                        ExamEduParse.parse(t, p, sec)
+                    }
+                    if (candidates.isEmpty()) {
+                        syncHint = "没读到教务考试缓存，请先到「考试信息」页点「读取考试信息」"
+                        return@ExamActionPill
+                    }
+                    val result = ExamEduMerge.classify(candidates, exams)
+                    mergeConflicts = result.conflicts
+                    // 新增的直接落库（来源 edu）
+                    result.fresh.forEach { c ->
+                        repo.addExam(
+                            c.course, c.date, c.startTime, c.endTime,
+                            c.location, c.seat, "", QdExamSource.EDU,
+                        )
+                    }
+                    syncHint = buildString {
+                        append("新增 ${result.fresh.size} 条")
+                        if (result.conflicts.isNotEmpty()) {
+                            append("，${result.conflicts.size} 条同名待合并")
+                        }
+                    }
+                }
+            }
+
+            syncHint?.let { hint ->
+                Text(
+                    text = hint,
+                    fontSize = 12.sp,
+                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             // ── 考试列表 ────────────────────────────────────────────
@@ -172,6 +209,28 @@ fun QingdanExamPage(onBack: () -> Unit) {
             },
         )
     }
+    if (mergeConflicts.isNotEmpty()) {
+        ExamMergeDialog(
+            conflicts = mergeConflicts,
+            onDismiss = { mergeConflicts = emptyList() },
+            onMerge = { conflict ->
+                val c = conflict.candidate
+                repo.updateExam(
+                    conflict.existing.copy(
+                        startTime = c.startTime.ifBlank { conflict.existing.startTime },
+                        endTime = c.endTime.ifBlank { conflict.existing.endTime },
+                        location = c.location.ifBlank { conflict.existing.location },
+                        seat = c.seat.ifBlank { conflict.existing.seat },
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                )
+                mergeConflicts = mergeConflicts.filter { it.existing.id != conflict.existing.id }
+            },
+            onSkip = { conflict ->
+                mergeConflicts = mergeConflicts.filter { it.existing.id != conflict.existing.id }
+            },
+        )
+    }
     if (showAi) {
         ExamAiImportDialog(
             onDismiss = { showAi = false },
@@ -190,6 +249,68 @@ fun QingdanExamPage(onBack: () -> Unit) {
                 showAi = false
             },
         )
+    }
+}
+
+/**
+ * 教务同步合并确认（规格 §四 第 5 条）：同名同日期的考试逐条问「合并」还是「跳过」。
+ *
+ * 合并 = 用教务的值覆盖时间/地点/座位（空值不覆盖），**来源保持原样**（用户可能手动改过）。
+ */
+@Composable
+private fun ExamMergeDialog(
+    conflicts: List<ExamEduMerge.Conflict>,
+    onDismiss: () -> Unit,
+    onMerge: (ExamEduMerge.Conflict) -> Unit,
+    onSkip: (ExamEduMerge.Conflict) -> Unit,
+) {
+    val scheme = NexioTheme.colorScheme
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .clip(RoundedCornerShape(18.dp))
+                .background(scheme.surface)
+                .padding(20.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                "教务同步到 ${conflicts.size} 条同名考试",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface,
+            )
+            Text(
+                "库里已有同名同日期的考试，不会重复添加——勾选要合并的条目即可用教务时间/地点覆盖。",
+                fontSize = 12.sp,
+                color = scheme.onSurfaceVariant,
+            )
+            conflicts.forEach { conflict ->
+                val c = conflict.candidate
+                Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(c.course, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = scheme.onSurface)
+                        Text(
+                            "教务：${c.date} ${c.startTime}${if (c.endTime.isNotBlank()) "-${c.endTime}" else ""}" +
+                                if (c.location.isNotBlank()) " · ${c.location}" else "",
+                            fontSize = 12.sp,
+                            color = scheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "库里：${conflict.existing.startTime.ifBlank { "—" }}" +
+                                if (conflict.existing.location.isNotBlank()) " · ${conflict.existing.location}" else "",
+                            fontSize = 12.sp,
+                            color = scheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ExamActionPill("合并", primary = true) { onMerge(conflict) }
+                            ExamActionPill("跳过", primary = false) { onSkip(conflict) }
+                        }
+                    }
+                }
+            }
+            ExamActionPill("全部关闭", primary = false) { onDismiss() }
+        }
     }
 }
 
