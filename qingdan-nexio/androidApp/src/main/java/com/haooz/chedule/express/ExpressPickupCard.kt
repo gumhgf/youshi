@@ -147,24 +147,31 @@ fun ExpressPickupCard(
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                 )
                 Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // 用库里的文字按钮：11sp 小字 + 紧凑内边距，与卡片右侧对齐
+                    com.haooz.nexioui.button.FlatTextButton(
                         text = "已取",
-                        fontSize = 11.sp,
-                        color = scheme.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { onMarkPicked() }
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        onClick = onMarkPicked,
+                        minWidth = 0.dp,
+                        minHeight = 0.dp,
+                        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 3.dp),
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        textColor = scheme.primary,
                     )
-                    Text(
+                    com.haooz.nexioui.button.FlatTextButton(
                         text = "删除",
-                        fontSize = 11.sp,
-                        color = scheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { onDelete() }
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        onClick = onDelete,
+                        minWidth = 0.dp,
+                        minHeight = 0.dp,
+                        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 3.dp),
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        textColor = scheme.onSurfaceVariant,
                     )
                 }
             }

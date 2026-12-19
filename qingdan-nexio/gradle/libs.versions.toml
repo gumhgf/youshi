@@ -42,6 +42,9 @@ compottie = "2.3.3"
 # 序列化 / 网络
 gson = "2.11.0"                       # Gson JSON 序列化
 okhttp = "4.12.0"                     # OkHttp HTTP 客户端（版本硬编码于 libraries 段）
+# ZXing：只用于**生成**拼多多登录二维码（QR 编码器自己写不对，别硬撑）。
+# 不做扫码识别——扫设备二维码的功能已砍（蓝牙扫描足够），不需要 camera 部分。
+zxing = "3.5.3"                       # ZXing 条码/二维码编解码
 
 # Shizuku
 shizuku = "13.1.5"                    # Shizuku 免 Root 高权限框架
@@ -69,6 +72,7 @@ miuix-blur = { group = "top.yukonga.miuix.kmp", name = "miuix-blur-android", ver
 # ===== 序列化 / 网络 =====
 gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }                                     # JSON 序列化
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version = "4.12.0" }                                  # HTTP 客户端
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }                                  # 二维码生成
 
 # ===== 数据库（:core 实体表）=====
 sqldelight-runtime = { module = "app.cash.sqldelight:runtime", version.ref = "sqldelight" }

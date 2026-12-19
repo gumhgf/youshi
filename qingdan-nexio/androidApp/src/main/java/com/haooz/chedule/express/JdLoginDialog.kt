@@ -173,6 +173,7 @@ fun JdLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: () 
             initialUrl = url,
             title = "京东 · 安全验证",
             injectOnFinished = JD_WX_INJECT,
+            mobileChromeMask = true,
             onClose = { captchaUrl = null },
             onJsMessage = { json ->
                 val o = runCatching { JSONObject(json) }.getOrNull()

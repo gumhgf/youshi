@@ -167,10 +167,16 @@ fun ExpressParcelPage(
                             lineHeight = 17.sp,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            ExpressActionPill("开启", filled = true) {
-                                permissionLauncher.launch(Manifest.permission.READ_SMS)
-                            }
-                            ExpressActionPill("手动添加", filled = false) { showAdd = true }
+                            com.haooz.nexioui.button.Button(
+                                onClick = { permissionLauncher.launch(Manifest.permission.READ_SMS) },
+                                minHeight = 0.dp,
+                                insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                colors = com.haooz.nexioui.button.ButtonDefaults.buttonColorsPrimary(),
+                            ) { Text("开启", fontSize = 13.sp) }
+                            com.haooz.nexioui.button.FlatTextButton(
+                                text = "手动添加",
+                                onClick = { showAdd = true },
+                            )
                         }
                     }
                 }
@@ -180,7 +186,7 @@ fun ExpressParcelPage(
             SegmentedControl(
                 options = listOf(
                     "待取 ${pending.size}",
-                    "运输中 0",
+                    "运输中 ${ctrl.parcels.count { it.status == ExpressParcelStatus.IN_TRANSIT }}",
                     "已签收 ${picked.size}",
                 ),
                 selectedIndex = segment,
@@ -321,31 +327,11 @@ fun ExpressParcelPage(
     }
 }
 
-/** 页内小胶囊按钮（醒目主操作 / 次级操作）。 */
-@Composable
-private fun ExpressActionPill(text: String, filled: Boolean, onClick: () -> Unit) {
-    val scheme = NexioTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (filled) scheme.primary else scheme.surface)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            color = if (filled) scheme.onPrimary else scheme.onSurface,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-        )
-    }
-}
 /**
  * 平台包裹卡片（0.8.x）：驿站 + 运单号/取件码 + 状态。
  *
  * 与短信取件码卡刻意区分：平台包裹**不一定有取件码**（在途件没有），
- * 所以右列在有码时显示大字码、无码时显示状态文案。
+ * 所以右列有码时显示大字码、无码时显示状态文案。
  */
 @Composable
 private fun ExpressParcelCard(parcel: ExpressParcel) {

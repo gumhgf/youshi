@@ -209,8 +209,8 @@ class ExpressController(
 
     // ── 拼多多：扫码登录 ────────────────────────────────────────
 
-    /** 拼多多二维码客户端（懒构造）。 */
-    private val pddQr by lazy {
+    /** 拼多多二维码客户端（懒构造，anti-content 依赖隐藏 WebView）。 */
+    val pddQr: com.haooz.chedule.express.platform.pdd.PddQrClient by lazy {
         com.haooz.chedule.express.platform.pdd.PddQrClient(
             com.haooz.chedule.express.platform.pdd.PddAntiContent(context.applicationContext),
         )

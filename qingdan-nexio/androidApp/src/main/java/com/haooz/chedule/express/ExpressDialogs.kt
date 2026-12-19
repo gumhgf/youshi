@@ -144,13 +144,15 @@ fun ExpressAddDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    ExpressPill("取消", filled = false, modifier = Modifier.weight(1f)) { onDismiss() }
-                    ExpressPill(
-                        text = "保存",
-                        filled = true,
+                    com.haooz.nexioui.button.FlatTextButton(text = "取消", onClick = onDismiss, modifier = Modifier.weight(1f))
+                    com.haooz.nexioui.button.Button(
+                        onClick = { onConfirm(code.trim(), carrier.trim(), station.trim(), note.trim()) },
                         enabled = code.isNotBlank(),
                         modifier = Modifier.weight(1f),
-                    ) { onConfirm(code.trim(), carrier.trim(), station.trim(), note.trim()) }
+                        minHeight = 0.dp,
+                        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        colors = com.haooz.nexioui.button.ButtonDefaults.buttonColorsPrimary(),
+                    ) { Text("保存", fontSize = 13.sp) }
                 }
             }
         }
@@ -183,47 +185,16 @@ fun ExpressDeleteDialog(code: String, onDismiss: () -> Unit, onConfirm: () -> Un
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    ExpressPill("取消", filled = false, modifier = Modifier.weight(1f)) { onDismiss() }
-                    ExpressPill("删除", filled = true, modifier = Modifier.weight(1f)) { onConfirm() }
+                    com.haooz.nexioui.button.FlatTextButton(text = "取消", onClick = onDismiss, modifier = Modifier.weight(1f))
+                    com.haooz.nexioui.button.Button(
+                        onClick = onConfirm,
+                        modifier = Modifier.weight(1f),
+                        minHeight = 0.dp,
+                        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        colors = com.haooz.nexioui.button.ButtonDefaults.buttonColorsPrimary(),
+                    ) { Text("删除", fontSize = 13.sp) }
                 }
             }
         }
-    }
-}
-
-/** 胶囊按钮：形态与电费页 AcPill 一致（本模块自用，不跨页耦合）。 */
-@Composable
-private fun ExpressPill(
-    text: String,
-    filled: Boolean,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val scheme = NexioTheme.colorScheme
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(
-                when {
-                    !enabled -> scheme.surfaceContainerHigh
-                    filled -> scheme.primary
-                    else -> scheme.surface
-                },
-            )
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            color = when {
-                !enabled -> scheme.onSurfaceVariant
-                filled -> scheme.onPrimary
-                else -> scheme.onSurface
-            },
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-        )
     }
 }

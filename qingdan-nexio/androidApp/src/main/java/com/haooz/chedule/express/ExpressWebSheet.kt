@@ -58,6 +58,13 @@ fun ExpressWebSheet(
     serveAssets: Boolean = false,
     /** 每次页面加载完成后注入的 JS（京东滑块截 vt 用）。 */
     injectOnFinished: String? = null,
+    /**
+     * 去掉 UA 里的 `; wv` 标记并启用软件渲染。
+     *
+     * 京东 jcap 滑块 / 拼多多验证页会**识别 WebView 后不渲染**（白屏）；
+     * 上游实测的两个 workaround 就是这两条，缺一个都可能白屏。
+     */
+    mobileChromeMask: Boolean = false,
 ) {
     val context = LocalContext.current
     val scheme = NexioTheme.colorScheme
@@ -76,6 +83,14 @@ fun ExpressWebSheet(
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            if (mobileChromeMask) {
+                // 去 "; wv" 标记，伪装成移动端 Chrome（风控页据此决定是否渲染）
+                settings.userAgentString = settings.userAgentString.replace("; wv", "")
+                settings.mediaPlaybackRequiresUserGesture = false
+                // 软件渲染：嵌在 Compose Dialog 里的 WebView 硬件合成可能不出帧
+                setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
+                android.webkit.WebView.setWebContentsDebuggingEnabled(true)
+            }
             if (onJsMessage != null) {
                 addJavascriptInterface(
                     object {

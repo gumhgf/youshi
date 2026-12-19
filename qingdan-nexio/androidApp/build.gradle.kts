@@ -136,6 +136,9 @@ dependencies {
 
     implementation(libs.okhttp)
 
+    // 拼多多登录二维码生成（只生成，不做扫码识别）
+    implementation(libs.zxing.core)
+
     // Layout Inspector
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
