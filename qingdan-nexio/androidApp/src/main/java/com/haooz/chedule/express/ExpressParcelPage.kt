@@ -37,6 +37,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Ok
+import com.haooz.nexioui.icon.extended.Copy
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.softglass.backdrop.GlassBackdrop
@@ -216,7 +219,11 @@ fun ExpressParcelPage(
                             description = "登录平台后，在途包裹会显示在这里。",
                         )
                     } else {
-                        PlatformParcelGroup(platformInTransit)
+                        PlatformParcelGroup(
+                            platformInTransit,
+                            onMarkPicked = { ctrl.markParcelPicked(it) },
+                            onCopy = { toast = "已复制 $it" },
+                        )
                     }
                 }
                 else -> {
@@ -224,7 +231,11 @@ fun ExpressParcelPage(
                         EmptyState(title = "还没有已取记录")
                     } else {
                         if (platformPicked.isNotEmpty()) {
-                            PlatformParcelGroup(platformPicked)
+                            PlatformParcelGroup(
+                                platformPicked,
+                                onMarkPicked = { ctrl.markParcelPicked(it) },
+                                onCopy = { toast = "已复制 $it" },
+                            )
                         }
                         picked.forEach { p ->
                             ExpressPickupCard(
@@ -307,7 +318,11 @@ private fun ExpressParcelWaiting(
     onDelete: (ExpressPickup) -> Unit,
 ) {
     if (platformWaiting.isNotEmpty()) {
-        PlatformParcelGroup(platformWaiting)
+        PlatformParcelGroup(
+            platformWaiting,
+            onMarkPicked = { ctrl.markParcelPicked(it) },
+            onCopy = onCopy,
+        )
     }
     // 平台报错（一行小字，不占整卡）
     ctrl.parcelsErrors.takeIf { it.isNotEmpty() }?.let { errs ->
@@ -343,11 +358,34 @@ private fun ExpressParcelWaiting(
  * 平台包裹按**驿站分组**显示：驿站名小字在左，取件码超大等宽字体在右。
  */
 @Composable
-private fun PlatformParcelGroup(parcels: List<ExpressParcel>) {
+private fun PlatformParcelGroup(
+    parcels: List<ExpressParcel>,
+    onMarkPicked: ((ExpressParcel) -> Unit)? = null,
+    onCopy: (String) -> Unit = {},
+) {
     val scheme = NexioTheme.colorScheme
     parcels.groupBy { it.station.ifBlank { it.platform } }.forEach { (station, items) ->
         com.haooz.nexioui.smalltitle.SmallTitle(station)
         items.forEach { p ->
+            // 左滑标记已取 / 右滑复制取件码（与短信取件码卡同一套手势）
+            com.haooz.chedule.ui.components.SwipeActionRow(
+                key = p.dedupeKey,
+                leftActions = listOf(
+                    com.haooz.chedule.ui.components.SwipeAction(
+                        label = if (p.status == ExpressParcelStatus.PICKED) "撤销" else "已取",
+                        icon = com.haooz.nexioui.icon.NexioIcons.Ok,
+                        color = androidx.compose.ui.graphics.Color(0xFF3E9B4F),
+                        onClick = { onMarkPicked?.invoke(p) },
+                    ),
+                ),
+                rightActions = listOf(
+                    com.haooz.chedule.ui.components.SwipeAction(
+                        label = "复制",
+                        icon = com.haooz.nexioui.icon.NexioIcons.Copy,
+                        onClick = { p.pickupCode?.let(onCopy) },
+                    ),
+                ),
+            ) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 insideMargin = PaddingValues(0.dp),
@@ -396,6 +434,7 @@ private fun PlatformParcelGroup(parcels: List<ExpressParcel>) {
                     }
                 }
             }
+            } // SwipeActionRow
             Spacer(Modifier.height(8.dp))
         }
     }

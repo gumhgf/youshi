@@ -29,6 +29,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Ok
+import com.haooz.nexioui.icon.extended.Copy
 import com.haooz.nexioui.icon.MinimalIcons
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.chedule.ui.components.text.miuix.Text
@@ -51,6 +54,29 @@ fun ExpressPickupCard(
     val scheme = NexioTheme.colorScheme
     val clipboard = LocalClipboardManager.current
 
+    // 左滑标记已取 / 右滑复制取件码（复用清单任务行的滑动手势组件）
+    com.haooz.chedule.ui.components.SwipeActionRow(
+        key = pickup.id,
+        leftActions = listOf(
+            com.haooz.chedule.ui.components.SwipeAction(
+                label = if (pickup.picked) "撤销" else "已取",
+                icon = com.haooz.nexioui.icon.NexioIcons.Ok,
+                color = androidx.compose.ui.graphics.Color(0xFF3E9B4F),
+                onClick = onMarkPicked,
+            ),
+        ),
+        rightActions = listOf(
+            com.haooz.chedule.ui.components.SwipeAction(
+                label = "复制",
+                icon = com.haooz.nexioui.icon.NexioIcons.Copy,
+                color = null, // 走主题 primary
+                onClick = {
+                    clipboard.setText(AnnotatedString(pickup.code))
+                    onCopy(pickup.code)
+                },
+            ),
+        ),
+    ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(0.dp),
@@ -174,5 +200,6 @@ fun ExpressPickupCard(
                 }
             }
         }
+    }
     }
 }

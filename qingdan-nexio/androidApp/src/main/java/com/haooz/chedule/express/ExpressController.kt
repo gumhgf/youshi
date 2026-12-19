@@ -288,6 +288,26 @@ class ExpressController(
         }
     }
 
+    /**
+     * 平台包裹标已取 / 撤销（滑动或按钮触发）。
+     *
+     * 只改本地缓存的 status（不改服务端——平台没有"代取"接口），
+     * 下次 refreshParcels 若服务端仍报 WAIT_PICKUP 会覆盖回来（如实：本地标记有有效期）。
+     */
+    fun markParcelPicked(parcel: ExpressParcel) {
+        val next = if (parcel.status == ExpressParcelStatus.PICKED) {
+            ExpressParcelStatus.WAIT_PICKUP
+        } else {
+            ExpressParcelStatus.PICKED
+        }
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                repo.upsertParcel(parcel.copy(status = next, rawUpdatedAt = System.currentTimeMillis()))
+                parcels = repo.parcels()
+            }
+        }
+    }
+
     fun logout(platform: Platform) {
         session.clear(platform)
         codes = codes - platform
