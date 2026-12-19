@@ -124,15 +124,8 @@ fun ExpressMinePage(ctrl: ExpressController, onExit: () -> Unit) {
 @Composable
 private fun ExpressPlatformCard(ctrl: ExpressController, platform: Platform) {
     val scheme = NexioTheme.colorScheme
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var loginFormOpen by remember(platform) { mutableStateOf(false) }
-    var phone by remember(platform) { mutableStateOf("") }
-    var smsCode by remember(platform) { mutableStateOf("") }
-    var busy by remember(platform) { mutableStateOf(false) }
+    var dialogOpen by remember(platform) { mutableStateOf(false) }
     var message by remember(platform) { mutableStateOf<String?>(null) }
-    var smsSent by remember(platform) { mutableStateOf(false) }
-
     val loggedIn = ctrl.isLoggedIn(platform)
 
     Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
@@ -156,7 +149,7 @@ private fun ExpressPlatformCard(ctrl: ExpressController, platform: Platform) {
                     fontSize = 13.sp,
                     color = scheme.error,
                     modifier = Modifier
-                        .clickable(enabled = !busy) {
+                        .clickable {
                             ctrl.logout(platform)
                             message = "已退出"
                         }
@@ -174,83 +167,30 @@ private fun ExpressPlatformCard(ctrl: ExpressController, platform: Platform) {
                     color = scheme.onSurfaceVariant,
                 )
                 Text(
-                    text = if (loginFormOpen) "收起" else "登录",
+                    text = "登录",
                     fontSize = 13.sp,
                     color = scheme.primary,
                     modifier = Modifier
-                        .clickable { loginFormOpen = !loginFormOpen }
+                        .clickable { dialogOpen = true }
                         .padding(vertical = 4.dp),
                 )
-                if (loginFormOpen) {
-                    if (platform == Platform.PDD) {
-                        Text(
-                            text = "拼多多扫码登录需要二维码渲染能力，稍后接入。",
-                            fontSize = 12.sp,
-                            color = scheme.onSurfaceVariant,
-                        )
-                    } else {
-                        com.haooz.nexioui.textfield.TextField(
-                            value = phone,
-                            onValueChange = { v -> phone = v.filter(Char::isDigit).take(11) },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = "手机号",
-                            singleLine = true,
-                        )
-                        com.haooz.nexioui.textfield.TextField(
-                            value = smsCode,
-                            onValueChange = { smsCode = it.take(6) },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = "短信验证码",
-                            singleLine = true,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            com.haooz.nexioui.button.Button(
-                                onClick = {
-                                    busy = true
-                                    message = null
-                                    scope.launch {
-                                        val r = ctrl.sendSmsCode(platform, phone)
-                                        busy = false
-                                        r.onSuccess {
-                                            smsSent = true
-                                            message = "验证码已发送"
-                                        }.onFailure { message = "发送失败：${it.message}" }
-                                    }
-                                },
-                                enabled = !busy && phone.length == 11,
-                                minHeight = 0.dp,
-                                insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                colors = com.haooz.nexioui.button.ButtonDefaults.buttonColors(),
-                            ) { Text("发送验证码", fontSize = 13.sp) }
-                            com.haooz.nexioui.button.Button(
-                                onClick = {
-                                    busy = true
-                                    message = null
-                                    scope.launch {
-                                        val r = ctrl.loginWithSmsCode(platform, phone, smsCode)
-                                        busy = false
-                                        r.onSuccess {
-                                            message = "登录成功"
-                                            loginFormOpen = false
-                                            smsCode = ""
-                                        }.onFailure { message = "登录失败：${it.message}" }
-                                    }
-                                },
-                                enabled = !busy && smsSent && smsCode.isNotBlank(),
-                                minHeight = 0.dp,
-                                insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                colors = com.haooz.nexioui.button.ButtonDefaults.buttonColorsPrimary(),
-                            ) { Text("登录", fontSize = 13.sp) }
-                        }
-                        if (busy) {
-                            Text("请稍候…", fontSize = 11.sp, color = scheme.onSurfaceVariant)
-                        }
-                    }
-                }
             }
-            message?.let {
-                Text(it, fontSize = 11.sp, color = scheme.onSurfaceVariant)
-            }
+            message?.let { Text(it, fontSize = 11.sp, color = scheme.onSurfaceVariant) }
+        }
+    }
+
+    if (dialogOpen) {
+        val onSuccess = {
+            dialogOpen = false
+            message = "登录成功"
+            ctrl.refreshCodes(force = true)
+        }
+        val dismiss = { dialogOpen = false }
+        when (platform) {
+            Platform.SF -> SfLoginDialog(ctrl, dismiss, onSuccess)
+            Platform.JD -> JdLoginDialog(ctrl, dismiss, onSuccess)
+            Platform.TAOBAO -> TbLoginDialog(ctrl, dismiss, onSuccess)
+            Platform.PDD -> PddLoginDialog(ctrl, dismiss, onSuccess)
         }
     }
 }
