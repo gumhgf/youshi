@@ -1,0 +1,444 @@
+// Copyright (C) 2026 Haooz · AGPL-3.0-only
+
+package com.haooz.chedule.qingdan
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.smalltitle.SmallTitle
+import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.chedule.qingdan.moduleDocPadding
+import com.haooz.chedule.qingdan.qingdanDocScroll
+import com.haooz.chedule.ui.components.DocumentPageScaffold
+import com.haooz.chedule.ui.components.text.miuix.Text
+import java.time.LocalDate
+
+/**
+ * 「考试」页（0.8.x 派活清单 §四）：考试的大本营。
+ *
+ * - 列表按日期排、显示**倒计时天数**；
+ * - 每场考试标**来源**（教务同步 / 手动添加 / AI 添加）；
+ * - 顶部三个动作：手动添加、AI 添加（复制提示词 → 粘贴 JSON 导入）、导入课表开关；
+ * - 每门考试一个「导入课表」开关（默认关），打开后课表占格；关闭只影响格子、条目还在。
+ */
+@Composable
+fun QingdanExamPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val repo = remember { QingdanRepo(context) }
+    val exams by repo.exams.collectAsState()
+    val today = remember { LocalDate.now() }
+    var showAdd by remember { mutableStateOf(false) }
+    var showAi by remember { mutableStateOf(false) }
+
+    DocumentPageScaffold(title = "考试", onBack = onBack) { scrollBehavior, _ ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .qingdanDocScroll(scrollBehavior)
+                .verticalScroll(rememberScrollState())
+                .padding(moduleDocPadding(hasSmallTitle = true)),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // ── 操作区：手动添加 / AI 添加 ──────────────────────────
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ExamActionPill("手动添加", primary = true) { showAdd = true }
+                ExamActionPill("AI 添加", primary = false) { showAi = true }
+            }
+
+            // ── 考试列表 ────────────────────────────────────────────
+            if (exams.isEmpty()) {
+                Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(20.dp)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("还没有考试", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = NexioTheme.colorScheme.onSurface)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "可以手动添加，也可以把通知丢给任意 AI 让它按提示词整理成 JSON 再贴回来。",
+                            fontSize = 12.sp,
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else {
+                SmallTitle("全部考试")
+                exams.forEach { exam ->
+                    ExamCard(
+                        exam = exam,
+                        daysLeft = exam.daysLeft(today),
+                        onToggleImport = { on -> repo.setExamImportSchedule(exam, on) },
+                        onDelete = { repo.deleteExam(exam) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+
+    if (showAdd) {
+        ExamAddDialog(
+            onDismiss = { showAdd = false },
+            onConfirm = { course, date, start, end, loc, seat, note ->
+                repo.addExam(course, date, start, end, loc, seat, note, QdExamSource.MANUAL)
+                showAdd = false
+            },
+        )
+    }
+    if (showAi) {
+        ExamAiImportDialog(
+            onDismiss = { showAi = false },
+            onImport = { items ->
+                items.forEach { item ->
+                    // 只有日期有效的条目才导入（无效的在预览里已标红）
+                    val date = item.date ?: return@forEach
+                    // 同课程同日期判重复 → 默认跳过
+                    if (repo.findExam(item.course, date) == null) {
+                        repo.addExam(
+                            item.course, date, item.start, item.end,
+                            item.location, item.seat, item.note, QdExamSource.AI,
+                        )
+                    }
+                }
+                showAi = false
+            },
+        )
+    }
+}
+
+/** 小胶囊动作按钮。 */
+@Composable
+private fun ExamActionPill(text: String, primary: Boolean, onClick: () -> Unit) {
+    val scheme = NexioTheme.colorScheme
+    Text(
+        text = text,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        color = if (primary) scheme.onPrimary else scheme.onSurface,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (primary) scheme.primary else scheme.surfaceContainerHigh)
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+    )
+}
+
+/** 一场考试卡片：课程/日期/倒计时/地点座位/来源/导入课表开关。 */
+@Composable
+private fun ExamCard(
+    exam: QdExam,
+    daysLeft: Int,
+    onToggleImport: (Boolean) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val scheme = NexioTheme.colorScheme
+    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    exam.course,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = scheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = when {
+                        daysLeft < 0 -> "已考"
+                        daysLeft == 0 -> "今天"
+                        else -> "$daysLeft 天后"
+                    },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (daysLeft in 0..7) scheme.error else scheme.primary,
+                )
+            }
+            Text(
+                text = buildString {
+                    append(exam.date.toString())
+                    if (exam.startTime.isNotBlank()) {
+                        append(" ")
+                        append(exam.startTime)
+                        if (exam.endTime.isNotBlank()) {
+                            append("-")
+                            append(exam.endTime)
+                        }
+                    }
+                    if (exam.location.isNotBlank()) {
+                        append(" · ")
+                        append(exam.location)
+                    }
+                    if (exam.seat.isNotBlank()) {
+                        append(" · 座位 ")
+                        append(exam.seat)
+                    }
+                },
+                fontSize = 12.sp,
+                color = scheme.onSurfaceVariant,
+            )
+            if (exam.note.isNotBlank()) {
+                Text(exam.note, fontSize = 11.sp, color = scheme.onSurfaceVariant)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = QdExamSource.label(exam.source),
+                    fontSize = 11.sp,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = if (exam.importSchedule) "课表已占格" else "导入课表",
+                    fontSize = 12.sp,
+                    color = if (exam.importSchedule) scheme.primary else scheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clickable { onToggleImport(!exam.importSchedule) }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "删除",
+                    fontSize = 12.sp,
+                    color = scheme.error,
+                    modifier = Modifier
+                        .clickable { onDelete() }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 手动添加考试对话框。 */
+@Composable
+private fun ExamAddDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (String, LocalDate, String, String, String, String, String) -> Unit,
+) {
+    val scheme = NexioTheme.colorScheme
+    var course by remember { mutableStateOf("") }
+    var dateText by remember { mutableStateOf("") }
+    var start by remember { mutableStateOf("") }
+    var end by remember { mutableStateOf("") }
+    var location by remember { mutableStateOf("") }
+    var seat by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .clip(RoundedCornerShape(18.dp))
+                .background(scheme.surface)
+                .padding(20.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("添加考试", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+            ExamField("课程名", course) { course = it }
+            ExamField("日期（2027-01-07）", dateText) { dateText = it }
+            ExamField("开始时间（09:00）", start) { start = it }
+            ExamField("结束时间（11:00）", end) { end = it }
+            ExamField("地点", location) { location = it }
+            ExamField("座位号", seat) { seat = it }
+            ExamField("备注", note) { note = it }
+            error?.let { Text(it, fontSize = 12.sp, color = scheme.error) }
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ExamActionPill("取消", primary = false) { onDismiss() }
+                ExamActionPill("保存", primary = true) {
+                    val d = runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
+                    if (course.isBlank()) error = "课程名不能为空"
+                    else if (d == null) error = "日期格式不对，应为 2027-01-07"
+                    else onConfirm(course.trim(), d, start.trim(), end.trim(), location.trim(), seat.trim(), note.trim())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExamField(label: String, value: String, onChange: (String) -> Unit) {
+    val scheme = NexioTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(label, fontSize = 11.sp, color = scheme.onSurfaceVariant)
+        androidx.compose.foundation.text.BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = scheme.onSurface),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(scheme.surfaceContainerHigh)
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+        )
+    }
+}
+
+/** AI 添加：复制固定提示词 → 粘贴 JSON → 预览（标红可改可删）→ 导入。 */
+@Composable
+private fun ExamAiImportDialog(
+    onDismiss: () -> Unit,
+    onImport: (List<ExamJsonItem>) -> Unit,
+) {
+    val scheme = NexioTheme.colorScheme
+    val context = LocalContext.current
+    var pasted by remember { mutableStateOf("") }
+    var parsed by remember { mutableStateOf<List<ExamJsonItem>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .clip(RoundedCornerShape(18.dp))
+                .background(scheme.surface)
+                .padding(20.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("AI 添加考试", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+            Text(
+                "点下面按钮复制提示词，连同考试通知一起发给任意 AI，再把 AI 返回的 JSON 贴进来。",
+                fontSize = 12.sp,
+                color = scheme.onSurfaceVariant,
+            )
+            ExamActionPill("复制提示词", primary = false) {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("exam-prompt", ExamAiPrompt.TEXT))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("粘贴 AI 返回的 JSON", fontSize = 11.sp, color = scheme.onSurfaceVariant)
+                androidx.compose.foundation.text.BasicTextField(
+                    value = pasted,
+                    onValueChange = { pasted = it },
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = scheme.onSurface),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 90.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(scheme.surfaceContainerHigh)
+                        .padding(10.dp),
+                )
+            }
+            ExamActionPill("解析预览", primary = false) {
+                val (items, err) = ExamJsonParser.parse(pasted)
+                parsed = items
+                error = err
+            }
+            error?.let { Text(it, fontSize = 12.sp, color = scheme.error) }
+            parsed?.let { items ->
+                SmallTitle("预览（共 ${items.size} 条，标红的需修正）")
+                items.forEach { item ->
+                    val bad = item.problem.isNotBlank()
+                    Text(
+                        text = buildString {
+                            append(item.course.ifBlank { "（缺课程名）" })
+                            append(" · ")
+                            append(item.date?.toString() ?: "（日期无效）")
+                            if (item.problem.isNotBlank()) append("  ⚠ ${item.problem}")
+                        },
+                        fontSize = 12.sp,
+                        color = if (bad) scheme.error else scheme.onSurface,
+                    )
+                }
+                if (items.any { it.problem.isBlank() }) {
+                    ExamActionPill("导入有效条目", primary = true) {
+                        onImport(items.filter { it.problem.isBlank() && it.date != null })
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            ExamActionPill("取消", primary = false) { onDismiss() }
+        }
+    }
+}
+
+/** AI 提示词（派活清单给的固定全文）。 */
+object ExamAiPrompt {
+    const val TEXT = "你是考试信息提取器。只输出一个 JSON 数组，不要解释、不要代码块标记。" +
+        "每门考试一个对象，字段：course 课程名、date 日期格式 2027-01-07、start 开始时间格式 09:00、" +
+        "end 结束时间、location 地点、seat 座位号、note 备注。" +
+        "通知里没写明的字段填 null，不要编造。日期不明确时保留原文放进 note。"
+}
+
+/** AI 返回的考试条目。 */
+data class ExamJsonItem(
+    val course: String,
+    val date: LocalDate?,
+    val start: String,
+    val end: String,
+    val location: String,
+    val seat: String,
+    val note: String,
+    /** 非空 = 有问题（标红显示）；空 = 可用。 */
+    val problem: String = "",
+)
+
+/** AI JSON 解析（剥代码块标记、逐字段兜错、标红问题条目）。 */
+object ExamJsonParser {
+
+    /**
+     * @return (条目列表, 错误信息)。解析失败时 items 为 null、err 给具体原因。
+     */
+    fun parse(raw: String): Pair<List<ExamJsonItem>?, String?> {
+        val cleaned = raw.trim()
+            .removePrefix("```json").removePrefix("```")
+            .removeSuffix("```").trim()
+        if (cleaned.isEmpty()) return null to "没有内容可解析"
+        val arr = runCatching { org.json.JSONArray(cleaned) }.getOrNull()
+            ?: return null to "JSON 格式不对（应为数组）"
+        if (arr.length() == 0) return emptyList<ExamJsonItem>() to "数组是空的"
+        val out = mutableListOf<ExamJsonItem>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val course = o.optString("course").trim()
+            val dateRaw = o.optString("date").trim()
+            val date = runCatching { LocalDate.parse(dateRaw) }.getOrNull()
+            val problem = buildList {
+                if (course.isBlank()) add("缺课程名")
+                if (dateRaw.isBlank() || date == null) add("日期无效")
+            }.joinToString("；")
+            out += ExamJsonItem(
+                course = course,
+                date = date,
+                start = o.optString("start").takeUnless { it == "null" }.orEmpty(),
+                end = o.optString("end").takeUnless { it == "null" }.orEmpty(),
+                location = o.optString("location").takeUnless { it == "null" }.orEmpty(),
+                seat = o.optString("seat").takeUnless { it == "null" }.orEmpty(),
+                note = o.optString("note").takeUnless { it == "null" }.orEmpty(),
+                problem = problem,
+            )
+        }
+        return out to null
+    }
+}

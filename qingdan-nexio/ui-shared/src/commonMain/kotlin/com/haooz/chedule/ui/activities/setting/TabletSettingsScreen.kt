@@ -194,6 +194,7 @@ private fun DefaultTabletSettingsPaneRouteContent(router: AppRouter, route: AppR
         AppRoute.ProfileEdit,
         AppRoute.DormPower,
         AppRoute.AcPower,
+        AppRoute.QingdanExam,
         AppRoute.Express,
         -> Box(Modifier.fillMaxSize())
     }

@@ -127,6 +127,7 @@ fun AppRouteContent(
         AppRoute.QingdanEduGrades -> QingdanEduGradesRoute(router)
         AppRoute.QingdanEduAccount -> QingdanEduAccountRoute(router)
         AppRoute.QingdanEduExams -> QingdanEduExamsRoute(router)
+        AppRoute.QingdanExam -> com.haooz.chedule.qingdan.QingdanExamPage(onBack = { router.popBack() })
         AppRoute.QingdanEduLab -> QingdanEduLabRoute(router)
         AppRoute.QingdanEduAcademic -> QingdanEduAcademicRoute(router)
         AppRoute.QingdanEduLogin -> QingdanEduLoginRoute(router)

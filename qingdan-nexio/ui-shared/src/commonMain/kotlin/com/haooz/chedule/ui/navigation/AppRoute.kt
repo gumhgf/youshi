@@ -276,6 +276,11 @@ sealed interface AppRoute {
         override val id: String get() = "qingdan_edu_exams"
     }
 
+    /** 考试（0.8.x 派活清单 §四）：考试大本营（独立实体：教务同步/手动/AI 三类来源）。 */
+    data object QingdanExam : AppRoute {
+        override val id: String get() = "qingdan_exam"
+    }
+
     /** 教务实验室（0.6.6）：抓取教务页面结构/接口清单，用于把功能逐个本机化。 */
     data object QingdanEduLab : AppRoute {
         override val id: String get() = "qingdan_edu_lab"
@@ -377,6 +382,7 @@ sealed interface AppRoute {
             QingdanEduGrades.id -> QingdanEduGrades
             QingdanEduAccount.id -> QingdanEduAccount
             QingdanEduExams.id -> QingdanEduExams
+            QingdanExam.id -> QingdanExam
             QingdanEduLab.id -> QingdanEduLab
             QingdanEduAcademic.id -> QingdanEduAcademic
             QingdanEduLogin.id -> QingdanEduLogin

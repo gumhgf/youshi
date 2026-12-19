@@ -40,7 +40,7 @@ object CampusRegistry {
     val modules: List<CampusModule> = listOf(
         // ── 学习 ──
         CampusModule("grades", "成绩查询", "成绩、学分与绩点", com.haooz.nexioui.icon.MinimalIcons.Grades, SECTION_STUDY, AppRoute.QingdanEduGrades),
-        CampusModule("exams", "考试信息", "考试安排与考场", com.haooz.nexioui.icon.MinimalIcons.Exam, SECTION_STUDY, AppRoute.QingdanEduExams),
+        CampusModule("exams", "考试", "考试安排与考场", com.haooz.nexioui.icon.MinimalIcons.Exam, SECTION_STUDY, AppRoute.QingdanExam),
         CampusModule("academic", "学业分析", "毕业学分与缺口", com.haooz.nexioui.icon.MinimalIcons.Grades, SECTION_STUDY, AppRoute.QingdanEduAcademic),
         CampusModule("classroom", "空闲教室", "查找空教室", com.haooz.nexioui.icon.MinimalIcons.Today, SECTION_STUDY, null, badge = "即将推出"),
         CampusModule("fitness", "体测成绩", "体测成绩记录", com.haooz.nexioui.icon.MinimalIcons.Exam, SECTION_STUDY, null, badge = "即将推出"),
