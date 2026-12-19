@@ -194,6 +194,11 @@ class MainActivity : ComponentActivity() {
                 pendingRoute = com.haooz.chedule.ui.navigation.AppRoute.QingdanEduAcademic
                 i.removeExtra("extra_open_academic")
             }
+            // 考试提醒通知落点（0.8.x 派活清单 §四）：点通知直达考试页
+            if (i.getBooleanExtra("qingdan_open_exam", false)) {
+                pendingRoute = com.haooz.chedule.ui.navigation.AppRoute.QingdanExam
+                i.removeExtra("qingdan_open_exam")
+            }
         }
         refreshWidgetsIfLaunchedFromWidget(intent)
 
@@ -362,6 +367,11 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra("extra_open_academic", false)) {
             pendingRoute = com.haooz.chedule.ui.navigation.AppRoute.QingdanEduAcademic
             intent.removeExtra("extra_open_academic")
+        }
+        // 考试提醒通知落点（0.8.x）：点通知直达考试页
+        if (intent.getBooleanExtra("qingdan_open_exam", false)) {
+            pendingRoute = com.haooz.chedule.ui.navigation.AppRoute.QingdanExam
+            intent.removeExtra("qingdan_open_exam")
         }
         shareIntentVersion++
     }
