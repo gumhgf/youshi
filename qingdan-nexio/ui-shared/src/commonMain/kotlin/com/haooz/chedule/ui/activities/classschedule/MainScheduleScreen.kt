@@ -105,6 +105,7 @@ import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.chedule.ui.components.CourseDetailSheet
 import com.haooz.chedule.ui.components.HorizontalPageSwitch
 import com.haooz.chedule.ui.components.LocalGlassRedrawSignal
+import com.haooz.chedule.ui.qingdan.QingdanExamBridge
 import com.haooz.chedule.ui.components.LocalPageStartPadding
 import com.haooz.chedule.ui.components.LocalSoftGlassSurface
 import com.haooz.chedule.ui.components.PageSwitchState
@@ -1781,8 +1782,12 @@ private fun WeekGridPage(
                     sectionTimeScale = config.sectionTimeScale,
                 )
 
+                // 考试占格（0.8.x）：桥里是「已按导入开关过滤」的考试，
+                // 按日期分组后每列只取自己那天（跨周也不串）。
+                val examEntriesByDate = QingdanExamBridge.exams.groupBy { it.date }
                 dayRange.forEach { dayOfWeek ->
                     val dayInfo = weekData.day(week, dayOfWeek)
+                    val columnDate = dateForTeachingPosition(week, dayOfWeek)
                     val isHoliday = dayInfo?.isHoliday ?: false
                     val isWorkSwap = dayInfo?.isWorkSwap ?: false
                     val displayWeekForDay = dayInfo?.displayWeek ?: week
@@ -1882,6 +1887,8 @@ private fun WeekGridPage(
                         showTeacher = config.showTeacher,
                         draggingSlotsState = draggingSlotsState,
                         isDark = config.isDark,
+                        // 考试占格（0.8.x）：本列日期上的考试（已按导入开关过滤）
+                        exams = columnDate?.let { examEntriesByDate[it].orEmpty() }.orEmpty(),
                         modifier = Modifier
                             .weight(1f)
                             .onGloballyPositioned { coordinates ->

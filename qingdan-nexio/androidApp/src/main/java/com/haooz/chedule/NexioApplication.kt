@@ -95,6 +95,10 @@ class NexioApplication : Application() {
         com.haooz.chedule.qingdan.QdReminderSettings.load()
         // 考试提醒四档开关（0.8.x，派活清单 §四；默认全开）。
         com.haooz.chedule.qingdan.QdExamReminderSettings.load()
+        // 考试「全部导入课表」总开关（0.8.x；默认开）+ 启动时把应占格考试推给课表桥。
+        com.haooz.chedule.qingdan.QdExamImportSettings.load()
+        // 启动时把应占格的考试推给课表桥（否则冷启动到课表前桥是空的）
+        runCatching { com.haooz.chedule.qingdan.QdExamImportSettings.push(this) }
         // 加载通知栏快捷添加开关（0.4.7，默认关）。
         com.haooz.chedule.qingdan.QdQuickAddSettings.load()
         // 加载二级菜单「按住滑动选择」设置（0.2.3）。

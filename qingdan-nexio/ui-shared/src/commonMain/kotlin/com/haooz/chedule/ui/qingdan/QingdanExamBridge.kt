@@ -1,0 +1,53 @@
+// Copyright (C) 2026 Haooz · AGPL-3.0-only
+
+package com.haooz.chedule.ui.qingdan
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.datetime.LocalDate
+
+/**
+ * 考试 → 课表占格的跨模块桥（0.8.x 派活清单 §四）。
+ *
+ * 为什么需要它：考试数据在 `androidApp` 的清单数据层（`QdExam` 在 `QdExamGrid` /
+ * `QingdanData` 里），课表渲染在 `ui-shared`（`MainScheduleScreen` / `DayColumn`）。
+ * ui-shared 不能依赖 androidApp，所以用「宿主把当前应占格的考试快照写进来」这个
+ * 既有桥模式（与 [QingdanMenuBridge] 同款：清单页签内容维护、宿主读）。
+ *
+ * 写入方：考试页 / 课表页在考试集或导入开关变化时调用 [update]。
+ * 读取方：课表合成时读 [exams]。
+ */
+object QingdanExamBridge {
+
+    /**
+     * 当前应占格的考试（已按「每门考试导入开关 + 全部导入总开关」过滤过）。
+     *
+     * 注意：这是**已过滤**的集合——只有 importSchedule 打开且总开关开启的考试才会在这里。
+     */
+    var exams: List<ExamGridEntry> by mutableStateOf(emptyList())
+
+    /** 更新快照（宿主调用）。 */
+    fun update(entries: List<ExamGridEntry>) {
+        exams = entries
+    }
+
+    /**
+     * 课表格上的一场考试。
+     *
+     * @param id 考试 id
+     * @param course 课程名（卡片标题）
+     * @param date 考试日期（用于算周次 + 星期）
+     * @param startTime / endTime "HH:mm"
+     * @param location / seat 显示在卡片上
+     */
+    data class ExamGridEntry(
+        val id: String,
+        val course: String,
+        val date: LocalDate,
+        val startTime: String,
+        val endTime: String,
+        val location: String,
+        val seat: String,
+    )
+}

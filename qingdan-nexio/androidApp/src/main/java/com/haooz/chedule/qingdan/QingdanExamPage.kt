@@ -102,10 +102,29 @@ fun QingdanExamPage(onBack: () -> Unit) {
                     ExamCard(
                         exam = exam,
                         daysLeft = exam.daysLeft(today),
-                        onToggleImport = { on -> repo.setExamImportSchedule(exam, on) },
+                        onToggleImport = { on ->
+                            repo.setExamImportSchedule(exam, on)
+                            // 课表占格立即跟随（io() 里也会 push，这里保证本帧就同步）
+                            QdExamImportSettings.push(context)
+                        },
                         onDelete = { repo.deleteExam(exam) },
                     )
                 }
+            }
+
+            // ── 导入课表（总开关；每门考试自己还有各一个开关）──────────
+            SmallTitle("导入课表")
+            var importAll by remember { mutableStateOf(QdExamImportSettings.allImportEnabled) }
+            Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                com.haooz.nexioui.switchpreference.SwitchPreference(
+                    title = "全部导入课表",
+                    summary = "关掉后课表一格都不占（每门考试的开关保留，重开即恢复）",
+                    checked = importAll,
+                    onCheckedChange = { on ->
+                        importAll = on
+                        QdExamImportSettings.setAllImportEnabled(context, on)
+                    },
+                )
             }
 
             // ── 提醒（四档默认开，每档可关）──────────────────────────

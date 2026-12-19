@@ -686,6 +686,10 @@ class QingdanRepo(context: Context) {
             // 写完按最新任务快照整体重排闹钟（取消旧的、注册未来的），
             // 改期/完成/删除/放弃的同步取消都由「快照里不再满足条件」自然成立。
             QdReminderScheduler.rescheduleAll(appContext, snapshot.tasks)
+            // 考试占格汇合点（0.8.x 派活清单 §四）：与上面同理——全部写路径经 io{}，
+            // 写完按最新考试集把「应占格的考试」推给课表桥（总开关 + 每门自己的开关都在
+            // QdExamImportSettings.push 里过滤），课表随快照刷新。
+            QdExamImportSettings.push(appContext)
         }
     }
 

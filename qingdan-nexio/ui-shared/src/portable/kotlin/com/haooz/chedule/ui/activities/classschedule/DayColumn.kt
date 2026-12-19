@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -41,14 +43,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import com.haooz.chedule.data.appearance.CardContentAlignment
 import com.haooz.chedule.data.appearance.CardTextColor
 import com.haooz.chedule.data.holiday.HolidayCourseExclusion
 import com.haooz.chedule.data.model.Course
 import com.haooz.chedule.data.model.SpecialBlock
 import com.haooz.chedule.data.model.SpecialItem
+import com.haooz.chedule.data.model.QdExamGrid
 import com.haooz.chedule.data.model.pickNonCurrentWeekCourse
 import com.haooz.chedule.data.util.CourseTimeSpan
 import com.haooz.chedule.data.util.nowLocalTime
@@ -58,6 +63,7 @@ import com.haooz.chedule.ui.components.LocalGlassRedrawSignal
 import com.haooz.chedule.ui.components.LocalPageMountStage
 import com.haooz.chedule.ui.components.SoftGlassSurface
 import com.haooz.chedule.ui.components.rememberRevealPresence
+import com.haooz.chedule.ui.qingdan.QingdanExamBridge
 import com.haooz.chedule.ui.components.rememberScheduleRevealReplay
 import com.haooz.chedule.ui.components.rememberScheduleRevealState
 import com.haooz.chedule.ui.components.scheduleRevealLayer
@@ -156,6 +162,8 @@ fun DayColumn(
     onCourseLongPress: (course: Course, cardLeft: Float, cardTop: Float, width: Float, height: Float, currentWeek: Int) -> Unit = { _, _, _, _, _, _ -> },
     touchState: ScheduleTouchState? = null,
     isDark: Boolean = false,
+    /** 当天的考试占格（0.8.x 派活清单 §四）：已按导入开关过滤，空 = 无考试。 */
+    exams: List<QingdanExamBridge.ExamGridEntry> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val totalSections = morningSections + afternoonSections + eveningSections
@@ -180,6 +188,14 @@ fun DayColumn(
     }
     val occupiedSections = remember(courses, parsedSectionTimes, totalSections) {
         computeOccupiedSections(courses, parsedSectionTimes, totalSections)
+    }
+
+    // 考试占格的节次区间（0.8.x）：课程冲突判定用（空 = 本列无考试）
+    val examSpans = remember(exams, sectionTimes) {
+        exams.mapNotNull { e ->
+            QdExamGrid.spanFor(e.startTime, e.endTime, sectionTimes)
+                ?.let { it.startSection to it.endSection }
+        }
     }
 
     val perSectionPx = with(density) { cardHeightPerSection.dp.toPx() }
@@ -314,7 +330,111 @@ fun DayColumn(
                 onCourseClick = onCourseClick,
                 onCourseLongPress = onCourseLongPress,
                 onPendingChange = onPendingChange,
+                examSpans = examSpans,
             )
+        }
+
+        // 考试占格层（0.8.x）：画在课程层之上（考试优先整格）。
+        // 与课程重叠时考试卡收窄到 62% 并标「冲突」，课程卡从右侧露出（并排）。
+        if (exams.isNotEmpty()) {
+            ExamGridLayer(
+                exams = exams,
+                courses = courses,
+                sectionTimes = sectionTimes,
+                grid = grid,
+                cardHeightPerSection = cardHeightPerSection,
+                isDark = isDark,
+            )
+        }
+    }
+}
+
+/**
+ * 考试占格层：深色底 + 考试角标，按起止时间映射到真实节次格子。
+ *
+ * 位置跟随 `grid.sectionTop`（与课程卡同一份几何，特殊时段/长课间都对齐）。
+ */
+@Composable
+private fun ExamGridLayer(
+    exams: List<QingdanExamBridge.ExamGridEntry>,
+    courses: List<Course>,
+    sectionTimes: Map<Int, String>,
+    grid: SpecialGridLayout,
+    cardHeightPerSection: Float,
+    isDark: Boolean,
+) {
+    val scheme = NexioTheme.colorScheme
+    exams.forEach { exam ->
+        val span = QdExamGrid.spanFor(exam.startTime, exam.endTime, sectionTimes) ?: return@forEach
+        val top = grid.sectionTop[span.startSection] ?: return@forEach
+        val heightDp = (span.endSection - span.startSection + 1) * cardHeightPerSection
+        // 与课程重叠：并排（考试 62% 宽，课程从右侧露出）+ 标冲突
+        val conflict = courses.any {
+            span.startSection <= it.endSection && span.endSection >= it.startSection
+        }
+        // 规格：与课程重叠时**并排显示并标冲突，考试优先整格**——
+        // 无冲突：考试整格；有冲突：考试占左侧 62%（优先），课程卡让到右侧 38%，
+        // 两边都露出并各标冲突。课程卡在 DayColumn 里已按同一判定缩窄。
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(if (conflict) 0.62f else 1f)
+                .offset(y = top.dp)
+                .height(heightDp.dp)
+                .padding(2.dp),
+        ) {
+            // 深色底：跟随主题深浅两套（深色用最深容器，浅色用墨色），不写死色值
+            val bg = if (isDark) scheme.surfaceContainerHighest else Color(0xFF202024)
+            val fg = if (isDark) scheme.onSurface else Color.White
+            androidx.compose.foundation.layout.Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(ContinuousRoundedRectangle(12.dp))
+                    .background(bg)
+                    .padding(6.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+            ) {
+                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "考试",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = fg.copy(alpha = 0.9f),
+                        modifier = Modifier
+                            .clip(ContinuousRoundedRectangle(6.dp))
+                            .background(scheme.error)
+                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                    )
+                    if (conflict) {
+                        Spacer(Modifier.width(3.dp))
+                        Text("冲突", fontSize = 9.sp, color = scheme.error)
+                    }
+                }
+                Text(
+                    text = exam.course,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = fg,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (exam.startTime.isNotBlank()) {
+                    Text(
+                        text = if (exam.endTime.isNotBlank()) "${exam.startTime}-${exam.endTime}" else exam.startTime,
+                        fontSize = 9.sp,
+                        color = fg.copy(alpha = 0.75f),
+                        maxLines = 1,
+                    )
+                }
+                if (exam.location.isNotBlank()) {
+                    Text(
+                        text = exam.location,
+                        fontSize = 9.sp,
+                        color = fg.copy(alpha = 0.75f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
@@ -381,6 +501,8 @@ private fun CourseCardsLayer(
     onCourseClick: (Course) -> Unit,
     onCourseLongPress: (Course, Float, Float, Float, Float, Int) -> Unit,
     onPendingChange: (Int, Int) -> Unit,
+    /** 可占格的考试条目的节次区间（空 = 本列无考试；用来判断课程是否与考试冲突）。 */
+    examSpans: List<Pair<Int, Int>> = emptyList(),
 ) {
     val renderDataList = remember(
         courses,
@@ -434,6 +556,10 @@ private fun CourseCardsLayer(
                 else -> Modifier
             }
             val isDragging = (course.id to currentWeek) in draggingCourseSlots && isCurrentWeekCourse
+            // 与考试占格重叠（0.8.x 规格）：考试优先整格，课程卡让到右侧窄条，标冲突
+            val examConflict = examSpans.any { (es, ee) ->
+                course.startSection <= ee && course.endSection >= es
+            }
             val cardHoliday = isHoliday && course.id !in holidayExemptCourseIds
             val isCancelled = course.id in holidayCancelledCourseIds
             val openDetail = {
@@ -475,6 +601,7 @@ private fun CourseCardsLayer(
                         revealModifier = revealModifier,
                         onClick = openDetail,
                         onLongPressStart = longPress,
+                        examConflict = examConflict,
                     )
                 }
             } else {
@@ -500,6 +627,7 @@ private fun CourseCardsLayer(
                             revealModifier = revealModifier,
                             onClick = openDetail,
                             onLongPressStart = longPress,
+                            examConflict = examConflict,
                         )
                     }
                 }
@@ -525,9 +653,12 @@ private fun CourseSlotCard(
     revealModifier: Modifier,
     onClick: () -> Unit,
     onLongPressStart: (Float, Float, Float, Float) -> Unit,
+    /** 与考试占格重叠（0.8.x）：让到右侧窄条并与考试并排。 */
+    examConflict: Boolean = false,
 ) {
+    val card: @Composable (Modifier) -> Unit = { m ->
     CourseCard(
-        modifier = Modifier.offset(y = topDp.dp).then(revealModifier),
+        modifier = m,
         course = course,
         touchState = touchState,
         isDark = style.isDark,
@@ -554,6 +685,15 @@ private fun CourseSlotCard(
         onClick = onClick,
         onLongPressStart = onLongPressStart,
     )
+    }
+    if (examConflict) {
+        // 与考试冲突：课程让到右侧 38% 宽（考试整格盖在上面，右侧露出课程）
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
+            card(Modifier.fillMaxWidth(0.38f).offset(y = topDp.dp).then(revealModifier))
+        }
+    } else {
+        card(Modifier.offset(y = topDp.dp).then(revealModifier))
+    }
 }
 
 /**
