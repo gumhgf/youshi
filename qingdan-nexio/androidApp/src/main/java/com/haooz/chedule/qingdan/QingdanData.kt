@@ -115,6 +115,63 @@ data class QdTemplate(
     val createdAt: Long,
 )
 
+/** 考试来源（0.8.x 派活清单 §四）：教务同步 / 手动添加 / AI 添加，条目上要标来源。 */
+object QdExamSource {
+    const val EDU = "edu"
+    const val MANUAL = "manual"
+    const val AI = "ai"
+
+    val all: List<Pair<String, String>> = listOf(
+        EDU to "教务同步",
+        MANUAL to "手动添加",
+        AI to "AI 添加",
+    )
+
+    fun label(value: String): String = all.firstOrNull { it.first == value }?.second ?: "手动添加"
+}
+
+/**
+ * 考试（0.8.x 派活清单 §四）：**独立实体**，不挂在任务表上。
+ *
+ * 三类来源见 [QdExamSource]；[importSchedule] 是「课表占格」开关（每门考试各自开/关，
+ * 默认关）；[date] 用 epoch day 便于按天排序与倒计时计算。
+ */
+@Immutable
+data class QdExam(
+    val id: String,
+    val course: String,
+    val date: LocalDate,
+    /** "HH:mm"；空串 = 时间未定。 */
+    val startTime: String = "",
+    val endTime: String = "",
+    val location: String = "",
+    val seat: String = "",
+    val note: String = "",
+    val source: String = QdExamSource.MANUAL,
+    /** 课表占格开关（默认关）。 */
+    val importSchedule: Boolean = false,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+) {
+    /** 距今天数（负 = 已过）。 */
+    fun daysLeft(today: LocalDate): Int = date.toEpochDay().toInt() - today.toEpochDay().toInt()
+}
+
+/** 提醒档位（0.8.x 规格 §四）：提前 7 天 / 3 天 / 1 天 / 当天早上，每档可关。 */
+object QdExamReminder {
+    const val SLOT_7D = 7
+    const val SLOT_3D = 3
+    const val SLOT_1D = 1
+    const val SLOT_0D = 0
+
+    val all: List<Triple<Int, String, String>> = listOf(
+        Triple(SLOT_7D, "提前 7 天", "7 天前提醒"),
+        Triple(SLOT_3D, "提前 3 天", "3 天前提醒"),
+        Triple(SLOT_1D, "提前 1 天", "1 天前提醒"),
+        Triple(SLOT_0D, "当天早上", "考试当天早上提醒"),
+    )
+}
+
 /** 专注记录（0.4.0）：计时完整走完一轮落一条。 */
 @Immutable
 data class QdFocusSession(
@@ -430,6 +487,9 @@ class QingdanRepo(context: Context) {
     val templates: StateFlow<List<QdTemplate>> = _templates
     private val _focusSessions = MutableStateFlow<List<QdFocusSession>>(emptyList())
     val focusSessions: StateFlow<List<QdFocusSession>> = _focusSessions
+    /** 考试（0.8.x）：独立实体，按日期升序。 */
+    private val _exams = MutableStateFlow<List<QdExam>>(emptyList())
+    val exams: StateFlow<List<QdExam>> = _exams
 
     init {
         scope.launch {
@@ -462,6 +522,7 @@ class QingdanRepo(context: Context) {
         _countdowns.value = snapshot.countdowns
         _templates.value = snapshot.templates
         _focusSessions.value = snapshot.focusSessions
+        _exams.value = snapshot.exams
     }
 
     private data class Snapshot(
@@ -475,6 +536,7 @@ class QingdanRepo(context: Context) {
         val countdowns: List<QdCountdown>,
         val templates: List<QdTemplate>,
         val focusSessions: List<QdFocusSession>,
+        val exams: List<QdExam>,
     )
 
     private fun loadAll(): Snapshot {
@@ -576,6 +638,22 @@ class QingdanRepo(context: Context) {
         val focusSessions = q.selectAllFocusSessions().executeAsList().map {
             QdFocusSession(it.id, it.task_id, it.started_at, it.duration_seconds.toInt())
         }
+        val exams = q.selectAllExams().executeAsList().map {
+            QdExam(
+                id = it.id,
+                course = it.course,
+                date = LocalDate.ofEpochDay(it.exam_date),
+                startTime = it.start_time,
+                endTime = it.end_time,
+                location = it.location,
+                seat = it.seat,
+                note = it.note,
+                source = it.source,
+                importSchedule = it.import_schedule != 0L,
+                createdAt = it.created_at,
+                updatedAt = it.updated_at,
+            )
+        }
         return Snapshot(
             lists = lists,
             folders = folders,
@@ -588,6 +666,7 @@ class QingdanRepo(context: Context) {
             countdowns = countdowns,
             templates = templates,
             focusSessions = focusSessions,
+            exams = exams,
         )
     }
 
@@ -1334,6 +1413,60 @@ class QingdanRepo(context: Context) {
 
     fun deleteCountdown(countdown: QdCountdown) {
         io { q.deleteCountdown(countdown.id) }
+    }
+
+    // ── 考试（0.8.x 派活清单 §四）────────────────────────────
+
+    /**
+     * 新增考试。
+     *
+     * @param source [QdExamSource] 之一；教务同步传入时按「课程+日期」查重（见 [findExam]）
+     */
+    fun addExam(
+        course: String,
+        date: LocalDate,
+        startTime: String = "",
+        endTime: String = "",
+        location: String = "",
+        seat: String = "",
+        note: String = "",
+        source: String = QdExamSource.MANUAL,
+        importSchedule: Boolean = false,
+    ): String {
+        val id = newId()
+        val now = System.currentTimeMillis()
+        io {
+            q.insertExam(
+                id, course, date.toEpochDay(), startTime, endTime, location, seat, note,
+                source, if (importSchedule) 1L else 0L, now, now,
+            )
+        }
+        return id
+    }
+
+    /** 同课程同日期是否已有考试（教务同步去重 / AI 导入防重复用）。 */
+    fun findExam(course: String, date: LocalDate): QdExam? =
+        _exams.value.firstOrNull { it.course == course.trim() && it.date == date }
+
+    fun updateExam(exam: QdExam) {
+        io {
+            q.updateExam(
+                exam.course, exam.date.toEpochDay(), exam.startTime, exam.endTime,
+                exam.location, exam.seat, exam.note, System.currentTimeMillis(), exam.id,
+            )
+            _exams.value = loadAll().exams
+        }
+    }
+
+    fun deleteExam(exam: QdExam) {
+        io { q.deleteExam(exam.id) }
+    }
+
+    /** 课表占格开关（每门考试一个）。 */
+    fun setExamImportSchedule(exam: QdExam, on: Boolean) {
+        io {
+            q.setExamImportSchedule(if (on) 1L else 0L, System.currentTimeMillis(), exam.id)
+        }
     }
 
     // ── 任务模板（0.4.0）────────────────────────────────────

@@ -148,6 +148,34 @@ CREATE TABLE qd_countdown (
     created_at  INTEGER NOT NULL DEFAULT 0
 );
 
+-- 考试（0.8.x 派活清单 §四）：独立实体，不挂在任务表上。
+-- 来源三类：edu（教务同步）/ manual（手动添加）/ ai（AI 粘贴 JSON 导入）；
+-- 条目上标来源。日期用 epoch day 便于按天排序与倒计时；起止时间用 HH:mm 字符串。
+CREATE TABLE qd_exam (
+    id            TEXT NOT NULL PRIMARY KEY,
+    course        TEXT NOT NULL,
+    exam_date     INTEGER NOT NULL,
+    start_time    TEXT NOT NULL DEFAULT '',
+    end_time      TEXT NOT NULL DEFAULT '',
+    location      TEXT NOT NULL DEFAULT '',
+    seat          TEXT NOT NULL DEFAULT '',
+    note          TEXT NOT NULL DEFAULT '',
+    source        TEXT NOT NULL DEFAULT 'manual',
+    -- 考试页里是否「导入课表占格」（每门考试一个开关，默认关）
+    import_schedule INTEGER NOT NULL DEFAULT 0,
+    created_at    INTEGER NOT NULL DEFAULT 0,
+    updated_at    INTEGER NOT NULL DEFAULT 0
+);
+
+-- 考试提醒档位（提前 7 天 / 3 天 / 1 天 / 当天早上，每档可关）：全局开关存 app_preferences，
+-- 这里只存每场考试已发过的档位（防重复提醒）。
+CREATE TABLE qd_exam_reminder (
+    exam_id   TEXT NOT NULL,
+    slot      INTEGER NOT NULL,
+    sent_at   INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (exam_id, slot)
+);
+
 -- 任务模板（0.4.0）：存标题/备注/优先级/标签 id（逗号拼接）/检查事项标题
 -- （换行拼接）的结构快照，从模板新建任务时展开成一条新任务。
 CREATE TABLE qd_template (
@@ -503,3 +531,38 @@ DELETE FROM qd_edu_grade_snapshot WHERE fetched_at < ?;
 
 deleteAllEduSnapshots:
 DELETE FROM qd_edu_grade_snapshot;
+
+-- ── 考试（0.8.x）────────────────────────────────────────────
+
+selectAllExams:
+SELECT * FROM qd_exam ORDER BY exam_date ASC, start_time ASC;
+
+selectExamById:
+SELECT * FROM qd_exam WHERE id = ?;
+
+insertExam:
+INSERT INTO qd_exam(id, course, exam_date, start_time, end_time, location, seat, note, source, import_schedule, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateExam:
+UPDATE qd_exam SET course = ?, exam_date = ?, start_time = ?, end_time = ?, location = ?, seat = ?, note = ?, updated_at = ?
+WHERE id = ?;
+
+deleteExam:
+DELETE FROM qd_exam WHERE id = ?;
+
+setExamImportSchedule:
+UPDATE qd_exam SET import_schedule = ?, updated_at = ? WHERE id = ?;
+
+deleteAllExams:
+DELETE FROM qd_exam;
+
+-- 提醒已发记录（防重复提醒）
+selectExamReminders:
+SELECT * FROM qd_exam_reminder WHERE exam_id = ?;
+
+insertExamReminder:
+INSERT OR IGNORE INTO qd_exam_reminder(exam_id, slot, sent_at) VALUES (?, ?, ?);
+
+deleteExamReminders:
+DELETE FROM qd_exam_reminder WHERE exam_id = ?;
