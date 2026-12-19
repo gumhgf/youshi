@@ -247,6 +247,13 @@
             </intent-filter>
         </receiver>
         <receiver
+            android:name=".qingdan.QdExamReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.yier.qingdan.nexio.QD_EXAM_REMINDER_FIRE" />
+            </intent-filter>
+        </receiver>
+        <receiver
             android:name=".qingdan.QdReminderActionReceiver"
             android:exported="false">
             <intent-filter>

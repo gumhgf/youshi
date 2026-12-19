@@ -63,6 +63,11 @@ fun QingdanExamPage(onBack: () -> Unit) {
     var showAdd by remember { mutableStateOf(false) }
     var showAi by remember { mutableStateOf(false) }
 
+    // 进考试页时按当前考试集重排提醒（考试被增删改后闹钟跟着变）
+    LaunchedEffect(exams) {
+        QdExamReminderScheduler.rescheduleAllFromDb(context)
+    }
+
     DocumentPageScaffold(title = "考试", onBack = onBack) { scrollBehavior, _ ->
         Column(
             modifier = Modifier
@@ -100,6 +105,37 @@ fun QingdanExamPage(onBack: () -> Unit) {
                         onToggleImport = { on -> repo.setExamImportSchedule(exam, on) },
                         onDelete = { repo.deleteExam(exam) },
                     )
+                }
+            }
+
+            // ── 提醒（四档默认开，每档可关）──────────────────────────
+            SmallTitle("考试提醒")
+            var remindOn by remember { mutableStateOf(QdExamReminderSettings.enabled) }
+            Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                Column {
+                    com.haooz.nexioui.switchpreference.SwitchPreference(
+                        title = "考试提醒",
+                        summary = "提前 7 天 / 3 天 / 1 天 / 当天早上各提醒一次",
+                        checked = remindOn,
+                        onCheckedChange = { on ->
+                            remindOn = on
+                            QdExamReminderSettings.setEnabled(context, on)
+                        },
+                    )
+                    if (remindOn) {
+                        QdExamReminder.all.forEach { (slot, label, desc) ->
+                            var on by remember(slot) { mutableStateOf(QdExamReminderSettings.isSlotEnabled(slot)) }
+                            com.haooz.nexioui.switchpreference.SwitchPreference(
+                                title = label,
+                                summary = desc,
+                                checked = on,
+                                onCheckedChange = { v ->
+                                    on = v
+                                    QdExamReminderSettings.setSlotEnabled(context, slot, v)
+                                },
+                            )
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))
