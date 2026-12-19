@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1097,6 +1098,21 @@ fun TasksPage(
     }
 
     val listState = rememberLazyListState()
+    // 已完成区展开后的分页状态（0.8.x 规格 §三）：首屏 30 条，滑到底再加载下一批。
+    // 不持久化（每次展开重新从 30 条开始，避免上次翻到几百条时展开直接卡）
+    var donePageSize by remember { mutableStateOf(30) }
+    LaunchedEffect(QingdanViewSettings.doneExpanded) {
+        if (!QingdanViewSettings.doneExpanded) donePageSize = 30
+    }
+    // 列表滚到接近底部 → 已完成多显示一批
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            info.totalItemsCount > 0 && (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 3
+        }.collect { nearBottom ->
+            if (nearBottom && QingdanViewSettings.doneExpanded) donePageSize += 30
+        }
+    }
     // 滚动状态外报（0.5.0）：值变化才回调，不逐帧打扰宿主谓词。
     LaunchedEffect(listState.isScrollInProgress) {
         onListScrollInProgress(listState.isScrollInProgress)
@@ -1709,6 +1725,8 @@ fun TasksPage(
                             )
                         },
                     ) {
+                        // 标题显示**总数**（不是当前已加载数），
+                        // 否则「已完成 · 30」会随着分页滚动不断变化，看着像数据在丢
                         GroupHeader("${section.title} · ${section.tasks.size}")
                     }
                 }
@@ -1732,6 +1750,9 @@ fun TasksPage(
                     if (reorderSession.draggingId != null && reorderSession.sectionKey == section.key) {
                         val byId = section.rows.associateBy { it.task.id }
                         reorderSession.orderSnapshot.mapNotNull { byId[it] }
+                    } else if (section.key == "done") {
+                        // 已完成分页：只渲染前 donePageSize 条（滑到底再加）
+                        section.rows.take(donePageSize)
                     } else {
                         section.rows
                     }
