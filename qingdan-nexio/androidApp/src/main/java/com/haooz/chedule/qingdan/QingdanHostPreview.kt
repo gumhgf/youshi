@@ -72,27 +72,34 @@ fun QingdanHostDayTasks(
     QdHomeCards.revision.value
 
     val enabled = QdHomeCards.enabled()
-    val baseOrder = QdHomeCards.order().filter { it in enabled }
-    // 考试周自动置顶（规格 §四 第 6 条）：最近 7 天内有考试 → 「最近考试」卡排到最前
+    // 当日任务固定排在最前（用户要求「当日任务在小部件上方」）：
+    // 其余组件（瓷砖网格 / 倒数 / 专注）按首页组件设置里的顺序排在后面。
+    val order = listOf("tasks").filter { it in enabled } +
+        QdHomeCards.order().filter { it in enabled && it != "tasks" }
+
+    // 2×2 数据瓷砖（0.8.x 规格 §四 首页下半部分）：
+    // 洗澡 / 学业 / 待取快递 / 最近考试 / 习惯打卡 五块合并成一张网格。
+    val tileData = rememberHomeTileData(exams, date)
+    val router = LocalAppRouter.current
+    val tileIds = setOf("shower", "academic", "express", "exams", "habits")
+    // 网格里各块的顺序 = 首页组件配置里这几个 id 的先后（显隐已在 order 里过滤）。
+    // 以前网格写死五块、顺序固定，组件设置对瓷砖完全失效——用户反馈的「设置失效」就是这个。
+    val gridOrder = order.filter { it in tileIds }
+    // 考试周自动置顶（规格 §四 第 6 条）：只在网格内部把「最近考试」挪到第一格，
+    // 不再把整个网格顶到当日任务上面（之前按 exams 排序整个 order，网格会被提到最前）。
     val inExamWeek = remember(exams, date) {
         exams.any { it.daysLeft(date) in 0..7 }
     }
-    val order = if (inExamWeek) {
-        baseOrder.sortedBy { if (it == "exams") 0 else 1 }
+    val orderedGrid = if (inExamWeek) {
+        gridOrder.sortedBy { if (it == "exams") 0 else 1 }
     } else {
-        baseOrder
+        gridOrder
     }
-
-    // 2×2 数据瓷砖（0.8.x 规格 §四 首页下半部分）：
-    // 洗澡 / 学业 / 待取快递 / 最近考试 四块进网格；习惯打卡有习惯时也进网格。
-    val tileData = rememberHomeTileData(exams, date)
-    val router = LocalAppRouter.current
     // 网格在「第一个瓷砖类卡片」的位置渲染一次（跟着 order 走）
-    val tileIds = setOf("shower", "academic", "exams", "habits")
     val firstTileIndex = order.indexOfFirst { it in tileIds }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        order.forEach { id ->
+        order.forEachIndexed { index, id ->
             when (id) {
                 "tasks" -> DayTasksSection(
                     date = date,
@@ -115,11 +122,12 @@ fun QingdanHostDayTasks(
                 "countdowns" -> HomeCard("倒数纪念日") { HomeCountdownsRow(countdowns) }
                 "focus" -> HomeCard("今日专注") { HomeFocusRow(focusSessions) }
                 else -> if (id in tileIds) {
-                    // 四个瓷砖类卡片合并成一格网，只在第一个瓷砖位置渲染一次
-                    if (order.indexOf(id) == firstTileIndex) {
+                    // 瓷砖类卡片合并成一格网，只在第一个瓷砖位置渲染一次
+                    if (index == firstTileIndex) {
                         val todayEpoch = date.toEpochDay()
                         val habitDone = habits.count { (it.id to todayEpoch) in checkins }
                         HomeTileGrid(
+                            tileIds = orderedGrid,
                             showerBalance = tileData.showerBalance,
                             gpa = tileData.gpa,
                             pickupCount = tileData.pickupCount,

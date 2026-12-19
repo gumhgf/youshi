@@ -46,6 +46,8 @@ import java.time.LocalDate
  */
 @Composable
 fun HomeTileGrid(
+    /** 要渲染的瓷砖 id，按首页组件配置的顺序与显隐排好（见 [QdHomeCards]）。 */
+    tileIds: List<String>,
     showerBalance: String?,
     gpa: String?,
     pickupCount: Int,
@@ -62,49 +64,55 @@ fun HomeTileGrid(
     onHabits: (() -> Unit)?,
 ) {
     val tiles = buildList {
-        // 洗澡（余额）
-        add(TileData(
-            title = "洗澡",
-            value = showerBalance ?: "—",
-            caption = if (showerBalance != null) "余额" else "未登录",
-            onClick = onShower,
-        ))
-        // 学业（GPA）
-        add(TileData(
-            title = "学业",
-            value = gpa ?: "—",
-            caption = if (gpa != null) "GPA" else "未同步",
-            onClick = onAcademic,
-        ))
-        // 快递（件数 + 驿站）
-        add(TileData(
-            title = "待取快递",
-            value = pickupCount.toString(),
-            caption = if (pickupCount > 0) pickupStation.ifBlank { "件待取" } else "没有待取",
-            onClick = onExpress,
-        ))
-        // 最近考试（倒计时 + 课程日期）
-        add(TileData(
-            title = "最近考试",
-            value = when (examDays) {
-                null -> "—"
-                0 -> "今天"
-                else -> "${examDays}天"
-            },
-            caption = if (examCourse.isNotBlank()) "$examCourse · $examDate" else examDate,
-            onClick = onExam,
-        ))
-        // 习惯打卡：**无习惯时不显示**，有习惯时以「今日进度环」瓷砖加入网格（规格）
-        if (habitTotal > 0 && onHabits != null) {
-            add(TileData(
-                title = "习惯打卡",
-                value = "$habitDone/$habitTotal",
-                caption = "今日完成",
-                onClick = onHabits,
-                progress = if (habitTotal > 0) habitDone.toFloat() / habitTotal else 0f,
-            ))
+        tileIds.forEach { id ->
+            when (id) {
+                // 洗澡（余额）
+                "shower" -> add(TileData(
+                    title = "洗澡",
+                    value = showerBalance ?: "—",
+                    caption = if (showerBalance != null) "余额" else "未登录",
+                    onClick = onShower,
+                ))
+                // 学业（GPA）
+                "academic" -> add(TileData(
+                    title = "学业",
+                    value = gpa ?: "—",
+                    caption = if (gpa != null) "GPA" else "未同步",
+                    onClick = onAcademic,
+                ))
+                // 快递（件数 + 驿站）
+                "express" -> add(TileData(
+                    title = "待取快递",
+                    value = pickupCount.toString(),
+                    caption = if (pickupCount > 0) pickupStation.ifBlank { "件待取" } else "没有待取",
+                    onClick = onExpress,
+                ))
+                // 最近考试（倒计时 + 课程日期）
+                "exams" -> add(TileData(
+                    title = "最近考试",
+                    value = when (examDays) {
+                        null -> "—"
+                        0 -> "今天"
+                        else -> "${examDays}天"
+                    },
+                    caption = if (examCourse.isNotBlank()) "$examCourse · $examDate" else examDate,
+                    onClick = onExam,
+                ))
+                // 习惯打卡：**无习惯时不显示**，有习惯时以「今日进度环」瓷砖加入网格（规格）
+                "habits" -> if (habitTotal > 0 && onHabits != null) {
+                    add(TileData(
+                        title = "习惯打卡",
+                        value = "$habitDone/$habitTotal",
+                        caption = "今日完成",
+                        onClick = onHabits,
+                        progress = if (habitTotal > 0) habitDone.toFloat() / habitTotal else 0f,
+                    ))
+                }
+            }
         }
     }
+    // 一个都没启用（或习惯无数据被跳过）时不占位
+    if (tiles.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         tiles.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

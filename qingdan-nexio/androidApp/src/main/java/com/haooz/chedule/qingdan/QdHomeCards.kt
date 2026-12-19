@@ -18,14 +18,21 @@ object QdHomeCards {
 
     data class Card(val id: String, val label: String, val desc: String)
 
+    /**
+     * 全部组件。顺序即默认顺序：
+     * - 当日任务固定在最前（用户要求「当日任务在小部件上方」）；
+     * - 洗澡/学业/快递/最近考试/习惯打卡五块是「瓷砖」，合并成一张 2×2 网格，
+     *   网格里的先后与显隐就按这里的顺序走（以前这五块写死在网格里，设置改不动）。
+     */
     val ALL: List<Card> = listOf(
         Card("tasks", "当日任务", "看/加/勾今天到期的任务"),
+        Card("shower", "洗澡", "趣智校园余额/用水状态，点进洗澡"),
+        Card("academic", "学业管理", "GPA/学分进度，点进学业分析"),
+        Card("express", "待取快递", "待取件数与驿站，点进快递"),
+        Card("exams", "最近考试", "下一场考试的倒计时，考试周置顶"),
         Card("habits", "习惯打卡", "今日完成度 + 近 7 天"),
         Card("countdowns", "倒数纪念日", "最近几个日子还有几天"),
         Card("focus", "今日专注", "今天的专注时长"),
-        Card("shower", "洗澡", "趣智校园余额/用水状态，点进洗澡"),
-        Card("academic", "学业管理", "GPA/学分进度，点进学业分析"),
-        Card("exams", "最近考试", "下一场考试的倒计时，考试周置顶"),
     )
 
     private val ids = ALL.map { it.id }

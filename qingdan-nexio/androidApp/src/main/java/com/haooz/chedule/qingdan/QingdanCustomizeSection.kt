@@ -37,18 +37,8 @@ import com.haooz.nexioui.theme.NexioTheme
 @Composable
 fun QingdanCustomizeSection(tab: Int) {
     val scheme = NexioTheme.colorScheme
-    if (tab == 0) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            SmallTitle(text = "外观")
-            Text(
-                "今日页的外观主要来自首页组件卡片；卡片样式随全局主题，暂无可单独调节项。",
-                fontSize = 12.5.sp,
-                color = scheme.onSurfaceVariantSummary,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-        }
-        return
-    }
+    // 首页组件的显隐与排序在「外观 / 功能」两个页签都显示：用户反馈在「外观」页签下
+    // 只剩一段说明文字，以为设置入口没了。组件显隐本身既是外观也是功能，两边都放。
     var order by remember { mutableStateOf(QdHomeCards.order()) }
     var enabled by remember { mutableStateOf(QdHomeCards.enabled()) }
 
