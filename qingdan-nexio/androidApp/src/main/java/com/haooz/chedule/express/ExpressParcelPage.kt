@@ -7,6 +7,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +43,9 @@ import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.chedule.qingdan.moduleDocPadding
+import com.haooz.chedule.qingdan.qingdanDocPadding
+import com.haooz.chedule.qingdan.qingdanDocTopPadding
 import com.haooz.chedule.qingdan.qingdanDocScroll
 import com.haooz.chedule.ui.components.DocumentPageScaffold
 import com.haooz.chedule.ui.components.EmptyState
@@ -128,7 +133,7 @@ fun ExpressParcelPage(
         endAction = { _, _, _ ->
             Text(
                 text = "添加",
-                fontSize = 14.sp,
+                style = com.haooz.nexioui.theme.NexioTheme.textStyles.body2,
                 color = scheme.primary,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -141,11 +146,12 @@ fun ExpressParcelPage(
             modifier = Modifier
                 .fillMaxSize()
                 .qingdanDocScroll(scrollBehavior)
-                .padding(horizontal = 16.dp),
+                // 顶距必须走 qingdanDocPadding 的口径（状态栏 + 折叠栏高），
+                // 否则首项会钻到标题栏下面
+                .verticalScroll(rememberScrollState())
+                .padding(moduleDocPadding(hasSmallTitle = true)),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Spacer(Modifier.height(8.dp))
-
             // 短信开关引导（未开启时置顶可见，是主路径的引导）
             if (!smsEnabled) {
                 Card(
@@ -156,13 +162,13 @@ fun ExpressParcelPage(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = if (smsDenied) "短信权限被拒绝，可改用手动添加" else "从本机短信自动识别取件码",
-                            fontSize = 13.sp,
+                            style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1,
                             fontWeight = FontWeight.Medium,
                             color = scheme.onSurface,
                         )
                         Text(
                             text = "只读取短信正文提取取件码，不上传、不读取发件人和联系人；数据只存本机、不进备份。",
-                            fontSize = 11.sp,
+                            style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2,
                             color = scheme.onSurfaceVariant,
                             lineHeight = 17.sp,
                         )
@@ -172,7 +178,7 @@ fun ExpressParcelPage(
                                 minHeight = 0.dp,
                                 insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                 colors = com.haooz.nexioui.button.ButtonDefaults.buttonColorsPrimary(),
-                            ) { Text("开启", fontSize = 13.sp) }
+                            ) { Text("开启") }
                             com.haooz.nexioui.button.FlatTextButton(
                                 text = "手动添加",
                                 onClick = { showAdd = true },
@@ -208,7 +214,7 @@ fun ExpressParcelPage(
                     ctrl.parcelsErrors.takeIf { it.isNotEmpty() }?.let { errs ->
                         Text(
                             text = errs.entries.joinToString("；") { "${it.key.label}：${it.value}" },
-                            fontSize = 11.sp,
+                            style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2,
                             color = scheme.onSurfaceVariant,
                         )
                     }
@@ -277,7 +283,6 @@ fun ExpressParcelPage(
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
         }
     }
 
@@ -321,7 +326,7 @@ fun ExpressParcelPage(
                 insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 colors = CardDefaults.defaultColors(scheme.surfaceContainerHigh, scheme.onSurface),
             ) {
-                Text(it, fontSize = 12.sp, color = scheme.onSurface)
+                Text(it, style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1, color = scheme.onSurface)
             }
         }
     }
@@ -348,7 +353,7 @@ private fun ExpressParcelCard(parcel: ExpressParcel) {
             Column(Modifier.weight(1f)) {
                 Text(
                     text = parcel.station.ifBlank { parcel.platform },
-                    fontSize = 14.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.body2,
                     fontWeight = FontWeight.Medium,
                     color = scheme.onSurface,
                     maxLines = 1,
@@ -360,7 +365,7 @@ private fun ExpressParcelCard(parcel: ExpressParcel) {
                 }
                 Text(
                     text = sub,
-                    fontSize = 11.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2,
                     color = scheme.onSurfaceVariant,
                     maxLines = 1,
                 )
@@ -369,7 +374,7 @@ private fun ExpressParcelCard(parcel: ExpressParcel) {
             if (!parcel.pickupCode.isNullOrBlank()) {
                 Text(
                     text = parcel.pickupCode,
-                    fontSize = 22.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.title3,
                     fontWeight = FontWeight.Bold,
                     color = scheme.onSurface,
                 )
@@ -382,7 +387,7 @@ private fun ExpressParcelCard(parcel: ExpressParcel) {
                         ExpressParcelStatus.TIMEOUT -> "已过期"
                         ExpressParcelStatus.UNKNOWN -> "未知"
                     },
-                    fontSize = 12.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1,
                     color = scheme.onSurfaceVariant,
                 )
             }

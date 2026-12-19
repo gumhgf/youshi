@@ -22,6 +22,9 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.chedule.express.platform.model.CodeType
 import com.haooz.chedule.express.platform.model.Platform
+import com.haooz.chedule.qingdan.moduleDocPadding
+import com.haooz.chedule.qingdan.qingdanDocPadding
+import com.haooz.chedule.qingdan.qingdanDocTopPadding
 import com.haooz.chedule.qingdan.qingdanDocScroll
 import com.haooz.chedule.ui.components.DocumentPageScaffold
 import com.haooz.chedule.ui.components.EmptyState
@@ -44,15 +47,16 @@ fun ExpressCodePage(ctrl: ExpressController, onExit: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .qingdanDocScroll(scrollBehavior)
-                .padding(horizontal = 16.dp),
+                // 顶距必须走 qingdanDocPadding 的口径（状态栏 + 折叠栏高），
+                // 否则首项会钻到标题栏下面
+                .verticalScroll(rememberScrollState())
+                .padding(moduleDocPadding(hasSmallTitle = true)),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Spacer(Modifier.height(8.dp))
-
             SmallTitle("平台身份码")
             Text(
                 text = "在你常去的驿站，出示对应平台的取件身份码即可取件。条码约 3 分钟刷新一次。",
-                fontSize = 12.sp,
+                style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1,
                 color = scheme.onSurfaceVariant,
                 lineHeight = 18.sp,
             )
@@ -60,10 +64,10 @@ fun ExpressCodePage(ctrl: ExpressController, onExit: () -> Unit) {
             if (ctrl.needCainiaoActivate) {
                 Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("淘宝账号在菜鸟侧还没有档案", fontSize = 13.sp, color = scheme.onSurface)
+                        Text("淘宝账号在菜鸟侧还没有档案", style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1, color = scheme.onSurface)
                         Text(
                             "去菜鸟驿站完成一次取件或开通档案后，才能生成菜鸟身份码。",
-                            fontSize = 11.sp,
+                            style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2,
                             color = scheme.onSurfaceVariant,
                         )
                     }
@@ -91,7 +95,7 @@ fun ExpressCodePage(ctrl: ExpressController, onExit: () -> Unit) {
                             )
                             CodeType.IMAGE_URL -> Text(
                                 text = "${p.label}：该平台返回的是图片码，暂不支持显示",
-                                fontSize = 12.sp,
+                                style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1,
                                 color = scheme.onSurfaceVariant,
                             )
                         }
@@ -100,7 +104,7 @@ fun ExpressCodePage(ctrl: ExpressController, onExit: () -> Unit) {
                     Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
                         Text(
                             text = err?.let { "${p.label}：$it" } ?: "${p.label}：取码中…",
-                            fontSize = 12.sp,
+                            style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1,
                             color = if (err != null) scheme.error else scheme.onSurfaceVariant,
                         )
                     }
@@ -114,7 +118,6 @@ fun ExpressCodePage(ctrl: ExpressController, onExit: () -> Unit) {
                     description = "去「我的」登录顺丰 / 淘宝菜鸟 / 京东 / 拼多多后，这里会显示各自的取件条码。",
                 )
             }
-            Spacer(Modifier.height(16.dp))
         }
     }
 }

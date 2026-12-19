@@ -56,7 +56,7 @@ fun TbLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: () 
             insideMargin = PaddingValues(20.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("淘宝菜鸟登录", fontSize = 17.sp, color = scheme.onSurface)
+                Text("淘宝菜鸟登录", style = com.haooz.nexioui.theme.NexioTheme.textStyles.headline2, color = scheme.onSurface)
                 TextField(
                     value = phone,
                     onValueChange = { phone = it.filter(Char::isDigit).take(11) },
@@ -79,7 +79,7 @@ fun TbLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: () 
                     minHeight = 0.dp,
                     insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     colors = com.haooz.nexioui.button.ButtonDefaults.buttonColors(),
-                ) { Text(if (smsSent) "重新发送" else "发送验证码", fontSize = 13.sp) }
+                ) { Text(if (smsSent) "重新发送" else "发送验证码") }
 
                 if (smsSent) {
                     TextField(
@@ -110,16 +110,16 @@ fun TbLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: () 
                         minHeight = 0.dp,
                         insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         colors = com.haooz.nexioui.button.ButtonDefaults.buttonColorsPrimary(),
-                    ) { Text("登录", fontSize = 13.sp) }
+                    ) { Text("登录") }
                 }
 
                 // 多账号选择
                 accounts?.let { list ->
-                    Text("该手机号绑定了多个淘宝账号，请选择：", fontSize = 12.sp, color = scheme.onSurfaceVariant)
+                    Text("该手机号绑定了多个淘宝账号，请选择：", style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1, color = scheme.onSurfaceVariant)
                     list.forEach { acc ->
                         Text(
                             text = acc.nick + if (acc.mostFrequent) "（常用）" else "",
-                            fontSize = 13.sp,
+                            style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1,
                             color = scheme.onSurface,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -143,7 +143,7 @@ fun TbLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: () 
                     }
                 }
 
-                msg?.let { Text(it, fontSize = 11.sp, color = scheme.onSurfaceVariant) }
+                msg?.let { Text(it, style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2, color = scheme.onSurfaceVariant) }
                 Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     com.haooz.nexioui.button.FlatTextButton(

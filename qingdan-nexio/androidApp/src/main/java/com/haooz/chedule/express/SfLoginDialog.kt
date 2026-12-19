@@ -54,10 +54,10 @@ fun SfLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: () 
             insideMargin = PaddingValues(20.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("顺丰登录", fontSize = 17.sp, color = scheme.onSurface)
+                Text("顺丰登录", style = com.haooz.nexioui.theme.NexioTheme.textStyles.headline2, color = scheme.onSurface)
                 Text(
                     text = "先完成安全验证，再接收短信验证码。",
-                    fontSize = 11.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2,
                     color = scheme.onSurfaceVariant,
                 )
                 TextField(
@@ -74,7 +74,7 @@ fun SfLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: () 
                     minHeight = 0.dp,
                     insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     colors = com.haooz.nexioui.button.ButtonDefaults.buttonColors(),
-                ) { Text(if (gt == null) "开始安全验证" else "重新验证", fontSize = 13.sp) }
+                ) { Text(if (gt == null) "开始安全验证" else "重新验证") }
 
                 if (gt != null) {
                     TextField(
@@ -99,7 +99,7 @@ fun SfLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: () 
                         minHeight = 0.dp,
                         insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         colors = com.haooz.nexioui.button.ButtonDefaults.buttonColors(),
-                    ) { Text(if (smsSent) "已发送" else "发送验证码", fontSize = 13.sp) }
+                    ) { Text(if (smsSent) "已发送" else "发送验证码") }
                     com.haooz.nexioui.button.Button(
                         onClick = {
                             busy = true; msg = null
@@ -115,9 +115,9 @@ fun SfLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: () 
                         minHeight = 0.dp,
                         insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         colors = com.haooz.nexioui.button.ButtonDefaults.buttonColorsPrimary(),
-                    ) { Text("登录", fontSize = 13.sp) }
+                    ) { Text("登录") }
                 }
-                msg?.let { Text(it, fontSize = 11.sp, color = scheme.onSurfaceVariant) }
+                msg?.let { Text(it, style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2, color = scheme.onSurfaceVariant) }
                 Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     com.haooz.nexioui.button.FlatTextButton(

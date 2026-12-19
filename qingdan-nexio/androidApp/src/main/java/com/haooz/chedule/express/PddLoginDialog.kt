@@ -71,6 +71,8 @@ fun PddLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: ()
     var salt by remember { mutableStateOf("") }
     var needSms by remember { mutableStateOf(false) }
     var quiz by remember { mutableStateOf<PddQrClient.QuizQuestion?>(null) }
+    /** 多选题已选中的选项 key（单选时只放一个）。 */
+    var quizPicked by remember { mutableStateOf<Set<String>>(emptySet()) }
     var quizOrder by remember { mutableStateOf(1) }
     var smsCode by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -103,6 +105,12 @@ fun PddLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: ()
                                     return@LaunchedEffect
                                 }
                                 is PddQrClient.AuthResult.NeedVerify -> {
+                                    // ⚠️ 必须写回状态：handleVerify 的 vat 只是入参，
+                                    // 短信/答题提交读的是这个状态变量；不写回就是空串，
+                                    // 服务端返回 code=1000（参数非法）。
+                                    vat = auth.verifyAuthToken
+                                    ticket = r.ticket
+                                    secretKey = secretKey
                                     handleVerify(
                                         ctrl = ctrl,
                                         vat = auth.verifyAuthToken,
@@ -110,7 +118,7 @@ fun PddLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: ()
                                         secretKey = secretKey,
                                         scope = scope,
                                         onSms = { needSms = true; hint = "验证码已发送，请输入短信验证码" },
-                                        onQuiz = { q -> quiz = q; quizOrder = 1; hint = "请选择正确答案" },
+                                        onQuiz = { q -> quiz = q; quizPicked = emptySet(); quizOrder = 1; hint = "请选择正确答案" },
                                         onWeb = { u -> verifyUrl = u },
                                         onOk = { done(it) },
                                         onSalt = { salt = it },
@@ -151,18 +159,18 @@ fun PddLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: ()
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("拼多多登录", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = scheme.onSurface)
+                    Text("拼多多登录", style = com.haooz.nexioui.theme.NexioTheme.textStyles.headline2, fontWeight = FontWeight.Medium, color = scheme.onSurface)
                     com.haooz.nexioui.button.FlatTextButton(
                         text = "关闭",
                         onClick = onDismiss,
                         minWidth = 0.dp,
                         minHeight = 0.dp,
                         insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+                        textStyle = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1,
                         textColor = scheme.onSurfaceVariant,
                     )
                 }
-                Text(hint, fontSize = 11.sp, color = scheme.onSurfaceVariant)
+                Text(hint, style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2, color = scheme.onSurfaceVariant)
 
                 // 二维码（白底，扫码需要对比度）
                 if (!needSms && quiz == null && verifyUrl == null) {
@@ -182,7 +190,7 @@ fun PddLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: ()
                                 )
                             }
                         } else {
-                            Text("二维码渲染失败", fontSize = 12.sp, color = scheme.error)
+                            Text("二维码渲染失败", style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1, color = scheme.error)
                         }
                     }
                 }
@@ -200,6 +208,11 @@ fun PddLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: ()
                         onClick = {
                             busy = true; msg = null
                             scope.launch {
+                                if (vat.isBlank() || salt.isBlank()) {
+                                    msg = "验证会话已失效，请关闭后重新扫码"
+                                    busy = false
+                                    return@launch
+                                }
                                 runCatching {
                                     if (!ctrl.pddQr.userVerify(vat, salt, smsCode)) {
                                         error("验证码校验未通过")
@@ -220,69 +233,126 @@ fun PddLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: ()
                         minHeight = 0.dp,
                         insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         colors = ButtonDefaults.buttonColorsPrimary(),
-                    ) { Text("提交验证", fontSize = 13.sp) }
+                    ) { Text("提交验证") }
                 }
 
                 // 二次验证：知识答题
                 quiz?.let { q ->
                     Text(
                         text = q.desc,
-                        fontSize = 13.sp,
+                        style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1,
                         color = scheme.onSurface,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    q.options.forEach { (key, label) ->
+                    val multi = q.correctAnswerCnt > 1
+                    if (multi) {
                         Text(
-                            text = label,
-                            fontSize = 13.sp,
-                            color = scheme.onSurface,
+                            text = "多选题（需选 ${q.correctAnswerCnt} 项）",
+                            style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                    q.options.forEach { (key, label) ->
+                        val picked = key in quizPicked
+                        Text(
+                            text = if (picked) "✓ $label" else label,
+                            style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1,
+                            color = if (picked) scheme.primary else scheme.onSurface,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable(enabled = !busy) {
-                                    busy = true; msg = null
-                                    scope.launch {
-                                        runCatching {
-                                            ctrl.pddQr.challengeVerify(
-                                                vat = vat,
-                                                salt = salt,
-                                                questionId = q.questionId,
-                                                optionKeys = listOf(key),
-                                                questionOrderNumber = quizOrder,
-                                            )
-                                        }.onSuccess { code ->
-                                            when (code) {
-                                                0 -> runCatching {
-                                                    ctrl.pddQr.authTicket(ticket, secretKey, vat, 1)
-                                                }.onSuccess { auth ->
-                                                    if (auth is PddQrClient.AuthResult.Ok) {
-                                                        done(auth.credential)
-                                                    } else {
-                                                        msg = "验证通过但服务端仍要求验证，请重新扫码"
-                                                    }
-                                                }.onFailure { msg = "收尾失败：${it.message}" }
-                                                3002 -> runCatching {
-                                                    ctrl.pddQr.challengeCaptcha(vat, salt)
-                                                }.onSuccess { next ->
-                                                    if (next != null) {
-                                                        quiz = next
-                                                        quizOrder++
-                                                        msg = "答案不正确，请再试一次"
-                                                    } else {
-                                                        msg = "验证异常，请关闭后重新扫码"
-                                                    }
-                                                }.onFailure { msg = "取题失败：${it.message}" }
-                                                else -> msg = "提交失败（code=$code）"
-                                            }
-                                        }.onFailure { msg = "提交失败：${it.message}" }
-                                        busy = false
+                                // 点选项只切换选中态；提交走下面的按钮
+                                .clickable {
+                                    quizPicked = if (multi) {
+                                        if (picked) quizPicked - key else quizPicked + key
+                                    } else {
+                                        setOf(key)
                                     }
+                                    msg = null
                                 }
                                 .padding(vertical = 8.dp),
                         )
                     }
+                    com.haooz.nexioui.button.Button(
+                        onClick = {
+                            val chosen = quizPicked.toList()
+                            if (chosen.isEmpty()) {
+                                msg = "请先选择答案"
+                                return@Button
+                            }
+                            if (multi && chosen.size != q.correctAnswerCnt) {
+                                msg = "这道题需要选 ${q.correctAnswerCnt} 项"
+                                return@Button
+                            }
+                            busy = true; msg = null
+                            scope.launch {
+                                if (vat.isBlank() || salt.isBlank()) {
+                                    msg = "验证会话已失效，请关闭后重新扫码"
+                                    busy = false
+                                    return@launch
+                                }
+                                runCatching {
+                                    ctrl.pddQr.challengeVerify(
+                                        vat = vat,
+                                        salt = salt,
+                                        questionId = q.questionId,
+                                        optionKeys = chosen,
+                                        questionOrderNumber = if (q.questionOrder > 0) q.questionOrder else quizOrder,
+                                    )
+                                }.onSuccess { code ->
+                                    when (code) {
+                                        0 -> runCatching {
+                                            ctrl.pddQr.authTicket(ticket, secretKey, vat, 1)
+                                        }.onSuccess { auth ->
+                                            when (auth) {
+                                                is PddQrClient.AuthResult.Ok -> done(auth.credential)
+                                                is PddQrClient.AuthResult.NeedVerify -> {
+                                                    vat = auth.verifyAuthToken
+                                                    runCatching { ctrl.pddQr.vcPreCk(auth.verifyAuthToken) }
+                                                        .onSuccess { pre ->
+                                                            salt = pre.salt
+                                                            runCatching {
+                                                                ctrl.pddQr.challengeCaptcha(auth.verifyAuthToken, pre.salt)
+                                                            }.onSuccess { next ->
+                                                                if (next != null) {
+                                                                    quiz = next
+                                                                    quizPicked = emptySet()
+                                                                    quizOrder = 1
+                                                                    msg = "还需继续验证"
+                                                                } else {
+                                                                    msg = "验证异常，请关闭后重新扫码"
+                                                                }
+                                                            }.onFailure { msg = "取题失败：${it.message}" }
+                                                        }.onFailure { msg = "验证会话失效，请重新扫码" }
+                                                }
+                                            }
+                                        }.onFailure { msg = "收尾失败：${it.message}" }
+                                        3002 -> runCatching {
+                                            ctrl.pddQr.challengeCaptcha(vat, salt)
+                                        }.onSuccess { next ->
+                                            if (next != null) {
+                                                quiz = next
+                                                quizPicked = emptySet()
+                                                quizOrder++
+                                                msg = "答案不正确，请再试一次"
+                                            } else {
+                                                msg = "验证异常，请关闭后重新扫码"
+                                            }
+                                        }.onFailure { msg = "取题失败：${it.message}" }
+                                        else -> msg = "提交失败（code=$code）"
+                                    }
+                                }.onFailure { msg = "提交失败：${it.message}" }
+                                busy = false
+                            }
+                        },
+                        enabled = !busy && quizPicked.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                        minHeight = 0.dp,
+                        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        colors = com.haooz.nexioui.button.ButtonDefaults.buttonColorsPrimary(),
+                    ) { Text("提交答案") }
                 }
 
-                msg?.let { Text(it, fontSize = 11.sp, color = scheme.error) }
+                msg?.let { Text(it, style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2, color = scheme.error) }
                 Spacer(Modifier.height(4.dp))
                 FlatTextButton(text = "取消", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
             }

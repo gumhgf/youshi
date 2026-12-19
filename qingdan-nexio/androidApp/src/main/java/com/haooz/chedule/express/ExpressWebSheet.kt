@@ -168,7 +168,7 @@ fun ExpressWebSheet(
                 Text(
                     "关闭",
                     color = scheme.primary,
-                    fontSize = 15.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.body2,
                     modifier = Modifier
                         .clickable { onClose() }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -177,7 +177,7 @@ fun ExpressWebSheet(
                 Text(
                     title,
                     color = scheme.onBackground,
-                    fontSize = 17.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.headline2,
                     fontWeight = FontWeight.SemiBold,
                 )
             }

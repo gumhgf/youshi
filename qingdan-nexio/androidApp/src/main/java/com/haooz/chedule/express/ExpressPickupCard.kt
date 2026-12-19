@@ -70,7 +70,7 @@ fun ExpressPickupCard(
             ) {
                 val initial = pickup.carrier.take(1).ifBlank { "" }
                 if (initial.isNotEmpty()) {
-                    Text(initial, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = scheme.onSurfaceVariant)
+                    Text(initial, style = com.haooz.nexioui.theme.NexioTheme.textStyles.body2, fontWeight = FontWeight.Medium, color = scheme.onSurfaceVariant)
                 } else {
                     androidx.compose.foundation.Image(
                         imageVector = MinimalIcons.MoveToList,
@@ -88,7 +88,7 @@ fun ExpressPickupCard(
                     text = pickup.station.ifBlank {
                         if (pickup.source == ExpressSource.SMS) "短信识别" else "手动添加"
                     },
-                    fontSize = 14.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.body2,
                     fontWeight = FontWeight.Medium,
                     color = scheme.onSurface,
                     maxLines = 1,
@@ -102,7 +102,7 @@ fun ExpressPickupCard(
                 if (sub.isNotBlank()) {
                     Text(
                         text = sub,
-                        fontSize = 11.sp,
+                        style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2,
                         color = scheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -113,7 +113,7 @@ fun ExpressPickupCard(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = excerpt,
-                        fontSize = 10.sp,
+                        style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2,
                         color = scheme.onSurfaceVariant.copy(alpha = 0.8f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -131,12 +131,12 @@ fun ExpressPickupCard(
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = pickup.code,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = scheme.onSurface,
-                    style = androidx.compose.ui.text.TextStyle(
+                    // title2（24sp）+ 等宽数字：取件码要人工核对，字宽一致才不串行
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.title2.copy(
+                        fontWeight = FontWeight.Bold,
                         fontFeatureSettings = "tnum",
                     ),
+                    color = scheme.onSurface,
                     maxLines = 1,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -155,8 +155,7 @@ fun ExpressPickupCard(
                         minWidth = 0.dp,
                         minHeight = 0.dp,
                         insideMargin = PaddingValues(horizontal = 8.dp, vertical = 3.dp),
-                        textStyle = androidx.compose.ui.text.TextStyle(
-                            fontSize = 11.sp,
+                        textStyle = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2.copy(
                             fontWeight = FontWeight.Medium,
                         ),
                         textColor = scheme.primary,
@@ -167,8 +166,7 @@ fun ExpressPickupCard(
                         minWidth = 0.dp,
                         minHeight = 0.dp,
                         insideMargin = PaddingValues(horizontal = 8.dp, vertical = 3.dp),
-                        textStyle = androidx.compose.ui.text.TextStyle(
-                            fontSize = 11.sp,
+                        textStyle = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2.copy(
                             fontWeight = FontWeight.Medium,
                         ),
                         textColor = scheme.onSurfaceVariant,

@@ -81,3 +81,23 @@ fun qingdanDocTopPadding(hasSmallTitle: Boolean = false): Dp {
         CollapsibleTopAppBarDefaults.CollapsedHeight +
         pageTopExtra(isTabletWidth(), hasSmallTitle)
 }
+
+/**
+ * 二级模块页面（快递 / 洗澡）的内容内边距：与 [qingdanDocPadding] 同口径，
+ * **只把底部换成悬浮底栏的 inset**（`LocalModuleTabBottomInset`）。
+ *
+ * 为什么不能直接用 [qingdanDocPadding]：
+ * - 它的 bottom 是 60dp（路由整页口径），二级页面底栏是悬浮胶囊，需要 ~86dp；
+ * - 它的横向是 16/20（手机/平板），二级页面沿用同一横向，不要自己写 0。
+ */
+@Composable
+fun moduleDocPadding(hasSmallTitle: Boolean = true): PaddingValues {
+    val isTablet = isTabletWidth()
+    val horizontal = if (isTablet) 20.dp else 16.dp
+    return PaddingValues(
+        start = horizontal,
+        end = horizontal,
+        top = qingdanDocTopPadding(hasSmallTitle),
+        bottom = com.haooz.chedule.ui.components.LocalModuleTabBottomInset.current,
+    )
+}

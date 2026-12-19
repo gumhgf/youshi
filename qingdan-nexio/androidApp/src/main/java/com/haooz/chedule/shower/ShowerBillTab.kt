@@ -4,6 +4,8 @@ package com.haooz.chedule.shower
 
 import androidx.compose.foundation.clickable
 import com.haooz.chedule.ui.components.PowerCache
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,6 +26,9 @@ import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.chedule.qingdan.moduleDocPadding
+import com.haooz.chedule.qingdan.qingdanDocPadding
+import com.haooz.chedule.qingdan.qingdanDocTopPadding
 import com.haooz.chedule.qingdan.qingdanDocScroll
 import com.haooz.chedule.ui.components.DocumentPageScaffold
 import com.haooz.chedule.ui.components.EmptyState
@@ -52,10 +57,11 @@ fun ShowerBillTab(
             modifier = Modifier
                 .fillMaxSize()
                 .qingdanDocScroll(scrollBehavior)
-                .padding(horizontal = 16.dp),
+                // 顶距走 qingdanDocPadding（状态栏 + 折叠栏高），否则首项被标题栏遮住
+                .verticalScroll(rememberScrollState())
+                .padding(moduleDocPadding(hasSmallTitle = true)),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Spacer(Modifier.height(6.dp))
 
             // ── 余额卡 ────────────────────────────────────────────────
             Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(18.dp)) {
@@ -172,7 +178,6 @@ fun ShowerBillTab(
                 enabled = !ctrl.billsLoading,
                 onClick = onRefreshBills,
             )
-            Spacer(Modifier.height(16.dp))
         }
     }
 }

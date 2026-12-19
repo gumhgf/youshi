@@ -6,6 +6,8 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -33,6 +35,9 @@ import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.chedule.express.platform.model.Platform
+import com.haooz.chedule.qingdan.moduleDocPadding
+import com.haooz.chedule.qingdan.qingdanDocPadding
+import com.haooz.chedule.qingdan.qingdanDocTopPadding
 import com.haooz.chedule.qingdan.qingdanDocScroll
 import com.haooz.chedule.ui.components.DocumentPageScaffold
 import com.haooz.chedule.ui.components.text.miuix.Text
@@ -73,11 +78,12 @@ fun ExpressMinePage(ctrl: ExpressController, onExit: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .qingdanDocScroll(scrollBehavior)
-                .padding(horizontal = 16.dp),
+                // 顶距必须走 qingdanDocPadding 的口径（状态栏 + 折叠栏高），
+                // 否则首项会钻到标题栏下面
+                .verticalScroll(rememberScrollState())
+                .padding(moduleDocPadding(hasSmallTitle = true)),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Spacer(Modifier.height(8.dp))
-
             SmallTitle("平台账号")
             Platform.entries.forEach { p ->
                 ExpressPlatformCard(ctrl = ctrl, platform = p)
@@ -115,7 +121,6 @@ fun ExpressMinePage(ctrl: ExpressController, onExit: () -> Unit) {
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
         }
     }
 }
@@ -133,20 +138,20 @@ private fun ExpressPlatformCard(ctrl: ExpressController, platform: Platform) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = platform.label,
-                    fontSize = 15.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.body2,
                     color = scheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     text = if (loggedIn) "已登录" else "未登录",
-                    fontSize = 12.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1,
                     color = if (loggedIn) scheme.primary else scheme.onSurfaceVariant,
                 )
             }
             if (loggedIn) {
                 Text(
                     text = "退出登录",
-                    fontSize = 13.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1,
                     color = scheme.error,
                     modifier = Modifier
                         .clickable {
@@ -163,19 +168,19 @@ private fun ExpressPlatformCard(ctrl: ExpressController, platform: Platform) {
                         Platform.JD -> "手机号 + 滑块 + 短信验证码"
                         Platform.PDD -> "扫码登录（拼多多 App 扫二维码）"
                     },
-                    fontSize = 11.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2,
                     color = scheme.onSurfaceVariant,
                 )
                 Text(
                     text = "登录",
-                    fontSize = 13.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1,
                     color = scheme.primary,
                     modifier = Modifier
                         .clickable { dialogOpen = true }
                         .padding(vertical = 4.dp),
                 )
             }
-            message?.let { Text(it, fontSize = 11.sp, color = scheme.onSurfaceVariant) }
+            message?.let { Text(it, style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2, color = scheme.onSurfaceVariant) }
         }
     }
 

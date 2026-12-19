@@ -58,10 +58,10 @@ fun JdLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: () 
             insideMargin = PaddingValues(20.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("京东登录", fontSize = 17.sp, color = scheme.onSurface)
+                Text("京东登录", style = com.haooz.nexioui.theme.NexioTheme.textStyles.headline2, color = scheme.onSurface)
                 Text(
                     text = "手机号 → 滑块验证 → 短信验证码。",
-                    fontSize = 11.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2,
                     color = scheme.onSurfaceVariant,
                 )
                 TextField(
@@ -86,7 +86,7 @@ fun JdLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: () 
                     minHeight = 0.dp,
                     insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     colors = com.haooz.nexioui.button.ButtonDefaults.buttonColors(),
-                ) { Text("开始验证", fontSize = 13.sp) }
+                ) { Text("开始验证") }
 
                 if (smsSent) {
                     TextField(
@@ -111,12 +111,12 @@ fun JdLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: () 
                         minHeight = 0.dp,
                         insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         colors = com.haooz.nexioui.button.ButtonDefaults.buttonColorsPrimary(),
-                    ) { Text("登录", fontSize = 13.sp) }
+                    ) { Text("登录") }
                 }
 
                 Text(
                     text = if (manualOpen) "收起手动粘贴" else "手动粘贴 Cookie（备用）",
-                    fontSize = 12.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1,
                     color = scheme.primary,
                     modifier = Modifier
                         .padding(vertical = 2.dp)
@@ -152,10 +152,10 @@ fun JdLoginDialog(ctrl: ExpressController, onDismiss: () -> Unit, onSuccess: () 
                         minHeight = 0.dp,
                         insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         colors = com.haooz.nexioui.button.ButtonDefaults.buttonColors(),
-                    ) { Text("用 Cookie 登录", fontSize = 13.sp) }
+                    ) { Text("用 Cookie 登录") }
                 }
 
-                msg?.let { Text(it, fontSize = 11.sp, color = scheme.onSurfaceVariant) }
+                msg?.let { Text(it, style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2, color = scheme.onSurfaceVariant) }
                 Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     com.haooz.nexioui.button.FlatTextButton(

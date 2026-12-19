@@ -71,13 +71,13 @@ fun ExpressAddDialog(
             ) {
                 Text(
                     text = "添加取件码",
-                    fontSize = 16.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.headline2,
                     fontWeight = FontWeight.Medium,
                     color = scheme.onSurface,
                 )
                 Text(
                     text = "可以直接粘贴整条短信自动提取，也可以手填。",
-                    fontSize = 12.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1,
                     color = scheme.onSurfaceVariant,
                 )
                 TextField(
@@ -89,7 +89,7 @@ fun ExpressAddDialog(
                 )
                 Text(
                     text = "从粘贴内容提取",
-                    fontSize = 13.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1,
                     color = scheme.primary,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -107,7 +107,7 @@ fun ExpressAddDialog(
                 if (parsedOnce) {
                     Text(
                         text = if (code.isBlank()) "没提取到取件码，请手动填写" else "已填入 $code",
-                        fontSize = 11.sp,
+                        style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote2,
                         color = if (code.isBlank()) scheme.error else scheme.onSurfaceVariant,
                     )
                 }
@@ -152,7 +152,7 @@ fun ExpressAddDialog(
                         minHeight = 0.dp,
                         insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         colors = com.haooz.nexioui.button.ButtonDefaults.buttonColorsPrimary(),
-                    ) { Text("保存", fontSize = 13.sp) }
+                    ) { Text("保存") }
                 }
             }
         }
@@ -172,13 +172,13 @@ fun ExpressDeleteDialog(code: String, onDismiss: () -> Unit, onConfirm: () -> Un
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "删除取件码",
-                    fontSize = 16.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.headline2,
                     fontWeight = FontWeight.Medium,
                     color = scheme.onSurface,
                 )
                 Text(
                     text = "确定删除 $code 吗？删除后不会被短信重新扫出来。",
-                    fontSize = 13.sp,
+                    style = com.haooz.nexioui.theme.NexioTheme.textStyles.footnote1,
                     color = scheme.onSurfaceVariant,
                 )
                 Row(
@@ -192,7 +192,7 @@ fun ExpressDeleteDialog(code: String, onDismiss: () -> Unit, onConfirm: () -> Un
                         minHeight = 0.dp,
                         insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         colors = com.haooz.nexioui.button.ButtonDefaults.buttonColorsPrimary(),
-                    ) { Text("删除", fontSize = 13.sp) }
+                    ) { Text("删除") }
                 }
             }
         }
