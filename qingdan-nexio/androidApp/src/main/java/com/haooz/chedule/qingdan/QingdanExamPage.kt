@@ -522,6 +522,8 @@ private fun ExamAiImportDialog(
     var pasted by remember { mutableStateOf(initialText.orEmpty()) }
     var parsed by remember { mutableStateOf<List<ExamJsonItem>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    // 正在编辑的条目下标（null = 没在编辑）
+    var editingIndex by remember { mutableStateOf<Int?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -563,19 +565,45 @@ private fun ExamAiImportDialog(
             }
             error?.let { Text(it, fontSize = 12.sp, color = scheme.error) }
             parsed?.let { items ->
-                SmallTitle("预览（共 ${items.size} 条，标红的需修正）")
-                items.forEach { item ->
+                SmallTitle("预览（共 ${items.size} 条，标红的需修正，可改可删）")
+                items.forEachIndexed { index, item ->
                     val bad = item.problem.isNotBlank()
-                    Text(
-                        text = buildString {
-                            append(item.course.ifBlank { "（缺课程名）" })
-                            append(" · ")
-                            append(item.date?.toString() ?: "（日期无效）")
-                            if (item.problem.isNotBlank()) append("  ⚠ ${item.problem}")
-                        },
-                        fontSize = 12.sp,
-                        color = if (bad) scheme.error else scheme.onSurface,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = buildString {
+                                append(item.course.ifBlank { "（缺课程名）" })
+                                append(" · ")
+                                append(item.date?.toString() ?: "（日期无效）")
+                                if (item.problem.isNotBlank()) append("  ⚠ ${item.problem}")
+                            },
+                            fontSize = 12.sp,
+                            color = if (bad) scheme.error else scheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        // 编辑：逐条改字段（改完重算问题，可把标红的改好）
+                        Text(
+                            text = "改",
+                            fontSize = 12.sp,
+                            color = scheme.primary,
+                            modifier = Modifier
+                                .clickable { editingIndex = index }
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                        )
+                        // 删除：不要这条
+                        Text(
+                            text = "删",
+                            fontSize = 12.sp,
+                            color = scheme.error,
+                            modifier = Modifier
+                                .clickable {
+                                    parsed = items.toMutableList().also { it.removeAt(index) }
+                                }
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                        )
+                    }
                 }
                 if (items.any { it.problem.isBlank() }) {
                     ExamActionPill("导入有效条目", primary = true) {
@@ -585,6 +613,85 @@ private fun ExamAiImportDialog(
             }
             Spacer(Modifier.height(4.dp))
             ExamActionPill("取消", primary = false) { onDismiss() }
+        }
+    }
+
+    // 逐条编辑（规格：标红条目可改）。改完重算问题，改对了就不红。
+    val editing = editingIndex?.let { idx -> parsed?.getOrNull(idx) }
+    if (editing != null && editingIndex != null) {
+        ExamItemEditDialog(
+            item = editing,
+            onDismiss = { editingIndex = null },
+            onSave = { updated ->
+                parsed = parsed?.toMutableList()?.also { list ->
+                    if (editingIndex!! in list.indices) list[editingIndex!!] = updated
+                }
+                editingIndex = null
+            },
+        )
+    }
+}
+
+/** 单条条目的编辑弹窗（规格 §四 第 4 条「可改」）。 */
+@Composable
+private fun ExamItemEditDialog(
+    item: ExamJsonItem,
+    onDismiss: () -> Unit,
+    onSave: (ExamJsonItem) -> Unit,
+) {
+    val scheme = NexioTheme.colorScheme
+    var course by remember { mutableStateOf(item.course) }
+    var dateText by remember { mutableStateOf(item.date?.toString().orEmpty()) }
+    var start by remember { mutableStateOf(item.start) }
+    var end by remember { mutableStateOf(item.end) }
+    var location by remember { mutableStateOf(item.location) }
+    var seat by remember { mutableStateOf(item.seat) }
+    var note by remember { mutableStateOf(item.note) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .clip(RoundedCornerShape(18.dp))
+                .background(scheme.surface)
+                .padding(20.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("修改考试条目", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+            ExamField("课程名", course) { course = it }
+            ExamField("日期（2027-01-07）", dateText) { dateText = it }
+            ExamField("开始时间（09:00）", start) { start = it }
+            ExamField("结束时间（11:00）", end) { end = it }
+            ExamField("地点", location) { location = it }
+            ExamField("座位号", seat) { seat = it }
+            ExamField("备注", note) { note = it }
+            error?.let { Text(it, fontSize = 12.sp, color = scheme.error) }
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ExamActionPill("取消", primary = false) { onDismiss() }
+                ExamActionPill("保存", primary = true) {
+                    val date = if (dateText.isBlank()) null else runCatching {
+                        LocalDate.parse(dateText.trim())
+                    }.getOrNull()
+                    if (dateText.isNotBlank() && date == null) {
+                        error = "日期格式不对，应为 2027-01-07"
+                        return@ExamActionPill
+                    }
+                    onSave(
+                        item.copy(
+                            course = course.trim(),
+                            date = date,
+                            start = start.trim(),
+                            end = end.trim(),
+                            location = location.trim(),
+                            seat = seat.trim(),
+                            note = note.trim(),
+                            problem = computeProblem(course.trim(), date),
+                        ),
+                    )
+                }
+            }
         }
     }
 }
@@ -609,6 +716,12 @@ data class ExamJsonItem(
     /** 非空 = 有问题（标红显示）；空 = 可用。 */
     val problem: String = "",
 )
+
+/** 预填条目在用户改完后重新算「问题」（有问题才标红）。 */
+private fun computeProblem(course: String, date: LocalDate?): String = buildList {
+    if (course.isBlank()) add("缺课程名")
+    if (date == null) add("日期无效")
+}.joinToString("；")
 
 /** AI JSON 解析（剥代码块标记、逐字段兜错、标红问题条目）。 */
 object ExamJsonParser {
