@@ -925,20 +925,37 @@ fun TodayScreen(
                                 sectionTimes = sectionTimes,
                                 surfaceOpacity = highlightCardOpacity
                             )
-                            if (isPageToday && !collapseCourses) {
-                                Spacer(modifier = Modifier.height(12.dp))
-                                todayAssistantCard?.invoke(
-                                    TodayAssistantCardData(
-                                        courses = pageCourses,
-                                        tomorrowCourses = tomorrowCourses,
-                                        sectionTimes = sectionTimes,
-                                        morningSections = morningSections,
-                                        afternoonSections = afternoonSections,
-                                        showClassroom = showClassroom,
-                                        showTeacher = showTeacher,
-                                        surfaceOpacity = highlightCardOpacity,
-                                    )
-                                )
+                            if (isPageToday) {
+                                // 收起/展开带高度与淡出过渡（规格：不瞬间消失）
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = !collapseCourses,
+                                    enter = androidx.compose.animation.expandVertically(
+                                        androidx.compose.animation.core.tween(260),
+                                    ) + androidx.compose.animation.fadeIn(
+                                        androidx.compose.animation.core.tween(200),
+                                    ),
+                                    exit = androidx.compose.animation.shrinkVertically(
+                                        androidx.compose.animation.core.tween(260),
+                                    ) + androidx.compose.animation.fadeOut(
+                                        androidx.compose.animation.core.tween(140),
+                                    ),
+                                ) {
+                                    Column {
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        todayAssistantCard?.invoke(
+                                            TodayAssistantCardData(
+                                                courses = pageCourses,
+                                                tomorrowCourses = tomorrowCourses,
+                                                sectionTimes = sectionTimes,
+                                                morningSections = morningSections,
+                                                afternoonSections = afternoonSections,
+                                                showClassroom = showClassroom,
+                                                showTeacher = showTeacher,
+                                                surfaceOpacity = highlightCardOpacity,
+                                            )
+                                        )
+                                    }
+                                }
                             }
                         }
                         LazyColumn(
@@ -963,7 +980,15 @@ fun TodayScreen(
                         ) {
                             if (collapseCourses) {
                                 item(key = "today-course-collapsed") {
-                                    androidx.compose.foundation.layout.Box(Modifier.animateItem()) {
+                                    androidx.compose.foundation.layout.Box(
+                Modifier.animateItem(
+                    fadeInSpec = androidx.compose.animation.core.tween(220),
+                    fadeOutSpec = androidx.compose.animation.core.tween(180),
+                    placementSpec = androidx.compose.animation.core.spring(
+                        dampingRatio = 0.9f, stiffness = 380f,
+                    ),
+                )
+            ) {
                                         CourseCollapsedRow(onExpand = { courseManuallyExpanded = true })
                                     }
                                 }
@@ -1035,29 +1060,52 @@ fun TodayScreen(
                                 surfaceOpacity = highlightCardOpacity
                             )
                         }
-                        if (isPageToday && !collapseCourses) {
+                        if (isPageToday) {
                             item {
-                                todayAssistantCard?.invoke(
-                                    TodayAssistantCardData(
-                                        courses = pageCourses,
-                                        tomorrowCourses = tomorrowCourses,
-                                        sectionTimes = sectionTimes,
-                                        morningSections = morningSections,
-                                        afternoonSections = afternoonSections,
-                                        showClassroom = showClassroom,
-                                        showTeacher = showTeacher,
-                                        surfaceOpacity = highlightCardOpacity,
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = !collapseCourses,
+                                    enter = androidx.compose.animation.expandVertically(
+                                        androidx.compose.animation.core.tween(260),
+                                    ) + androidx.compose.animation.fadeIn(
+                                        androidx.compose.animation.core.tween(200),
+                                    ),
+                                    exit = androidx.compose.animation.shrinkVertically(
+                                        androidx.compose.animation.core.tween(260),
+                                    ) + androidx.compose.animation.fadeOut(
+                                        androidx.compose.animation.core.tween(140),
+                                    ),
+                                ) {
+                                    todayAssistantCard?.invoke(
+                                        TodayAssistantCardData(
+                                            courses = pageCourses,
+                                            tomorrowCourses = tomorrowCourses,
+                                            sectionTimes = sectionTimes,
+                                            morningSections = morningSections,
+                                            afternoonSections = afternoonSections,
+                                            showClassroom = showClassroom,
+                                            showTeacher = showTeacher,
+                                            surfaceOpacity = highlightCardOpacity,
+                                        )
                                     )
-                                )
+                                }
                             }
                         }
                         if (collapseCourses) {
                             item(key = "today-course-collapsed-mobile") {
-                                androidx.compose.foundation.layout.Box(Modifier.animateItem()) {
+                                androidx.compose.foundation.layout.Box(
+                Modifier.animateItem(
+                    fadeInSpec = androidx.compose.animation.core.tween(220),
+                    fadeOutSpec = androidx.compose.animation.core.tween(180),
+                    placementSpec = androidx.compose.animation.core.spring(
+                        dampingRatio = 0.9f, stiffness = 380f,
+                    ),
+                )
+            ) {
                                     CourseCollapsedRow(onExpand = { courseManuallyExpanded = true })
                                 }
                             }
-                        } else if (scheduleViewMode == ScheduleViewMode.TIMELINE && pageCourses.isNotEmpty()) {
+                        }
+                        if (!collapseCourses && scheduleViewMode == ScheduleViewMode.TIMELINE && pageCourses.isNotEmpty()) {
                             addTodayTimeline(
                                 pageCourses, sectionTimes, displayWeek, isPageToday, todayIsDark,
                                 courseCardOpacity,
@@ -1703,6 +1751,15 @@ private fun LazyListScope.addCourseSections(
 ) {
     if (morningCourses.isNotEmpty()) {
         item(key = "today-course-section-morning") {
+            androidx.compose.foundation.layout.Box(
+                Modifier.animateItem(
+                    fadeInSpec = androidx.compose.animation.core.tween(220),
+                    fadeOutSpec = androidx.compose.animation.core.tween(180),
+                    placementSpec = androidx.compose.animation.core.spring(
+                        dampingRatio = 0.9f, stiffness = 380f,
+                    ),
+                )
+            ) {
             Column {
                 CourseSectionTitle(
                     text = TodayStr.morningClasses(),
@@ -1718,10 +1775,20 @@ private fun LazyListScope.addCourseSections(
                     }
                 }
             }
+            }
         }
     }
     if (afternoonCourses.isNotEmpty()) {
         item(key = "today-course-section-afternoon") {
+            androidx.compose.foundation.layout.Box(
+                Modifier.animateItem(
+                    fadeInSpec = androidx.compose.animation.core.tween(220),
+                    fadeOutSpec = androidx.compose.animation.core.tween(180),
+                    placementSpec = androidx.compose.animation.core.spring(
+                        dampingRatio = 0.9f, stiffness = 380f,
+                    ),
+                )
+            ) {
             Column {
                 CourseSectionTitle(
                     text = TodayStr.afternoonClasses(),
@@ -1737,10 +1804,20 @@ private fun LazyListScope.addCourseSections(
                     }
                 }
             }
+            }
         }
     }
     if (eveningCourses.isNotEmpty()) {
         item(key = "today-course-section-evening") {
+            androidx.compose.foundation.layout.Box(
+                Modifier.animateItem(
+                    fadeInSpec = androidx.compose.animation.core.tween(220),
+                    fadeOutSpec = androidx.compose.animation.core.tween(180),
+                    placementSpec = androidx.compose.animation.core.spring(
+                        dampingRatio = 0.9f, stiffness = 380f,
+                    ),
+                )
+            ) {
             Column {
                 CourseSectionTitle(
                     text = TodayStr.eveningClasses(),
@@ -1755,6 +1832,7 @@ private fun LazyListScope.addCourseSections(
                         }
                     }
                 }
+            }
             }
         }
     }
