@@ -18,6 +18,8 @@ object ExpressPrefs {
     private const val KEY_SMS_DAYS = "express_sms_days"
     private const val KEY_EXPIRE_ENABLED = "express_expire_enabled"
     private const val KEY_REMIND_ENABLED = "express_remind_enabled"
+    private const val KEY_REMIND_MODE = "express_remind_mode"
+    private const val KEY_PATROL_MIN = "express_patrol_minutes"
 
     private fun prefs() = AppStorage.store(PREFS)
 
@@ -42,10 +44,37 @@ object ExpressPrefs {
         prefs().edit { putBoolean(KEY_EXPIRE_ENABLED, on) }
     }
 
-    /** 取件码提醒（巡检 Worker）：默认关。 */
+    /** 取件码提醒：默认关。 */
     fun remindEnabled(): Boolean = prefs().getBoolean(KEY_REMIND_ENABLED, false)
 
     fun setRemindEnabled(on: Boolean) {
         prefs().edit { putBoolean(KEY_REMIND_ENABLED, on) }
+    }
+
+    // ── 提醒触发条件（0.8.x 用户要求「不清楚的功能做成多选项」）──────────────
+
+    /**
+     * 提醒触发条件：
+     * - [REMIND_NEW_CODE] 只在新取件码出现时（默认，最克制）
+     * - [REMIND_ANY_CHANGE] 待取件数量有变化就提醒（含平台包裹新增/减少）
+     * - [REMIND_SMS_CHANGE] 短信内容有变化就提醒（比只看'新码'宽松，同码改驿站也算）
+     */
+    const val REMIND_NEW_CODE = 0
+    const val REMIND_ANY_CHANGE = 1
+    const val REMIND_SMS_CHANGE = 2
+
+    fun remindMode(): Int = prefs().getInt(KEY_REMIND_MODE, REMIND_NEW_CODE)
+
+    fun setRemindMode(mode: Int) {
+        prefs().edit { putInt(KEY_REMIND_MODE, mode) }
+    }
+
+    /** 巡检间隔（分钟）：30 / 60 / 120，默认 60（用户口径 ≥60min）。 */
+    fun patrolMinutes(): Int = prefs().getInt(KEY_PATROL_MIN, 60).let {
+        if (it in listOf(30, 60, 120)) it else 60
+    }
+
+    fun setPatrolMinutes(min: Int) {
+        prefs().edit { putInt(KEY_PATROL_MIN, min) }
     }
 }

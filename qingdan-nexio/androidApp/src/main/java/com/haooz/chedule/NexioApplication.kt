@@ -239,6 +239,10 @@ class NexioApplication : Application() {
                 }
                 // APK 沿用检查更新策略：按 latest_tag 保留完整包，不按 mtime 只留最新。
                 com.haooz.chedule.ui.utils.UpdateChecker.cleanupTransientApks(this@NexioApplication)
+                // 快递巡检恢复（启动时按保存的开关重排一次，否则重启后后台提醒就丢了）
+                if (com.haooz.chedule.express.ExpressPrefs.remindEnabled()) {
+                    com.haooz.chedule.express.ExpressPatrol.scheduleNext(this@NexioApplication)
+                }
             }
         }
     }

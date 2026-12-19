@@ -114,10 +114,71 @@ fun ExpressMinePage(ctrl: ExpressController, onExit: () -> Unit) {
                         summary = "超过 14 天未取自动移出",
                         enabled = false,
                     )
-                    ArrowPreference(
+                }
+            }
+            // ── 提醒与巡检（0.8.x）─────────────────────────────────────
+            SmallTitle("提醒与巡检")
+            Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                Column {
+                    var remindOn by remember { mutableStateOf(ExpressPrefs.remindEnabled()) }
+                    com.haooz.nexioui.switchpreference.SwitchPreference(
                         title = "取件码提醒",
-                        summary = "有新取件码时提醒",
-                        enabled = false,
+                        summary = "后台定时检查（约 ${ExpressPrefs.patrolMinutes()} 分钟一次），有新取件时提醒",
+                        checked = remindOn,
+                        onCheckedChange = { on ->
+                            remindOn = on
+                            ExpressPrefs.setRemindEnabled(on)
+                            ExpressPatrol.setEnabled(context, on)
+                        },
+                    )
+                    var mode by remember { mutableStateOf(ExpressPrefs.remindMode()) }
+                    com.haooz.chedule.ui.basic.OverlayDropdownMenu(
+                        title = "提醒条件",
+                        summary = when (mode) {
+                            ExpressPrefs.REMIND_ANY_CHANGE -> "待取件数量有变化就提醒"
+                            ExpressPrefs.REMIND_SMS_CHANGE -> "短信内容有变化就提醒"
+                            else -> "只在新取件码出现时提醒"
+                        },
+                        entry = com.haooz.nexioui.dropdown.DropdownEntry(
+                            items = listOf(
+                                com.haooz.nexioui.dropdown.DropdownItem(
+                                    text = "只在新取件码出现时提醒",
+                                    selected = mode == ExpressPrefs.REMIND_NEW_CODE,
+                                    onClick = { ExpressPrefs.setRemindMode(ExpressPrefs.REMIND_NEW_CODE); mode = ExpressPrefs.REMIND_NEW_CODE },
+                                ),
+                                com.haooz.nexioui.dropdown.DropdownItem(
+                                    text = "待取件数量有变化就提醒",
+                                    selected = mode == ExpressPrefs.REMIND_ANY_CHANGE,
+                                    onClick = { ExpressPrefs.setRemindMode(ExpressPrefs.REMIND_ANY_CHANGE); mode = ExpressPrefs.REMIND_ANY_CHANGE },
+                                ),
+                                com.haooz.nexioui.dropdown.DropdownItem(
+                                    text = "短信内容有变化就提醒",
+                                    selected = mode == ExpressPrefs.REMIND_SMS_CHANGE,
+                                    onClick = { ExpressPrefs.setRemindMode(ExpressPrefs.REMIND_SMS_CHANGE); mode = ExpressPrefs.REMIND_SMS_CHANGE },
+                                ),
+                            ),
+                        ),
+                        collapseOnSelection = true,
+                    )
+                    var patrolMin by remember { mutableStateOf(ExpressPrefs.patrolMinutes()) }
+                    com.haooz.chedule.ui.basic.OverlayDropdownMenu(
+                        title = "检查间隔",
+                        summary = "约 ${patrolMin} 分钟一次（后台限制下可能延后）",
+                        entry = com.haooz.nexioui.dropdown.DropdownEntry(
+                            items = listOf(30, 60, 120).map { m ->
+                                com.haooz.nexioui.dropdown.DropdownItem(
+                                    text = "约 $m 分钟",
+                                    selected = patrolMin == m,
+                                    onClick = {
+                                        ExpressPrefs.setPatrolMinutes(m)
+                                        patrolMin = m
+                                        // 改了间隔立刻按新值重排下一次
+                                        if (ExpressPrefs.remindEnabled()) ExpressPatrol.scheduleNext(context)
+                                    },
+                                )
+                            },
+                        ),
+                        collapseOnSelection = true,
                     )
                 }
             }

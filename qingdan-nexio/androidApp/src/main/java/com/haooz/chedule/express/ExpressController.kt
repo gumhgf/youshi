@@ -46,6 +46,8 @@ class ExpressController(
     private val repo = ExpressRepository(context)
 
     private var lastRefreshAt = 0L
+    /** 上次拉包裹的时间（30 秒节流，与身份码同口径）。 */
+    private var lastParcelRefreshAt = 0L
 
     /**
      * 刷新全部已登录平台的身份码。
@@ -230,13 +232,19 @@ class ExpressController(
      * - 每个平台独立 try：**一个平台失败不影响其它平台**（京东只有身份码，列表返回空）；
      * - 结果写入本地 `express_parcel` 表，UI 从库里读（离线可查）。
      */
-    fun refreshParcels() {
+    fun refreshParcels(force: Boolean = false) {
         if (parcelsLoading) return
+        // **先读缓存上屏**（离线可查、进页面不白屏）：网络失败时仍显示上次结果
+        if (parcels.isEmpty()) parcels = repo.parcels()
+        // 30 秒节流（与身份码同口径）：切页签/回到前台不重复打接口
+        val nowMs = System.currentTimeMillis()
+        if (!force && nowMs - lastParcelRefreshAt < 30_000) return
         val creds = session.credentials.value
         if (creds.isEmpty()) {
             parcels = repo.parcels()
             return
         }
+        lastParcelRefreshAt = nowMs
         scope.launch {
             parcelsLoading = true
             val errs = mutableMapOf<Platform, String>()

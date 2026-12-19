@@ -196,6 +196,11 @@
             android:name=".reminder.WidgetRefreshReceiver"
             android:exported="false" />
 
+        <!-- 快递巡检（定时拉包裹 + 扫短信并提醒） -->
+        <receiver
+            android:name=".express.ExpressPatrolReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".reminder.CourseStartReceiver"
             android:exported="false" />
