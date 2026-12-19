@@ -962,6 +962,10 @@ internal fun CourseScheduleAppMainContent(
                                                                         targetWeek = week,
                                                                     )
                                                                 },
+                                                                // 点课表里的考试格：跳到考试页查看/编辑
+                                                                onExamClick = {
+                                                                    schedulePageRouter.navigate(AppRoute.QingdanExam)
+                                                                },
                                                                 onEmptyLongPress = { day, section, centerX, cellTopY, width, _, addDay, addWeek ->
                                                                     shortcutMenuCourse = null
                                                                     emptyCellMenuTarget =

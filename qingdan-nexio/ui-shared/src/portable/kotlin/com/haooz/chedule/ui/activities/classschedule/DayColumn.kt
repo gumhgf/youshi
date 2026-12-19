@@ -164,6 +164,8 @@ fun DayColumn(
     isDark: Boolean = false,
     /** 当天的考试占格（0.8.x 派活清单 §四）：已按导入开关过滤，空 = 无考试。 */
     exams: List<QingdanExamBridge.ExamGridEntry> = emptyList(),
+    /** 点考试占格：交给宿主（跳考试页 / 弹详情）。 */
+    onExamClick: (QingdanExamBridge.ExamGridEntry) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val totalSections = morningSections + afternoonSections + eveningSections
@@ -196,6 +198,13 @@ fun DayColumn(
             QdExamGrid.spanFor(e.startTime, e.endTime, sectionTimes)
                 ?.let { it.startSection to it.endSection }
         }
+    }
+
+    // 考试占格也算「已占用」：否则点击考试格会穿透到空白层弹出快捷添加
+    // （用户反馈「点击考试会透传到课表快捷添加」）。
+    val occupiedSectionsWithExams = remember(occupiedSections, examSpans) {
+        if (examSpans.isEmpty()) occupiedSections
+        else occupiedSections + examSpans.flatMap { (start, end) -> start..end }
     }
 
     val perSectionPx = with(density) { cardHeightPerSection.dp.toPx() }
@@ -243,7 +252,7 @@ fun DayColumn(
                 }
                 .pointerInput(
                     dayOfWeek,
-                    occupiedSections,
+                    occupiedSectionsWithExams,
                     perSectionPx,
                     sectionTopPx,
                     density,
@@ -251,13 +260,13 @@ fun DayColumn(
                     detectTapGestures(
                         onTap = { offset ->
                             val section = sectionAt(offset.y)
-                            if (section != -1 && section !in occupiedSections) {
+                            if (section != -1 && section !in occupiedSectionsWithExams) {
                                 onPendingChange(dayOfWeek, section)
                             }
                         },
                         onLongPress = { offset ->
                             val section = sectionAt(offset.y)
-                            if (section != -1 && section !in occupiedSections) {
+                            if (section != -1 && section !in occupiedSectionsWithExams) {
                                 hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                                 refreshEmptyLayerBounds()
                                 onEmptyLongPress(
@@ -276,7 +285,7 @@ fun DayColumn(
         // 加号卡直接显隐，点空格子要立刻响应
         if (
             pendingSection in 1..totalSections &&
-            pendingSection !in occupiedSections
+            pendingSection !in occupiedSectionsWithExams
         ) {
             Box(
                 modifier = Modifier
@@ -344,6 +353,11 @@ fun DayColumn(
                 grid = grid,
                 cardHeightPerSection = cardHeightPerSection,
                 isDark = isDark,
+                onClick = { exam ->
+                    // 先清掉可能挂着的加号卡，再交给宿主（跳考试页）
+                    onPendingChange(-1, -1)
+                    onExamClick(exam)
+                },
             )
         }
     }
@@ -362,6 +376,7 @@ private fun ExamGridLayer(
     grid: SpecialGridLayout,
     cardHeightPerSection: Float,
     isDark: Boolean,
+    onClick: (QingdanExamBridge.ExamGridEntry) -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
     exams.forEach { exam ->
@@ -380,7 +395,13 @@ private fun ExamGridLayer(
                 .fillMaxWidth(if (conflict) 0.62f else 1f)
                 .offset(y = top.dp)
                 .height(heightDp.dp)
-                .padding(2.dp),
+                .padding(2.dp)
+                // 考试格可点：消费点击（不再穿透到下方空白层的快捷添加），
+                // 由宿主跳考试页查看/编辑。
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) { onClick(exam) },
         ) {
             // 深色底：跟随主题深浅两套（深色用最深容器，浅色用墨色），不写死色值
             val bg = if (isDark) scheme.surfaceContainerHighest else Color(0xFF202024)

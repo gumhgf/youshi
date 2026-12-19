@@ -197,6 +197,8 @@ fun MainScheduleScreen(
         addWeek: Int,
     ) -> Unit = { _, _, _, _, _, _, _, _ -> },
     onCourseLongPress: (course: Course, cardLeft: Float, cardTop: Float, width: Float, height: Float, currentWeek: Int) -> Unit = { _, _, _, _, _, _ -> },
+    /** 点考试占格（0.8.x）：交给宿主跳考试页。 */
+    onExamClick: (com.haooz.chedule.ui.qingdan.QingdanExamBridge.ExamGridEntry) -> Unit = {},
     onCourseDragStart: (courseId: String) -> Unit = { _ -> },
     onCourseDrag: (courseId: String, offsetX: Float, offsetY: Float) -> Unit = { _, _, _ -> },
     onCourseDragEnd: (courseId: String) -> Unit = { _ -> },
@@ -736,6 +738,7 @@ fun MainScheduleScreen(
                 selection = selection,
                 dateForTeachingPosition = dateForTeachingPosition,
                 specialItemEditor = specialItemEditor,
+                onExamClick = onExamClick,
             )
         }
 
@@ -1249,6 +1252,7 @@ private fun ScheduleWeekPage(
     selection: CourseDetailState,
     dateForTeachingPosition: (Int, Int) -> LocalDate?,
     specialItemEditor: SpecialItemEditorState,
+    onExamClick: (com.haooz.chedule.ui.qingdan.QingdanExamBridge.ExamGridEntry) -> Unit = {},
 ) {
     // 借位页：长距跳转期间这一页临时按目标周出内容
     val page = jumpNeighbor?.resolve(physicalPage) ?: physicalPage
@@ -1321,6 +1325,7 @@ private fun ScheduleWeekPage(
                         selection = selection,
                         dateForTeachingPosition = dateForTeachingPosition,
                         specialItemEditor = specialItemEditor,
+                        onExamClick = onExamClick,
                     )
                 }
             }
@@ -1461,6 +1466,7 @@ private fun WeekGridPage(
     selection: CourseDetailState,
     dateForTeachingPosition: (Int, Int) -> LocalDate?,
     specialItemEditor: SpecialItemEditorState,
+    onExamClick: (com.haooz.chedule.ui.qingdan.QingdanExamBridge.ExamGridEntry) -> Unit = {},
 ) {
     val density = LocalDensity.current
     val hapticFeedback = LocalHapticFeedback.current
@@ -1889,6 +1895,7 @@ private fun WeekGridPage(
                         isDark = config.isDark,
                         // 考试占格（0.8.x）：本列日期上的考试（已按导入开关过滤）
                         exams = columnDate?.let { examEntriesByDate[it].orEmpty() }.orEmpty(),
+                        onExamClick = onExamClick,
                         modifier = Modifier
                             .weight(1f)
                             .onGloballyPositioned { coordinates ->
