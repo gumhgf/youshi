@@ -2241,9 +2241,10 @@ internal fun CourseScheduleAppMainContent(
                             show = showCampusTools,
                             onDismiss = { showCampusTools = false },
                             onTool = { id ->
+                                // 统一从注册表取去向（单一数据源）：之前这里只写了
+                                // 4 个分支，其余全走 else -> Unit，所以电费/快递/学业/考试
+                                // 等入口点了没反应（用户反馈「常用工具的很多入口都失效了」）。
                                 when (id) {
-                                    "grades" -> router.navigate(AppRoute.QingdanEduGrades)
-                                    "shower" -> router.navigate(AppRoute.QingdanShower)
                                     "new_task" -> {
                                         QingdanMenuBridge.requestNewTask()
                                         onMainTabSelected(qingdanTabIndex)
@@ -2252,8 +2253,13 @@ internal fun CourseScheduleAppMainContent(
                                         viewModel.showAddDialog()
                                         onMainTabSelected(scheduleTabIndex)
                                     }
-                                    // classroom / dorm_power / air_power / express：占位，无动作
-                                    else -> Unit
+                                    else -> {
+                                        val module = com.haooz.chedule.ui.components.CampusRegistry.byId(id)
+                                        val route = module?.route
+                                        if (route != null) {
+                                            router.navigate(route)
+                                        }
+                                    }
                                 }
                                 showCampusTools = false
                             },
