@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -93,6 +94,16 @@ fun HomeTileGrid(
             caption = if (examCourse.isNotBlank()) "$examCourse · $examDate" else examDate,
             onClick = onExam,
         ))
+        // 习惯打卡：**无习惯时不显示**，有习惯时以「今日进度环」瓷砖加入网格（规格）
+        if (habitTotal > 0 && onHabits != null) {
+            add(TileData(
+                title = "习惯打卡",
+                value = "$habitDone/$habitTotal",
+                caption = "今日完成",
+                onClick = onHabits,
+                progress = if (habitTotal > 0) habitDone.toFloat() / habitTotal else 0f,
+            ))
+        }
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         tiles.chunked(2).forEach { row ->
@@ -104,18 +115,6 @@ fun HomeTileGrid(
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-        // 习惯打卡：无习惯时不显示（规格）；有则进网格（今日进度环）
-        if (habitTotal > 0 && onHabits != null) {
-            HomeTile(
-                TileData(
-                    title = "习惯打卡",
-                    value = "$habitDone/$habitTotal",
-                    caption = "今日完成",
-                    onClick = onHabits,
-                ),
-                Modifier.fillMaxWidth(),
-            )
-        }
     }
 }
 
@@ -124,19 +123,61 @@ private data class TileData(
     val value: String,
     val caption: String,
     val onClick: () -> Unit,
+    /** 0..1 的进度（只有习惯打卡瓷砖用，画今日进度环）；null = 不画环。 */
+    val progress: Float? = null,
 )
 
 @Composable
 private fun HomeTile(tile: TileData, modifier: Modifier = Modifier) {
     val scheme = NexioTheme.colorScheme
+    // 瓷砖本体：等高（2 乘 2）、圆角、底色、可点
+    val tileBase = modifier
+        .aspectRatio(1.55f)
+        .clip(RoundedCornerShape(16.dp))
+        .background(scheme.surfaceContainerHigh)
+        .clickable { tile.onClick() }
+    // 有 progress 的瓷砖画一圈进度环（习惯打卡的今日完成度）
+    if (tile.progress != null) {
+        Box(tileBase) {
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val stroke = 6.dp.toPx()
+                val inset = stroke / 2f
+                val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                val arcSize = androidx.compose.ui.geometry.Size(
+                    size.width - stroke, size.height - stroke,
+                )
+                drawArc(
+                    color = scheme.outline.copy(alpha = 0.25f),
+                    startAngle = 0f, sweepAngle = 360f, useCenter = false,
+                    topLeft = topLeft, size = arcSize,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(stroke),
+                )
+                drawArc(
+                    color = scheme.primary,
+                    startAngle = -90f,
+                    sweepAngle = 360f * (tile.progress ?: 0f),
+                    useCenter = false,
+                    topLeft = topLeft, size = arcSize,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                        stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    ),
+                )
+            }
+            HomeTileContent(tile, Modifier.fillMaxSize())
+        }
+        return
+    }
+    Box(tileBase) {
+        HomeTileContent(tile, Modifier.fillMaxSize())
+    }
+}
+
+/** 瓷砖内容（标题 / 主数字 / 副文案）——普通瓷砖与进度环瓷砖共用。 */
+@Composable
+private fun HomeTileContent(tile: TileData, modifier: Modifier = Modifier) {
+    val scheme = NexioTheme.colorScheme
     Column(
-        modifier
-            // 方形视觉：保持等高（2 乘 2）
-            .aspectRatio(1.55f)
-            .clip(RoundedCornerShape(16.dp))
-            .background(scheme.surfaceContainerHigh)
-            .clickable { tile.onClick() }
-            .padding(14.dp),
+        modifier.padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
