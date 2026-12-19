@@ -4666,3 +4666,62 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 - **真机全部未验**：三页签切换、账单真实数据、趋势图、绑定寝室筛选、常用设备排序、倒计时、通知、前台服务。
 - 账单 `consumeDate` 的真实格式只有 LinYu 的样本作依据，没实测样本。
 - 待对账（`pendingSettlements`）目前只有存储，**对账逻辑（用真账单回填）还没接**。
+
+---
+
+## v0.8.0 · 快递模块平台移植（四平台 adapter + 登录 + 身份码 + 包裹聚合）
+
+按用户明确授权（2026-12）**直接移植** [njpemo/mashangqu](https://github.com/njpemo/mashangqu)
+（MIT，README 另有禁商用条款，已在 `THIRD-PARTY-NOTICES.md` 如实记录两处口径矛盾）。
+
+### 移植范围与改动口径
+| 项 | 处理 |
+|---|---|
+| 四平台 adapter | 照搬（顺丰 611 / 淘宝 476+388+135+148 / 京东 570+103 / 拼多多 692+422+119 行） |
+| 包名 | `com.aggapp.*` → `com.haooz.chedule.express.platform.*` |
+| 依赖注入 | **去掉** `javax.inject`（本项目无 Hilt/Dagger），改构造器直传 |
+| 如意邻里（RYLL） | **整体删除**（临大无此驿站系统）：枚举、adapter、client 全不留 |
+| RYLL 的 zxing PIN 解码 | 一并删（唯一用处） |
+| 文件头 | 保留 MIT 版权与出处（`njpemo/mashangqu`） |
+
+### 新增文件（`androidApp/.../express/platform/`）
+- `api/`：`PlatformAdapter` 契约、`AppLog`、`NetDebug`
+- `model/`：`Platform`（四平台）/`Credential`/`IdentityCode`/`ExpressItem`/`ExpressDetail`/`PickupCode`/`PlatformError`、`AggFormats`
+- `sf/`：`SfAdapter`（MIMP 短信登录 + 极验 + **身份码静态段本地公式**）、`SfMimpClient`、`SfSigner`、`SfCrypto`
+- `taobao/`：`TaobaoAdapter`（协议短信登录 + 多账号 + 风控页 + mtop H5 签名）、`TaobaoLoginClient`、`TaobaoMtopClient`、`MtH5Signer`、`TaobaoHttp`
+- `jd/`：`JdAdapter`（短信 + Jcap 滑块 + 身份码）、`JcapCodec`（XXTEA 变体）
+- `pdd/`：`PddAdapter`、`PddQrClient`（扫码/二次验证）、`PddAntiContent`（隐藏 WebView 生成 anti-content）
+- `ExpressCredentialStore`：**Keystore AES-GCM**（别名 `youshi_express_platform_aes`），不进备份、不写日志
+- `ExpressSessionRepository`：凭据/登录态 StateFlow、启动恢复、**串行错峰探活**（200ms 间隔、10 分钟节流）
+
+### 资产
+- `assets/pdd/module_fbeZ.js` + `module_8oxB.js`（逆向产物，`assets/pdd/README.md` 写明来源/授权/风险）
+- `assets/sf_geetest.html`（极验 v4 本地滑块页）
+
+### 界面
+- **自绘 CODE128**（`core/Code128.kt`，零依赖）：107 行标准模式表，自动切 B/C 码集；
+  **期望值由 `python-barcode` 独立实现逐位比对生成**，12 条单测全绿
+- `ExpressBarcode`：Canvas 画条，**固定黑白**（扫码对比度不随主题变）
+- `ExpressCodePage`：四平台身份码（条码 + 码文本 + 有效期），分类型错误（需重登/需激活）
+- `ExpressMinePage`：四平台登录卡 + 短信读取开关
+- 登录弹窗四个：`SfLoginDialog`（极验→发码→登录）、`JdLoginDialog`（滑块截 vt→发码→登录，含手动 Cookie 兜底）、
+  `TbLoginDialog`（Done/多账号选择/风控页 WebView 收尾）、`PddLoginDialog`（WebView + 轮询 `PDDAccessToken`）
+- `ExpressWebSheet`：通用全屏 WebView（JS 桥 + 页面 URL 回调 + assets 映射 + 极验 JSONP 原生代理）
+- `ExpressController.refreshParcels`：逐平台拉**第 1 页**（失败隔离），写 `express_parcel`，UI 从库读
+
+### 与上游的**有意差异**
+1. **拼多多用 WebView 登录**，不是 App 内渲染二维码——那需要 QR 编码器（本项目零依赖，CODE128 是自写的）。
+   代价：不能"存到相册用拼多多扫"，只能在 WebView 里扫码/登录。
+2. **京东只有身份码**（上游列表本来就返回空，注释写「待逆向」），没有包裹列表。
+3. 去掉 RYLL 后 `Platform` 只有四个成员，`AggFormats` 里的 RYLL 字母映射也不存在。
+
+### 验证
+- `:core:jvmTest`（CODE128 12 条 + 短信解析 13 条）**全绿**
+- `:androidApp:assembleRelease` **成功**，APK 7.9 MB
+- **真机全部未验**（`adb` 无设备）：四平台登录（滑块/风控/扫码）、身份码真实取码、平台包裹列表
+
+### 已知缺口
+- 拼多多二次验证（54002 短信/答题）**未接 UI**（adapter 有 `vcPreCk/obtainCaptcha/userVerify/challenge*`，界面只做了 WebView 兜底）
+- 淘宝风控页收尾依赖页面 URL 判断（跳到淘宝首页），不如上游的网络探针精确
+- 京东滑块 WebView 未做上游那套「去 `; wv` UA 标记 + 软件渲染 + 显形 CSS」workaround，
+  **可能白屏**——真机若白屏需补
