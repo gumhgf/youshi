@@ -132,6 +132,8 @@ fun CampusToolsHandle(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     var dragY by remember { mutableStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // 拖动限高（0.8.x 修）：向上最多 72dp，防止把手被无限拖到屏幕顶
+    val maxUpPx = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
 
     LaunchedEffect(Unit) {
         if (motion > 0f && !HandleSessionState.peeked) {
@@ -149,7 +151,7 @@ fun CampusToolsHandle(onOpen: () -> Unit, modifier: Modifier = Modifier) {
             .size(width = 56.dp, height = 22.dp)
             // 把手是「裸条」：不要背景、不要按压变色（indication = null）
             .graphicsLayer {
-                translationY = peek.value.dp.toPx() + if (motion <= 0f) 0f else dragY.coerceAtMost(0f)
+                translationY = peek.value.dp.toPx() + if (motion <= 0f) 0f else dragY.coerceIn(-maxUpPx, 0f)
                 scaleX = stretch
                 scaleY = 1f / stretch.coerceAtLeast(0.85f)
             }
@@ -160,7 +162,7 @@ fun CampusToolsHandle(onOpen: () -> Unit, modifier: Modifier = Modifier) {
             .pointerInput(onOpen, motion) {
                 detectDragGestures(
                     onDragStart = { dragging = true; dragY = 0f },
-                    onDrag = { _, delta -> dragY += delta.y },
+                    onDrag = { _, delta -> dragY = (dragY + delta.y).coerceIn(-maxUpPx, 0f) },
                     onDragEnd = {
                         val shouldOpen = dragY < -18.dp.toPx()
                         dragging = false
