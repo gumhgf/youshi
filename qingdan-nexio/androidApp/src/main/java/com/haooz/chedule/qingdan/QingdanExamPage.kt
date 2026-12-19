@@ -108,6 +108,8 @@ fun QingdanExamPage(onBack: () -> Unit) {
                             QdExamImportSettings.push(context)
                         },
                         onDelete = { repo.deleteExam(exam) },
+                        // 一键生成复习任务进清单（默认提前 7 天，标题带课程名）
+                        onAddReview = { repo.addExamReviewTask(exam) },
                     )
                 }
             }
@@ -215,6 +217,7 @@ private fun ExamCard(
     daysLeft: Int,
     onToggleImport: (Boolean) -> Unit,
     onDelete: () -> Unit,
+    onAddReview: () -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
     Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
@@ -271,6 +274,15 @@ private fun ExamCard(
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
+                Text(
+                    text = "复习任务",
+                    fontSize = 12.sp,
+                    color = scheme.primary,
+                    modifier = Modifier
+                        .clickable { onAddReview() }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                )
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = if (exam.importSchedule) "课表已占格" else "导入课表",
                     fontSize = 12.sp,

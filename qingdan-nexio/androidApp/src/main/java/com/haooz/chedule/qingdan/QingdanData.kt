@@ -1419,6 +1419,46 @@ class QingdanRepo(context: Context) {
         io { q.deleteCountdown(countdown.id) }
     }
 
+    /**
+     * 为一门考试生成复习任务（0.8.x 派活清单 §四 第 9 条）。
+     *
+     * - **默认提前 7 天开始**：`dueDate = 考试日期 - 7 天`；
+     * - **标题带课程名**：`复习 <课程名>`；
+     * - 落到收集箱（清单首项），**不关联课程**（避免与课表联动误占格）；
+     * - 复习任务和考试条目互不影响：完成复习任务不动考试，删考试不删任务。
+     *
+     * @return 新建的任务 id
+     */
+    fun addExamReviewTask(exam: QdExam, daysBefore: Long = 7): String {
+        val id = newId()
+        val listId = _lists.value.firstOrNull()?.id ?: return id
+        val due = exam.date.minusDays(daysBefore)
+        val task = QdTask(
+            id = id,
+            title = "复习 ${exam.course}",
+            note = buildString {
+                append("考试：${exam.date}")
+                if (exam.startTime.isNotBlank()) {
+                    append(" ")
+                    append(exam.startTime)
+                    if (exam.endTime.isNotBlank()) append("-").append(exam.endTime)
+                }
+                if (exam.location.isNotBlank()) append("\n地点：").append(exam.location)
+                if (exam.seat.isNotBlank()) append("  座位：").append(exam.seat)
+            },
+            listId = listId,
+            dueDate = due,
+            dueTimeMinutes = 9 * 60,
+            priority = 2,
+            repeatRule = "",
+            done = false,
+            createdAt = System.currentTimeMillis(),
+            sortOrder = 0,
+        )
+        saveTask(task, emptyList())
+        return id
+    }
+
     // ── 考试（0.8.x 派活清单 §四）────────────────────────────
 
     /**
