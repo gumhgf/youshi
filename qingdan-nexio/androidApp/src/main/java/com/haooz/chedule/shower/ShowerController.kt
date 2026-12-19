@@ -499,6 +499,8 @@ class ShowerController(
                     unknown = false
                 }
                 is BleInspection.Pending -> {
+                    // 蓝牙核对没结果（设备没响应 / 结算未完成）：保持 unknown 等下次核对，
+                    // confirming 由 action 的 finally 统一清掉，不会卡在「正在确认」。
                     unknown = true
                     message = inspection.message
                     isError = true

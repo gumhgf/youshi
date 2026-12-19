@@ -191,16 +191,34 @@ fun ShowerWaterTab(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Text(
-                    text = when {
-                        ctrl.confirming -> if (active) "正在确认关水…" else "正在确认开水…"
-                        ctrl.unknown -> "用水状态待确认，请刷新"
-                        ctrl.active && !ctrl.owner -> "设备正在被他人使用"
-                        else -> if (active) "正在用水" else "可以开水"
-                    },
-                    fontSize = 12.sp,
-                    color = scheme.onSurfaceVariant,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = when {
+                            ctrl.confirming -> if (active) "正在确认关水…" else "正在确认开水…"
+                            ctrl.unknown -> "用水状态待确认，请刷新"
+                            ctrl.active && !ctrl.owner -> "设备正在被他人使用"
+                            else -> if (active) "正在用水" else "可以开水"
+                        },
+                        fontSize = 12.sp,
+                        color = scheme.onSurfaceVariant,
+                    )
+                    // 状态旁给一个显式刷新（用户反馈「设备状态经常卡死、没有刷新按钮」）。
+                    // 点它走 ctrl.refresh() → refreshAll()：云端查订单 + 蓝牙核对会话，
+                    // unknown 卡住时能靠这个入口重新核对。
+                    Text(
+                        text = if (ctrl.busy) "刷新中" else "刷新",
+                        fontSize = 12.sp,
+                        color = if (ctrl.busy) scheme.onSurfaceVariant else scheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(scheme.primary.copy(alpha = 0.10f))
+                            .clickable(enabled = !ctrl.busy) { ctrl.refresh() }
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                    )
+                }
 
                 // ── 两个小胶囊：绑定寝室 / 扫描附近 ────────────────────
                 Spacer(Modifier.height(10.dp))
