@@ -46,10 +46,10 @@ object KlcxkjCrypto {
         if (cipher.isBlank()) return null
         return try {
             val decoded = base64Decode(cipher)
-            // native 行为：长度不是 16 倍数时解密直接失败，去填充作用在密文上。
-            val decrypted = if (decoded.size % 16 == 0 && decoded.isNotEmpty()) {
-                aesEcbDecrypt(decoded) ?: decoded
-            } else decoded
+            // 新版 clData 不是 Base64 时长度通常不是 16 的倍数，直接判无效，
+            // 不能再拿密文当明文返回（会把纯 HEX 文本当结果，写回必然失败）。
+            if (decoded.isEmpty() || decoded.size % 16 != 0) return null
+            val decrypted = aesEcbDecrypt(decoded) ?: return null
             stripPaddingToText(decrypted).takeIf { it.isNotEmpty() }
         } catch (t: Throwable) {
             BleLog.e("AES 解密失败", t)
@@ -79,17 +79,24 @@ object KlcxkjCrypto {
         val n = decrypted.size
         if (n == 0) return ""
         val last = decrypted[n - 1].toInt() and 0xFF
-        var effective = decrypted
-        if (last in 1..n) {
+        var end = n
+        // AES-128 块长固定 16 字节，PKCS#7 填充值只可能是 1..16。
+        // 不能写成 1..n：无填充的 48 字节 ASCII 明文末字节是 '0'(0x30=48)，
+        // 会被误判成 48 字节填充 → 返回空串 → 结算写回失败（上游 youwu 2.0.1 修过）。
+        if (last in 1..16 && last <= n) {
             val start = n - last
             for (i in n - 1 downTo start) {
                 if ((decrypted[i].toInt() and 0xFF) != last) return ""
             }
-            effective = decrypted.copyOf(n - last)
+            end = start
         }
-        val zeroIndex = effective.indexOfFirst { it.toInt() == 0 }
-        val end = if (zeroIndex >= 0) zeroIndex else effective.size
-        return String(effective, 0, end, Charsets.UTF_8)
+        for (i in 0 until end) {
+            if (decrypted[i].toInt() == 0) {
+                end = i
+                break
+            }
+        }
+        return if (end == 0) "" else String(decrypted, 0, end, Charsets.UTF_8)
     }
 
     // ── Base64（对齐 native 所用公开实现：标准字母表、'=' 填充、遇 '=' 或非法字符停止） ──

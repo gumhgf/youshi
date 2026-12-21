@@ -345,9 +345,19 @@ class BleController(private val context: Context) {
         )
     }
 
-    /** 把结算结果写回设备存储（`0x86`） */
+    /**
+     * 把结算结果写回设备存储（`0x86` / `0xFA`）。
+     *
+     * 新版 `/order/bluetooth/app/upload/data` 返回的 `clData` 解码后已是完整线上帧，
+     * 直接写入（与官方 `CmdBleUtils.fanhuicunchu` 一致）；旧版纯载荷则走 `0x86` 封装。
+     */
     suspend fun writeBack(data: ByteArray, timeoutMs: Long = DEFAULT_TIMEOUT_MS): Boolean {
-        val p = sendAndAwait(CMD_WRITE_BACK, data, timeoutMs = timeoutMs) ?: return false
+        val p = if (BleFrame.isWireFrame(data)) {
+            val replyCmd = BleFrame.parseWire(data)?.let(BleFrame::cmdOf) ?: CMD_WRITE_BACK
+            sendWireAndAwait(data, setOf(replyCmd, CMD_WRITE_BACK, CMD_WRITE_BACK_ALT), timeoutMs)?.payload
+        } else {
+            sendAndAwait(CMD_WRITE_BACK, data, timeoutMs = timeoutMs)
+        } ?: return false
         return p.isNotEmpty() && (p[0].toInt() and 0xFF) == ACK_OK
     }
 

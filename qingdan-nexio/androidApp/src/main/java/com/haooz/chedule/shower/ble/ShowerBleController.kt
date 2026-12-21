@@ -214,8 +214,13 @@ class ShowerBleController(context: Context, private val api: ShowerApi) {
             catch (e: CancellationException) { throw e }
             catch (e: ShowerSessionExpired) { throw e }
             catch (e: Exception) { return e.message ?: "结算上传失败" }
-        val plain = KlcxkjCrypto.decryptByAes(upload.clData)
-        val back = plain?.substringAfter('-', "")?.let(BleFrame::fromHex)?.takeIf { it.isNotEmpty() }
+        // 新版 /order/bluetooth/app/upload/data 直接返回完整线上帧 HEX（与 downData 同格式）；
+        // 若不是线上帧，再按旧版 AES Base64 (`<前缀>-<dataHex>`) 兼容解密。
+        val back = BleFrame.fromHex(upload.clData)?.takeIf(BleFrame::isWireFrame)
+            ?: KlcxkjCrypto.decryptByAes(upload.clData)
+                ?.substringAfter('-', "")
+                ?.let(BleFrame::fromHex)
+                ?.takeIf { it.isNotEmpty() }
             ?: return "结算已上传，但写回数据无效，请重试"
         return if (ble.writeBack(back)) null else "结算已上传，但设备写回失败，请重试"
     }

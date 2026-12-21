@@ -83,9 +83,17 @@ object BleFrame {
      */
     fun parseWire(wire: ByteArray): ByteArray? {
         if (wire.isEmpty() || wire.last().toInt() and 0xFF != WIRE_END) return null
-        val start = if (wire[0].toInt() and 0xFF == WIRE_START) 1 else 0
-        val hexLen = wire.size - start - 1
-        if (hexLen <= 0 || hexLen % 2 != 0) return null
+        // 结尾可能带 \r（部分固件/服务端返回 \r\n）：先剥掉再取 HEX 区间
+        var end = wire.size - 1
+        while (end > 0 && (wire[end - 1].toInt() and 0xFF == 0x0D)) end--
+        // 帧前可能有杂散字节：取最后一个 '#' 之后作为 HEX 起点
+        var hashIdx = -1
+        for (i in 0 until end) {
+            if ((wire[i].toInt() and 0xFF) == WIRE_START) hashIdx = i
+        }
+        val start = if (hashIdx >= 0) hashIdx + 1 else 0
+        val hexLen = end - start
+        if (hexLen < 16 || hexLen % 2 != 0) return null
         val frame = fromHex(String(wire, start, hexLen, Charsets.US_ASCII)) ?: return null
         return if (verify(frame)) frame else null
     }
