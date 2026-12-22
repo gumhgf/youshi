@@ -61,6 +61,7 @@ object SchedStr {
     val cardRim = L("高光描边", "Rim highlight")
     val noMaterial = L("无材质", "No Material")
     val wallpaperRequired = L("需设置壁纸", "Wallpaper required")
+    val cardGlassUnsupported = L("当前系统版本卡片不支持玻璃", "Glass cards need Android 13 or later")
     val courseCardHeight = L("课程卡片高度", "Course card height")
     val courseCardCornerRadius = L("课程卡片圆角", "Course card corner radius")
     val cardContentAlignment = L("卡片内容对齐方式", "Card content alignment")

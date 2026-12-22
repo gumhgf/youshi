@@ -33,8 +33,6 @@ import com.haooz.chedule.ui.utils.AppMaterialSettings
 import com.haooz.chedule.ui.utils.KEY_THEME_MODE
 import com.haooz.chedule.ui.utils.PredictiveBackSettings
 import com.haooz.chedule.ui.utils.THEME_MODE_SYSTEM
-import com.haooz.nexioui.material.NexioMaterial
-import com.haooz.nexioui.material.NexioMaterialLevel
 import com.haooz.nexioui.material.LocalMaterialNoneEnabled as NexioLocalMaterialNoneEnabled
 import com.haooz.nexioui.material.LocalUseFakeProgressiveBlur as NexioLocalUseFakeProgressiveBlur
 import com.haooz.nexioui.indication.NexioIndication
@@ -207,15 +205,6 @@ fun CourseScheduleTheme(
     // 全应用唯一写入点，不再由上百个 isAppDarkTheme() 调用点用 SideEffect 竞争写。
     val effectiveGlassDark = appDark ?: isSystemInDarkTheme()
     SideEffect { GlassEnvironment.update(isDark = effectiveGlassDark, density = density.density) }
-    val appMaterialLevel = AppMaterialSettings.level
-    SideEffect {
-        NexioMaterial.level = when (appMaterialLevel) {
-            AppMaterialSettings.LIQUID -> NexioMaterialLevel.Liquid
-            AppMaterialSettings.BALANCED -> NexioMaterialLevel.Frosted
-            AppMaterialSettings.NONE -> NexioMaterialLevel.None
-            else -> NexioMaterialLevel.Soft
-        }
-    }
     val outerTextStyle: TextStyle = LocalTextStyle.current
     CompositionLocalProvider(
         LocalHapticFeedback provides gatedHaptic,

@@ -163,13 +163,14 @@ fun PreferenceSettingsScreen(
     // 界面风格包（0.5.0）：读全局状态（组合期可观察，切档当场重组整页）。
     val minimalStyle = AppStyleSettings.isMinimal()
     // 统一限制：模糊能力不可用（Android API < 31）一律锁进无材质档；桌面 / iOS 恒支持不锁
-    val materialLocked = !com.haooz.softglass.platform.isRenderEffectSupported()
+    val materialLocked = !AppMaterialSettings.isMaterialSelectable()
     // 极简风格下材质强制无材质：展示口径与全局锁定一致（AppStyleSettings 已把
     // 内存档位压到 NONE，这里再兜一层，防本页 LaunchedEffect 把它顶回去）。
-    val effectiveMaterialLevel = if (minimalStyle || materialLocked) {
-        AppMaterialSettings.NONE
-    } else {
-        appMaterialLevel
+    // 存档档位本机不支持时显示降级后的实际档位（例如存档柔光的 API 31/32 机器）。
+    val effectiveMaterialLevel = when {
+        minimalStyle || materialLocked -> AppMaterialSettings.NONE
+        AppMaterialSettings.isLevelCapable(appMaterialLevel) -> appMaterialLevel
+        else -> AppMaterialSettings.level
     }
     // 启动时同步到全局，后续材质效果直接读 AppMaterialSettings.level；
     // 渐进模糊开关也在这里兜一次（未调 load() 的入口靠它对齐）。
@@ -606,12 +607,14 @@ fun PreferenceSettingsScreen(
                                                 AppMaterialSettings.labelOf(AppMaterialSettings.NONE)
                                         )
                                     } else {
+                                        // 本机能力只到清透磨砂时，柔光 / 液态项置灰不可选
                                         AppMaterialSettings.entries
                                     }).map { (value, label) ->
                                         DropdownItem(
                                             text = label,
-                                            // 极简风格下材质被风格包锁定，整单置灰。
-                                            enabled = !minimalStyle,
+                                            // 极简风格下材质被风格包锁定；本机能力不够的档位也置灰。
+                                            enabled = !minimalStyle &&
+                                                AppMaterialSettings.isLevelCapable(value),
                                             selected = effectiveMaterialLevel == value,
                                             onClick = {
                                                 FeatureLog.preference("app_material=$value")

@@ -884,6 +884,8 @@ private fun BasicSettingsCard(
                 items = AppMaterialSettings.entries.map { (value, label) ->
                     DropdownItem(
                         text = label,
+                        // 本机能力不够的档位（例如只有模糊没有着色的 API 31/32）置灰
+                        enabled = AppMaterialSettings.isLevelCapable(value),
                         selected = state.materialLevel == value,
                         onClick = {
                             AppMaterialSettings.apply(value)
@@ -895,7 +897,8 @@ private fun BasicSettingsCard(
                     )
                 }
             ),
-            enabled = AppMaterialSettings.lockedLevel == null,
+            enabled = AppMaterialSettings.lockedLevel == null &&
+                AppMaterialSettings.isMaterialSelectable(),
             collapseOnSelection = true,
             renderInRootScaffold = false,
             liquidGlassBackdrop = backdrop,

@@ -27,6 +27,7 @@ import com.haooz.chedule.data.appearance.CardTextColor
 import com.haooz.chedule.data.appearance.ThemeMode
 import com.haooz.chedule.i18n.CommonStr
 import com.haooz.chedule.i18n.SchedStr
+import com.haooz.chedule.ui.utils.AppMaterialSettings
 import com.haooz.chedule.ui.activities.classschedule.ScheduleViewMode
 import com.haooz.chedule.ui.basic.OverlayDropdownMenu
 import com.haooz.chedule.ui.components.sheetContentBottomInset
@@ -217,9 +218,14 @@ internal fun EffectSheetContent(
     dropdownColors: DropdownColors,
 ) {
     val config = draft.config
-    val cardTuningEnabled = hasWallpaper && !materialNone
-    val cardTuningDisabledText =
-        if (materialNone) SchedStr.noMaterial() else SchedStr.wallpaperRequired()
+    // 卡片玻璃要 AGSL 画壁纸采样面：Android 12 / 12L（只有模糊）上滑杆无效果，直接置灰
+    val cardsGlassOn = AppMaterialSettings.isCardGlassAvailable()
+    val cardTuningEnabled = hasWallpaper && cardsGlassOn
+    val cardTuningDisabledText = when {
+        materialNone -> SchedStr.noMaterial()
+        !cardsGlassOn -> SchedStr.cardGlassUnsupported()
+        else -> SchedStr.wallpaperRequired()
+    }
 
     SheetCard {
         val themeEntry = if (hasWallpaper) {
