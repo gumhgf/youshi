@@ -4802,3 +4802,58 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
   （上游是功能包 CampusPack + 日程模型，本地是 `CampusRegistry` + `qd_*` 表 + 教务缓存），
   后续若要吸收，只能挑**不碰数据层**的纯 UI 项（如 `PageEmptyState` 空态、`ExamTicket` 票签样式、
   课表卡时间徽标自适应）对本地应用，本轮未做。
+
+## 2026-12-22 上游 2.0.5 纯 UI 项移植（PR 分支 `pr/upstream-2.0.5-ui-port`）
+
+按「只吸收不碰数据层的纯 UI 项」原则，从上游 `v2.0.5-1222`（commit `645baab`）挑了三项已落地，
+每项独立 commit、每项都过 `:androidApp:compileReleaseKotlin`（本机 JDK 21 / gradle 9.5.1，配方见上）：
+
+1. **材质档位按设备能力分档降级**（`feat(material)`）——跟上游同名改动：
+   - `AppMaterialSettings` 拆出 `isFrostedCapable()` / `isGlassCapable()` / `isCardGlassAvailable()` /
+     `isLevelCapable()` / `isMaterialSelectable()`；`normalize` 从「缺模糊一票否决无材质」改成
+     按档降级（缺 AGSL 着色 → 清透磨砂，连模糊都没有才无材质）。
+   - `chromeGlassStyle` 改为委派 `NexioMaterial.chromeGlassStyle`（本地 nexioui 已有同实现），
+     删掉本地重复配方；`level` 改 `private set`，存盘 / 载入 / 平台锁定统一 `syncGlassConsumers()`
+     同步 nexioui 门面，`Theme.kt` 不再另写一遍。
+   - 偏好设置页、引导页的档位项按 `isLevelCapable` 置灰；外观页卡片模糊 / 折射 / 边厚按
+     `isCardGlassAvailable` 置灰并给「当前系统版本卡片不支持玻璃」（新增 `SchedStr.cardGlassUnsupported`）。
+   - 本地 softglass 0.1.4 / nexioui 0.1.2 的 `GlassMaterialLevel.FROSTED`、`NexioMaterial.chromeGlassStyle`、
+     `isSoftGlassShaderAvailable` 均已存在，无需动库。
+2. **统一整页空态 `PageEmptyState`**（`feat(ui)`）：
+   - 新增 `ui-shared/.../components/PageEmptyState.kt`（`PageEmptyState` + 列表内 `LazyPageEmptyState`）：
+     图标 + 标题 + 说明 + 可选动作；视觉中心按窗口高度 0.46 定锚，大标题首次量出后不再受折叠滚动影响。
+   - `DocumentPageScaffold` 补 `DocumentPageLayout` / `LocalDocumentPageLayout` 并挂页面根坐标（上游同名结构）。
+   - 接入 4 处：课程管理空态、反馈历史空态、节假日年度空卡、考试页空态。文案沿用既有 `SwitchStr` / `FeedbackStr` / 本地新写一句。
+3. **考试占格用票签 `ExamTicket`**（`feat(exam)`）：
+   - 新增 `components/ExamTicket.kt`（上游原实现：圆角票面左右挖缺口、字作蒙版 SrcOut 扣掉、
+     `TextAutoSize.StepBased` 自适应字号，缺口透出卡片底色）。
+   - 本地考试占格卡左上角标签由「圆角红底字」换成票签，窄卡（高度 < 96dp）自动紧凑档；
+     文案用新增的 `SchedStr.examLabel()`（本地无 `CampusStr`，不把整份上游 i18n 拉进来）。
+
+### 明确未在本 PR 做（风险 / 体量原因）
+
+- **日程 + `ExamInfo` 模型 / 校园功能包**：与本地「独立 `qd_exam` 表 + 课表占格桥」是两套模型，
+  换模型会丢本地考试数据（座位 / 来源三态 / 提醒 / 占格开关），不做。
+- **CalDAV 日历导入**：上游 `CalDavClient/CalDavImport/IcsParser` + 939 行屏 + 路由 + i18n 整条链，
+  依赖 `HttpService.requestEx`（本地无，需给 4 个平台实现补）、`CampusCourseDiff/writeScheduleCourses`
+  （本地无校园包）、`OptionDropdownMenu`（本地 `OverlayDropdownMenu` 17 处引用，nexioui 0.1.2 无此控件）、
+  `parseHmMinutes`、`scrollEdge` 等；需单独立项。
+- **今日简报卡（农历 / 节气 / 假期）**：`ChineseCalendar` + `DailyBriefing` + `TodayBriefing*.kt` 五个文件
+  共约 4000 行，且依赖上游 `kotlinx-datetime 0.8` 的 `.number`（本地钉 0.6.2，有 `DateExt` 兼容层）与
+  `AgendaItem`（简报里读日程），需单独立项。
+- **全新材质 + 全局融球动效**：依赖 softglass 0.1.11 / nexioui 0.1.13，本地复合构建是 0.1.4 / 0.1.2，
+  超出本仓库能改的范围。
+- **拖加号卡片加课 / 周视图午休晚休越界 / 课程卡时间徽标自适应**：都落在 `DayColumn` / `CourseCard`
+  （本地与 1.7.4 已各改 112+ 行）与 `MainScheduleScreen`（本地改 140 行，上游 881 行差），
+  上游 2.0.5 的卡面胶囊显隐还依赖 `contentHeight` 透传和 `PendingSlotDraft` 新结构，冲突大、需专门 PR。
+- **备份导出精简 + 旧格式兼容**：本地 `BackupCodec` / `ScheduleCodec` / `BackupTransfer` 与 1.7.4 逐字相同
+  可以跟，但改的是**数据层**（写侧去掉 `current_week` / 自定义课节次、读侧 `BackupLegacyCompat` 归一化、
+  恢复走 `rows.replaceAll` 直接落表，且本地行表还有 `importAll` + 导入标记语义要一起改），
+  牵动 `BackupMaterializationTest` / `FullBackupRoundTripTest` / `BackupScopeTest` 与真实备份夹具，
+  按「PR 只动界面与交互」的原则留待单独 PR。
+
+### CI 现状备注（与本 PR 无关）
+
+`checkKmpPurity` 在本地 HEAD 已有 6 处存量报错（`ui-shared/.../PowerCardPrefs.kt` 5 处
+`System.currentTimeMillis` / `String.format`、`components/charts/TrendChart.kt` 1 处 `String.format`），
+来自 `dc23a1f` 及更早提交，非本 PR 引入；本 PR 未新增 KMP 不纯 API。
