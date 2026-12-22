@@ -53,6 +53,8 @@ fun ExamDetailSheet(
     exam: QingdanExamBridge.ExamGridEntry?,
     isTablet: Boolean,
     onDismiss: () -> Unit,
+    actions: (@Composable (QingdanExamBridge.ExamGridEntry, dismissSheet: () -> Unit) -> Unit)? =
+        QingdanExamBridge.examDetailActions,
 ) {
     // 退场动画期间 exam 可能已被上层清空：留住最后一份快照，内容不闪空
     var lastExam by remember { mutableStateOf(exam) }
@@ -73,7 +75,7 @@ fun ExamDetailSheet(
         )
     }
     val content: @Composable () -> Unit = {
-        ExamDetailContent(entry = shown, isTablet = isTablet, onDismiss = onDismiss)
+        ExamDetailContent(entry = shown, isTablet = isTablet, onDismiss = onDismiss, actions = actions)
     }
     if (isTablet) {
         BlurBottomSheetTablet(
@@ -102,6 +104,7 @@ private fun ExamDetailContent(
     entry: QingdanExamBridge.ExamGridEntry?,
     isTablet: Boolean,
     onDismiss: () -> Unit,
+    actions: (@Composable (QingdanExamBridge.ExamGridEntry, dismissSheet: () -> Unit) -> Unit)?,
 ) {
     val today = remember { todayLocalDate() }
     val scheme = NexioTheme.colorScheme
@@ -192,8 +195,8 @@ private fun ExamDetailContent(
             }
         }
 
-        // 三个底部动作（复习任务 / 编辑 / 删除）由宿主注入
-        QingdanExamBridge.examDetailActions?.invoke(exam, onDismiss)
+        // 三个底部动作（复习任务 / 编辑 / 删除）由宿主注入；考试页自己也传一份
+        actions?.invoke(exam, onDismiss)
         Spacer(modifier = Modifier.height(4.dp))
     }
 }

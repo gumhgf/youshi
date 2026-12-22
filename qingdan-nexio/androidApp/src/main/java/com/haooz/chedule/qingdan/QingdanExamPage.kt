@@ -7,6 +7,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -28,15 +32,30 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.haooz.nexioui.card.CardDefaults
+import com.haooz.nexioui.icon.MinimalIcons
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Months
+import com.haooz.nexioui.icon.extended.More
+import com.haooz.nexioui.overlaypopup.OverlayPopup
+import com.haooz.nexioui.overlaypopup.PopupAlignment
+import com.haooz.nexioui.overlaypopup.PopupColumn
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.theme.NexioTheme
@@ -44,15 +63,20 @@ import com.haooz.chedule.qingdan.moduleDocPadding
 import com.haooz.chedule.qingdan.qingdanDocScroll
 import com.haooz.chedule.ui.components.DocumentPageScaffold
 import com.haooz.chedule.ui.components.text.miuix.Text
+import com.haooz.chedule.ui.qingdan.ExamDetailSheet
+import com.haooz.chedule.ui.qingdan.QingdanExamBridge
+import com.haooz.chedule.ui.utils.AppStyleSettings
+import com.haooz.chedule.data.util.localDateFromEpochDays
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
  * 「考试」页（0.8.x 派活清单 §四）：考试的大本营。
  *
- * - 列表按日期排、显示**倒计时天数**；
- * - 每场考试标**来源**（教务同步 / 手动添加 / AI 添加）；
- * - 顶部三个动作：手动添加、AI 添加（复制提示词 → 粘贴 JSON 导入）、导入课表开关；
- * - 每门考试一个「导入课表」开关（默认关），打开后课表占格；关闭只影响格子、条目还在。
+ * - 最近一场做英雄卡（倒计时大数字在右侧），其余按倒计时升序，已考沉底置灰；
+ * - 整卡点击就地弹考试详情面板（复习任务 / 编辑 / 删除都在面板里）；
+ * - 卡片右侧小图标 = 这门考试的课表占格开关，三点菜单 = 编辑 / 删除；
+ * - 顶部三个动作：手动添加、AI 添加（复制提示词 → 粘贴 JSON 导入）、从教务同步。
  */
 @Composable
 fun QingdanExamPage(onBack: () -> Unit) {
@@ -70,6 +94,8 @@ fun QingdanExamPage(onBack: () -> Unit) {
     var syncHint by remember { mutableStateOf<String?>(null) }
     // 分享进来的文本（预填 AI 导入框）
     var prefillImport by remember { mutableStateOf<String?>(null) }
+    // 整卡点击 → 就地弹考试详情面板（与课表占格弹的是同一块）
+    var detailExam by remember { mutableStateOf<QdExam?>(null) }
 
     // 其他 App 分享文本进来（规格 §四 第 4 条）：预填 AI 导入框、直接打开弹窗。
     LaunchedEffect(Unit) {
@@ -135,34 +161,77 @@ fun QingdanExamPage(onBack: () -> Unit) {
             }
 
             // ── 考试列表 ────────────────────────────────────────────
+            // 未来按倒计时升序（最近一场置顶做英雄卡）；已考沉底并置灰
+            val upcoming = remember(exams) {
+                exams.filter { it.daysLeft(today) >= 0 }.sortedBy { it.daysLeft(today) }
+            }
+            val past = remember(exams) {
+                exams.filter { it.daysLeft(today) < 0 }.sortedByDescending { it.date }
+            }
             if (exams.isEmpty()) {
                 Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(20.dp)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("还没有考试", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = NexioTheme.colorScheme.onSurface)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "可以手动添加，也可以把通知丢给任意 AI 让它按提示词整理成 JSON 再贴回来。",
-                            fontSize = 12.sp,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                    Text(
+                        "还没有考试",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = NexioTheme.colorScheme.onSurface,
+                    )
+                }
+            } else {
+                upcoming.firstOrNull()?.let { hero ->
+                    ExamHeroCard(
+                        exam = hero,
+                        daysLeft = hero.daysLeft(today),
+                        onClick = { detailExam = hero },
+                        onToggleImport = { on ->
+                            repo.setExamImportSchedule(hero, on)
+                            QdExamImportSettings.push(context)
+                        },
+                        onEdit = { editingExam = hero },
+                        onDelete = {
+                            repo.deleteExam(hero)
+                            QdExamImportSettings.push(context)
+                        },
+                    )
+                }
+                if (upcoming.size > 1) {
+                    SmallTitle("接下来的考试")
+                    upcoming.drop(1).forEach { exam ->
+                        ExamCard(
+                            exam = exam,
+                            daysLeft = exam.daysLeft(today),
+                            onClick = { detailExam = exam },
+                            onToggleImport = { on ->
+                                repo.setExamImportSchedule(exam, on)
+                                // 课表占格立即跟随（io() 里也会 push，这里保证本帧就同步）
+                                QdExamImportSettings.push(context)
+                            },
+                            onEdit = { editingExam = exam },
+                            onDelete = {
+                                repo.deleteExam(exam)
+                                QdExamImportSettings.push(context)
+                            },
                         )
                     }
                 }
-            } else {
-                SmallTitle("全部考试")
-                exams.forEach { exam ->
-                    ExamCard(
-                        exam = exam,
-                        daysLeft = exam.daysLeft(today),
-                        onToggleImport = { on ->
-                            repo.setExamImportSchedule(exam, on)
-                            // 课表占格立即跟随（io() 里也会 push，这里保证本帧就同步）
-                            QdExamImportSettings.push(context)
-                        },
-                        onDelete = { repo.deleteExam(exam) },
-                        // 一键生成复习任务进清单（默认提前 7 天，标题带课程名）
-                        onAddReview = { repo.addExamReviewTask(exam) },
-                        onEdit = { editingExam = exam },
-                    )
+                if (past.isNotEmpty()) {
+                    SmallTitle("已考")
+                    past.forEach { exam ->
+                        ExamCard(
+                            exam = exam,
+                            daysLeft = exam.daysLeft(today),
+                            onClick = { detailExam = exam },
+                            onToggleImport = { on ->
+                                repo.setExamImportSchedule(exam, on)
+                                QdExamImportSettings.push(context)
+                            },
+                            onEdit = { editingExam = exam },
+                            onDelete = {
+                                repo.deleteExam(exam)
+                                QdExamImportSettings.push(context)
+                            },
+                        )
+                    }
                 }
             }
 
@@ -214,6 +283,37 @@ fun QingdanExamPage(onBack: () -> Unit) {
             Spacer(Modifier.height(16.dp))
         }
     }
+
+    // 整卡点击 → 就地弹考试详情面板（与课表占格弹的是同一块）。
+    // 面板始终留在组合里、只切 show，关闭时才走得了退场动画。
+    val detailEntry = detailExam?.toGridEntry()
+    ExamDetailSheet(
+        show = detailEntry != null,
+        exam = detailEntry,
+        isTablet = com.haooz.nexioui.window.isTabletWidth(),
+        onDismiss = { detailExam = null },
+        actions = { entry, dismiss ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ExamActionPill("复习任务", primary = true) {
+                    exams.firstOrNull { it.id == entry.id }?.let { repo.addExamReviewTask(it) }
+                    dismiss()
+                    detailExam = null
+                }
+                ExamActionPill("编辑", primary = false) {
+                    val real = exams.firstOrNull { it.id == entry.id }
+                    dismiss()
+                    detailExam = null
+                    editingExam = real
+                }
+                ExamActionPill("删除", primary = false) {
+                    exams.firstOrNull { it.id == entry.id }?.let { repo.deleteExam(it) }
+                    QdExamImportSettings.push(context)
+                    dismiss()
+                    detailExam = null
+                }
+            }
+        },
+    )
 
     if (showAdd || editingExam != null) {
         val editing = editingExam
@@ -374,109 +474,312 @@ internal fun ExamActionPill(text: String, primary: Boolean, onClick: () -> Unit)
     )
 }
 
-/** 一场考试卡片：课程/日期/倒计时/地点座位/来源/导入课表开关。 */
+/** 一场考试卡片：整卡点击看详情；倒计时大数字在右侧；导入课表是右侧小图标开关；编辑/删除收进三点菜单。 */
 @Composable
 private fun ExamCard(
     exam: QdExam,
     daysLeft: Int,
+    onClick: () -> Unit,
     onToggleImport: (Boolean) -> Unit,
-    onDelete: () -> Unit,
-    onAddReview: () -> Unit,
     onEdit: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
-    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val done = daysLeft < 0
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(0.dp),
+        colors = CardDefaults.defaultColors(
+            color = when {
+                qdMinimal() -> scheme.surface
+                done -> scheme.surfaceContainer.copy(alpha = 0.55f)
+                else -> scheme.surfaceContainer
+            },
+            contentColor = if (done) scheme.onSurfaceVariantSummary else scheme.onSurface,
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    exam.course,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = scheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = when {
-                        daysLeft < 0 -> "已考"
-                        daysLeft == 0 -> "今天"
-                        else -> "$daysLeft 天后"
-                    },
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (daysLeft in 0..7) scheme.error else scheme.primary,
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        exam.course,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (done) scheme.onSurfaceVariantSummary else scheme.onSurface,
+                        maxLines = 2,
+                    )
+                    Text(
+                        examMetaLine(exam),
+                        fontSize = 12.sp,
+                        color = if (done) scheme.onSurfaceVariantSummary else scheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                ExamCountdownNumber(daysLeft, numberSize = 26.sp)
+                Spacer(Modifier.width(2.dp))
+                ExamImportToggle(importOn = exam.importSchedule, onToggle = onToggleImport)
+                ExamMoreButton(onEdit = onEdit, onDelete = onDelete)
             }
-            Text(
-                text = buildString {
-                    append(exam.date.toString())
-                    if (exam.startTime.isNotBlank()) {
-                        append(" ")
-                        append(exam.startTime)
-                        if (exam.endTime.isNotBlank()) {
-                            append("-")
-                            append(exam.endTime)
-                        }
-                    }
-                    if (exam.location.isNotBlank()) {
-                        append(" · ")
-                        append(exam.location)
-                    }
-                    if (exam.seat.isNotBlank()) {
-                        append(" · 座位 ")
-                        append(exam.seat)
-                    }
-                },
-                fontSize = 12.sp,
-                color = scheme.onSurfaceVariant,
-            )
             if (exam.note.isNotBlank()) {
-                Text(exam.note, fontSize = 11.sp, color = scheme.onSurfaceVariant)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = QdExamSource.label(exam.source),
+                    exam.note,
                     fontSize = 11.sp,
                     color = scheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = "复习任务",
-                    fontSize = 12.sp,
-                    color = scheme.primary,
-                    modifier = Modifier
-                        .clickable { onAddReview() }
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "编辑",
-                    fontSize = 12.sp,
-                    color = scheme.primary,
-                    modifier = Modifier
-                        .clickable { onEdit() }
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (exam.importSchedule) "课表已占格" else "导入课表",
-                    fontSize = 12.sp,
-                    color = if (exam.importSchedule) scheme.primary else scheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .clickable { onToggleImport(!exam.importSchedule) }
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "删除",
-                    fontSize = 12.sp,
-                    color = scheme.error,
-                    modifier = Modifier
-                        .clickable { onDelete() }
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(end = 10.dp),
                 )
             }
         }
     }
+}
+
+/** 最近一场考试的英雄卡：课程/日期时间在左，倒计时大数字在右。 */
+@Composable
+private fun ExamHeroCard(
+    exam: QdExam,
+    daysLeft: Int,
+    onClick: () -> Unit,
+    onToggleImport: (Boolean) -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val scheme = NexioTheme.colorScheme
+    val minimal = qdMinimal()
+    val shape = RoundedCornerShape(if (minimal) qdMinimalCorner() else 14.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (minimal) scheme.surface else scheme.surfaceContainerHigh)
+            .then(if (minimal) Modifier.border(1.dp, scheme.outline, shape) else Modifier)
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp, end = 6.dp, top = 14.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text("最近考试", fontSize = 12.sp, color = scheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    exam.course,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = scheme.onSurface,
+                    maxLines = 2,
+                )
+                Text(
+                    examMetaLine(exam),
+                    fontSize = 13.sp,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            ExamCountdownNumber(daysLeft, numberSize = 44.sp)
+            Spacer(Modifier.width(2.dp))
+            ExamImportToggle(importOn = exam.importSchedule, onToggle = onToggleImport)
+            ExamMoreButton(onEdit = onEdit, onDelete = onDelete)
+        }
+        if (exam.note.isNotBlank()) {
+            Text(
+                exam.note,
+                fontSize = 12.sp,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 10.dp),
+            )
+        }
+    }
+}
+
+/** 日期 + 时间 + 地点座位 的一行摘要。 */
+private fun examMetaLine(exam: QdExam): String = buildString {
+    append(exam.date.toString())
+    if (exam.startTime.isNotBlank()) {
+        append(" ")
+        append(exam.startTime)
+        if (exam.endTime.isNotBlank()) {
+            append("-")
+            append(exam.endTime)
+        }
+    }
+    if (exam.location.isNotBlank()) {
+        append(" · ")
+        append(exam.location)
+    }
+    if (exam.seat.isNotBlank()) {
+        append(" · 座位 ")
+        append(exam.seat)
+    }
+}
+
+/** 倒计时大数字（等宽数字，卡片右侧）。 */
+@Composable
+private fun ExamCountdownNumber(daysLeft: Int, numberSize: androidx.compose.ui.unit.TextUnit) {
+    val scheme = NexioTheme.colorScheme
+    val numberStyle = remember { TextStyle(fontFeatureSettings = "tnum") }
+    when {
+        daysLeft < 0 -> Text(
+            text = "已考",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = scheme.onSurfaceVariant,
+        )
+        daysLeft == 0 -> Text(
+            text = "今天",
+            fontSize = numberSize,
+            fontWeight = FontWeight.SemiBold,
+            color = scheme.error,
+        )
+        else -> Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = daysLeft.toString(),
+                fontSize = numberSize,
+                fontWeight = FontWeight.SemiBold,
+                color = if (daysLeft <= 7) scheme.error else scheme.primary,
+                style = numberStyle,
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(2.dp))
+            Text(
+                text = "天后",
+                fontSize = 12.sp,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = numberSize.value.dp * 0.18f),
+            )
+        }
+    }
+}
+
+/** 导入课表小图标开关：开 = 主题色、关 = 中性灰。 */
+@Composable
+private fun ExamImportToggle(importOn: Boolean, onToggle: (Boolean) -> Unit) {
+    val scheme = NexioTheme.colorScheme
+    val icon = if (AppStyleSettings.isMinimal()) MinimalIcons.Schedule else NexioIcons.Months
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) { onToggle(!importOn) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            imageVector = icon,
+            contentDescription = if (importOn) "课表已占格" else "导入课表",
+            colorFilter = ColorFilter.tint(
+                if (importOn) scheme.primary else scheme.onSurfaceVariant,
+            ),
+            modifier = Modifier.size(19.dp),
+        )
+    }
+}
+
+/** 右上角三点菜单：编辑 / 删除。 */
+@Composable
+private fun ExamMoreButton(
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val scheme = NexioTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
+    var triggerVisible by remember { mutableStateOf(true) }
+    var triggerSize by remember { mutableStateOf(IntSize.Zero) }
+    val scope = rememberCoroutineScope()
+    val icon = if (AppStyleSettings.isMinimal()) MinimalIcons.More else NexioIcons.More
+    // 展开后等两帧再藏触发器：先让弹层画出收起态，避免中间空一帧
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            repeat(2) { withFrameNanos { } }
+            triggerVisible = false
+        }
+    }
+    Box {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) { expanded = !expanded },
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                imageVector = icon,
+                contentDescription = "更多",
+                colorFilter = ColorFilter.tint(scheme.onSurfaceVariant),
+                modifier = Modifier
+                    .size(20.dp)
+                    .onSizeChanged { triggerSize = it }
+                    .graphicsLayer { alpha = if (triggerVisible) 1f else 0f },
+            )
+        }
+        OverlayPopup(
+            show = expanded,
+            alignment = PopupAlignment.End,
+            onDismissRequest = { expanded = false },
+            onDismissFinished = {
+                scope.launch {
+                    repeat(3) { withFrameNanos { } }
+                    triggerVisible = true
+                }
+            },
+            collapseSize = triggerSize,
+            collapseContent = {
+                Image(
+                    imageVector = icon,
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(scheme.onSurfaceVariant),
+                    modifier = Modifier.size(20.dp),
+                )
+            },
+        ) {
+            PopupColumn {
+                ExamMenuItem("编辑") {
+                    expanded = false
+                    onEdit()
+                }
+                ExamMenuItem("删除", danger = true) {
+                    expanded = false
+                    onDelete()
+                }
+            }
+        }
+    }
+}
+
+/** 三点菜单里的一行。 */
+@Composable
+private fun ExamMenuItem(label: String, danger: Boolean = false, onClick: () -> Unit) {
+    val scheme = NexioTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Text(
+            label,
+            fontSize = 13.5.sp,
+            color = if (danger) scheme.error else scheme.onSurface,
+        )
+    }
+}
+
+/** 考试条目 → 课表桥/详情面板用的快照（只读）。 */
+private fun QdExam.toGridEntry(): QingdanExamBridge.ExamGridEntry? {
+    val localDate = localDateFromEpochDays(date.toEpochDay()) ?: return null
+    return QingdanExamBridge.ExamGridEntry(
+        id = id,
+        course = course,
+        date = localDate,
+        startTime = startTime,
+        endTime = endTime,
+        location = location,
+        seat = seat,
+        note = note,
+    )
 }
 
 /** 手动添加考试对话框。 */
