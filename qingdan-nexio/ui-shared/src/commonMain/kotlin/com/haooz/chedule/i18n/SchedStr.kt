@@ -31,6 +31,13 @@ object SchedStr {
     val courseDetails = L("课程详情", "Course details")
     val enterName = L("请输入名称", "Please enter a name")
     val selectAtLeastOneDay = L("请选择至少一个星期", "Please select at least one day")
+    // ── 考试占格 / 考试详情 ──
+    val examDetails = L("考试详情", "Exam details")
+    val examDaysLeft = L("%d 天后", "%d days left")
+    val examToday = L("今天", "Today")
+    val examDone = L("已考", "Done")
+    val examDayUnit = L("天后", "days")
+    val examReviewTask = L("复习任务", "Review task")
 
     // ── 课表外观 ──
     val schedule = L("课程表", "Schedule")

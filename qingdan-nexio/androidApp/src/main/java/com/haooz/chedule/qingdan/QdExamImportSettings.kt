@@ -62,6 +62,7 @@ object QdExamImportSettings {
                     endTime = row.end_time,
                     location = row.location,
                     seat = row.seat,
+                    note = row.note,
                 )
             }
         }

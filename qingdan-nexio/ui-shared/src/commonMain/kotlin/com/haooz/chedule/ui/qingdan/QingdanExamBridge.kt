@@ -2,6 +2,7 @@
 
 package com.haooz.chedule.ui.qingdan
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -48,6 +49,7 @@ object QingdanExamBridge {
      * @param date 考试日期（用于算周次 + 星期）
      * @param startTime / endTime "HH:mm"
      * @param location / seat 显示在卡片上
+     * @param note 备注（只读快照，详情面板展示用）
      */
     data class ExamGridEntry(
         val id: String,
@@ -57,5 +59,16 @@ object QingdanExamBridge {
         val endTime: String,
         val location: String,
         val seat: String,
+        val note: String = "",
     )
+
+    /**
+     * 考试详情面板的底部动作槽（宿主注入）。
+     *
+     * ui-shared 的详情面板只显示快照、不碰数据层；「复习任务 / 编辑 / 删除」三个动作
+     * 的实际落库和编辑表单都在 androidApp，用宿主注入的 composable 完成
+     * （与 [QingdanMenuBridge.courseSessionContent] 同款槽位）。
+     * 第二个参数是「关掉当前详情面板」，未注入时面板只读、不画按钮。
+     */
+    var examDetailActions: (@Composable (ExamGridEntry, dismissSheet: () -> Unit) -> Unit)? by mutableStateOf(null)
 }

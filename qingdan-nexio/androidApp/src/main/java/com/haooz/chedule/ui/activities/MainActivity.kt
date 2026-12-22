@@ -746,6 +746,19 @@ fun AndroidCourseScheduleApp(privacyConsented: Boolean) {
             }
     }
 
+    // 【0.8.x 考试占格】课表里点考试格弹出的详情面板底部三动作（复习任务 / 编辑 / 删除）：
+    // 同上经桥槽位注入，落库与编辑表单都在 androidApp 侧，ui-shared 不感知考试数据层。
+    SideEffect {
+        com.haooz.chedule.ui.qingdan.QingdanExamBridge.examDetailActions =
+            { entry, dismiss ->
+                com.haooz.chedule.qingdan.QingdanExamDetailActions(
+                    repo = qingdanRepo,
+                    entry = entry,
+                    dismissSheet = dismiss,
+                )
+            }
+    }
+
     CourseScheduleApp(
         // v0.3.2 fork 定制：隐藏原版「应用更新」设置入口（应用内更新已彻底关闭，见 AndroidUpdateController）
         showUpdateSettings = false,

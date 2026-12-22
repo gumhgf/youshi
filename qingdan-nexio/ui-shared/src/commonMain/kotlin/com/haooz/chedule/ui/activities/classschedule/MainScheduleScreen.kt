@@ -105,6 +105,7 @@ import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.chedule.ui.components.CourseDetailSheet
 import com.haooz.chedule.ui.components.HorizontalPageSwitch
 import com.haooz.chedule.ui.components.LocalGlassRedrawSignal
+import com.haooz.chedule.ui.qingdan.ExamDetailSheet
 import com.haooz.chedule.ui.qingdan.QingdanExamBridge
 import com.haooz.chedule.ui.components.LocalPageStartPadding
 import com.haooz.chedule.ui.components.LocalSoftGlassSurface
@@ -197,8 +198,6 @@ fun MainScheduleScreen(
         addWeek: Int,
     ) -> Unit = { _, _, _, _, _, _, _, _ -> },
     onCourseLongPress: (course: Course, cardLeft: Float, cardTop: Float, width: Float, height: Float, currentWeek: Int) -> Unit = { _, _, _, _, _, _ -> },
-    /** 点考试占格（0.8.x）：交给宿主跳考试页。 */
-    onExamClick: (com.haooz.chedule.ui.qingdan.QingdanExamBridge.ExamGridEntry) -> Unit = {},
     onCourseDragStart: (courseId: String) -> Unit = { _ -> },
     onCourseDrag: (courseId: String, offsetX: Float, offsetY: Float) -> Unit = { _, _, _ -> },
     onCourseDragEnd: (courseId: String) -> Unit = { _ -> },
@@ -353,6 +352,8 @@ fun MainScheduleScreen(
     }
     val specialItemEditor = remember { SpecialItemEditorState() }
     val pendingSlot = remember { PendingSlotState() }
+    // 点课表里的考试占格：就地弹考试详情面板（不再是跳考试页）
+    var detailExam by remember { mutableStateOf<com.haooz.chedule.ui.qingdan.QingdanExamBridge.ExamGridEntry?>(null) }
     // 惰性：只在详情弹窗真的组合时求值，翻页不牵动本页与周页重组
     val viewingWeek = remember(pageState) {
         derivedStateOf { pageState.currentPage + 1 }
@@ -738,7 +739,10 @@ fun MainScheduleScreen(
                 selection = selection,
                 dateForTeachingPosition = dateForTeachingPosition,
                 specialItemEditor = specialItemEditor,
-                onExamClick = onExamClick,
+                onExamClick = { exam ->
+                    detailExam = exam
+                    onPopupStateChange(true)
+                },
             )
         }
 
@@ -824,6 +828,17 @@ fun MainScheduleScreen(
                     backdropAlpha = material.backdropAlpha,
                     shadowAlpha = material.shadowAlpha,
                 )
+            },
+        )
+
+        // 点课表里的考试占格：就地弹考试详情面板
+        ExamDetailSheet(
+            show = detailExam != null,
+            exam = detailExam,
+            isTablet = isTablet,
+            onDismiss = {
+                detailExam = null
+                onPopupStateChange(false)
             },
         )
 

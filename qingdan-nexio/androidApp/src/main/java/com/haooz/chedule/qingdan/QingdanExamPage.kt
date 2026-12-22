@@ -359,7 +359,7 @@ private fun ExamMergeDialog(
 
 /** 小胶囊动作按钮。 */
 @Composable
-private fun ExamActionPill(text: String, primary: Boolean, onClick: () -> Unit) {
+internal fun ExamActionPill(text: String, primary: Boolean, onClick: () -> Unit) {
     val scheme = NexioTheme.colorScheme
     Text(
         text = text,
@@ -481,7 +481,7 @@ private fun ExamCard(
 
 /** 手动添加考试对话框。 */
 @Composable
-private fun ExamAddDialog(
+internal fun ExamAddDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, LocalDate, String, String, String, String, String) -> Unit,
     initial: QdExam? = null,
