@@ -4777,3 +4777,28 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 上游 2.0.3 与本 fork 已实质分叉（同一基线之上双方各改 76 / 501 个文件，重叠 62 个），
 本轮**不合并任何上游代码**；后续若 cherry-pick，优先考虑「日程重复规则 + 全量备份带日程」（需新增日历权限链）与
 「添加课程星期多选/滑选」（纯 UI，风险低）。
+
+### 补查：上游已发 v2.0.5-1222（2026-12-22，GitHub/Gitee 均查过）
+
+- 来源：`https://api.github.com/repos/HaoZai000/NexioSchedule/releases` 最新一条
+  `tag v2.0.2-1122 / name Nexio课程表v2.0.5-1222`（发布 2026-12-22T09:23Z），
+  源码 zip 已解到 `/tmp/nxup/NexioSchedule-2.0.5-1222`（commit `645baab`）。
+  Gitee 镜像 `com_haooz_account/hyper_schedule` 停在 v1.1.0-0704，**不是主发布渠道**，只看 GitHub。
+- 相对 2.0.3：新增 63 文件、改 194、删 11；与本地都改过的文件 43 个（2.0.3 时 62 个）。
+- 2.0.5 的主要内容：**校园生活页**（今日/课程表顶部下拉进入：学校登录、考试安排、成绩查询、
+  课表更新、学分查询）、**考试安排进今日与课程表**（`AgendaItem.exam: ExamInfo`，课表卡挂
+  `ExamTicket` 票签）、**CalDAV 日历导入 + 定时同步**、全新材质 + 全局融球动效、
+  今日简报卡（农历/节气/假期）、加号卡片可拖拽加课、材质档位按设备能力降级、
+  备份导出精简兼容旧格式、统一空态（`PageEmptyState`）。
+- 对红线的复核（相对 2.0.3 **没变**）：
+  - 存储层仍是 `AndroidSqlStorage` + `SqlNamespaceStorage`，**未动**（`storage/` 两版逐字节相同）；
+  - schema 仍是 3（`1.sqm/2.sqm/Schedule.sq`，**2.0.3→2.0.5 无变更**），`meta` 表照样不存在；
+  - 应用内更新仍在（`StoreOpener.kt` 保留，`UpdateChecker` 改了 185 行，本地仍整体短路）；
+  - `qd_exam` / `Qingdan.sq` 依旧不存在；上游考试走 `AgendaItem.exam` 的日程模型，与本地
+    「考试独立实体 + qd_exam + 课表占格桥」是**两套数据模型**，不能直接换。
+- 上游删了我们仍在用的东西（**不合，只能对照**）：`TransitionLayerSnapshot.kt`（本地 10 个文件引用）、
+  `IcsCodec.kt`、`ClassDndToggleReceiver.kt`、`AiEduPreviewHolder/AiEduUrlHolder`。
+- 结论：**仍不合并**。2.0.5 的「校园生活页」与本 fork 的 `CampusScreen` / 考试模块在功能定位上重叠但实现完全不同
+  （上游是功能包 CampusPack + 日程模型，本地是 `CampusRegistry` + `qd_*` 表 + 教务缓存），
+  后续若要吸收，只能挑**不碰数据层**的纯 UI 项（如 `PageEmptyState` 空态、`ExamTicket` 票签样式、
+  课表卡时间徽标自适应）对本地应用，本轮未做。
