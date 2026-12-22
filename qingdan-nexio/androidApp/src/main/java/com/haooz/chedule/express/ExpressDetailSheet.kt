@@ -71,21 +71,22 @@ fun ExpressDetailSheet(
     onCopy: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    // 初值先用缓存（有就直接出轨迹，不闪骨架）；parcel 为 null 时重置为 null。
-    var state by remember(parcel?.dedupeKey) {
-        mutableStateOf(parcel?.let { ctrl.cachedDetail(it) })
+    // 退场动画期间 parcel 已被上层清空：留住最后一份快照（同 ExamDetailSheet），
+    // 内容与状态都不闪空，面板才能完整滑出；只切 show 驱动开关动画。
+    var lastParcel by remember { mutableStateOf(parcel) }
+    if (parcel != null && parcel != lastParcel) lastParcel = parcel
+    val shown = parcel ?: lastParcel
+    // 初值先用缓存（有就直接出轨迹，不闪骨架）。
+    var state by remember(shown?.dedupeKey) {
+        mutableStateOf(shown?.let { ctrl.cachedDetail(it) })
     }
-    var retryTick by remember(parcel?.dedupeKey) { mutableIntStateOf(0) }
+    var retryTick by remember(shown?.dedupeKey) { mutableIntStateOf(0) }
     // 重试/重新拉取进行中：显示骨架且按钮禁用，防连点重复打接口。
-    var busy by remember(parcel?.dedupeKey) { mutableStateOf(false) }
+    var busy by remember(shown?.dedupeKey) { mutableStateOf(false) }
 
-    LaunchedEffect(parcel?.dedupeKey, retryTick) {
-        val p = parcel
-        if (p == null) {
-            state = null
-            busy = false
-            return@LaunchedEffect
-        }
+    LaunchedEffect(shown?.dedupeKey, retryTick) {
+        // 关闭中（parcel 已空、只剩快照）不发请求、不清状态，退场动画播完为止。
+        val p = parcel ?: return@LaunchedEffect
         val tick = retryTick
         try {
             // 首次不先清 state：缓存初值顶着，避免骨架闪烁；无缓存时初值本就是 null。
@@ -102,7 +103,7 @@ fun ExpressDetailSheet(
         title = "包裹详情",
         onDismissRequest = onDismiss,
     ) {
-        val p = parcel ?: return@QingdanAdaptiveSheet
+        val p = shown ?: return@QingdanAdaptiveSheet
         Column(
             modifier = Modifier
                 .fillMaxWidth()

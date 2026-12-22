@@ -2,10 +2,23 @@
 
 package com.haooz.chedule.express
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.icon.MinimalIcons
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.BankCards
@@ -14,6 +27,7 @@ import com.haooz.nexioui.icon.extended.Contacts
 import com.haooz.chedule.ui.components.ModuleTab
 import com.haooz.chedule.ui.components.ModuleTabScaffold
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.chedule.ui.components.text.miuix.Text
 
 /**
  * 快递模块的二级界面（自带底部导航三页签：身份码 / 包裹 / 我的）。
@@ -39,17 +53,52 @@ fun ExpressScreen(
     val scope = rememberCoroutineScope()
     val ctrl = remember { ExpressController(context, scope) }
 
-    // 导航壳统一走组件层的 ModuleTabScaffold（与洗澡等模块共用同一套语义）。
-    ModuleTabScaffold(
-        tabs = ExpressTab.entries.map { ModuleTab(label = it.label, icon = it.icon()) },
-        initialIndex = ExpressTab.PARCEL.ordinal,
-        onExit = onExit,
-        backdrop = backdrop,
-    ) { index ->
-        when (ExpressTab.entries[index]) {
-            ExpressTab.CODE -> ExpressCodePage(ctrl = ctrl, onExit = onExit)
-            ExpressTab.PARCEL -> ExpressParcelPage(ctrl = ctrl, backdrop = backdrop, onExit = onExit)
-            ExpressTab.MINE -> ExpressMinePage(ctrl = ctrl, onExit = onExit)
+    // 包裹详情状态提升到这一层：面板宿主挂在 ModuleTabScaffold 之后绘制，
+    // 打开时遮罩盖住模块底栏、页签点不到（挂在包裹页内容槽里会被底栏压住）。
+    var detailParcel by remember { mutableStateOf<ExpressParcel?>(null) }
+    var toast by remember { mutableStateOf<String?>(null) }
+
+    Box(Modifier.fillMaxSize()) {
+        // 导航壳统一走组件层的 ModuleTabScaffold（与洗澡等模块共用同一套语义）。
+        ModuleTabScaffold(
+            tabs = ExpressTab.entries.map { ModuleTab(label = it.label, icon = it.icon()) },
+            initialIndex = ExpressTab.PARCEL.ordinal,
+            onExit = onExit,
+            backdrop = backdrop,
+        ) { index ->
+            when (ExpressTab.entries[index]) {
+                ExpressTab.CODE -> ExpressCodePage(ctrl = ctrl, onExit = onExit)
+                ExpressTab.PARCEL -> ExpressParcelPage(
+                    ctrl = ctrl,
+                    backdrop = backdrop,
+                    onExit = onExit,
+                    onOpenDetail = { detailParcel = it },
+                )
+                ExpressTab.MINE -> ExpressMinePage(ctrl = ctrl, onExit = onExit)
+            }
+        }
+
+        // 面板始终留在组合里、只切 parcel（内部留快照），关闭走退场动画。
+        ExpressDetailSheet(
+            parcel = detailParcel,
+            ctrl = ctrl,
+            onDismiss = { detailParcel = null },
+            onCopy = { toast = "已复制 $it" },
+        )
+
+        toast?.let {
+            LaunchedEffect(it) {
+                kotlinx.coroutines.delay(1800)
+                toast = null
+            }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                Card(
+                    modifier = Modifier.padding(bottom = 120.dp),
+                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Text(it, fontSize = 12.sp, color = NexioTheme.colorScheme.onSurface)
+                }
+            }
         }
     }
 }

@@ -67,6 +67,8 @@ fun ExpressParcelPage(
     ctrl: ExpressController,
     backdrop: GlassBackdrop,
     onExit: () -> Unit,
+    // 详情面板宿主在 ExpressScreen 层（盖住模块底栏），本页只上报点击。
+    onOpenDetail: (ExpressParcel) -> Unit = {},
 ) {
     val scheme = NexioTheme.colorScheme
     val context = LocalContext.current
@@ -79,7 +81,6 @@ fun ExpressParcelPage(
     var showAdd by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ExpressPickup?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
-    var detailParcel by remember { mutableStateOf<ExpressParcel?>(null) }
     var smsEnabled by remember { mutableStateOf(ExpressPrefs.smsEnabled()) }
     var smsDenied by remember { mutableStateOf(false) }
     var jumpEdit by remember { mutableStateOf(false) }
@@ -212,7 +213,7 @@ fun ExpressParcelPage(
                         }
                     },
                     onDelete = { pendingDelete = it },
-                    onOpenDetail = { detailParcel = it },
+                    onOpenDetail = onOpenDetail,
                 )
                 1 -> {
                     if (platformInTransit.isEmpty()) {
@@ -225,7 +226,7 @@ fun ExpressParcelPage(
                             platformInTransit,
                             onMarkPicked = { ctrl.markParcelPicked(it) },
                             onCopy = { toast = "已复制 $it" },
-                            onOpenDetail = { detailParcel = it },
+                            onOpenDetail = onOpenDetail,
                         )
                     }
                 }
@@ -238,7 +239,7 @@ fun ExpressParcelPage(
                                 platformPicked,
                                 onMarkPicked = { ctrl.markParcelPicked(it) },
                                 onCopy = { toast = "已复制 $it" },
-                                onOpenDetail = { detailParcel = it },
+                                onOpenDetail = onOpenDetail,
                             )
                         }
                         picked.forEach { p ->
@@ -259,15 +260,6 @@ fun ExpressParcelPage(
                 }
             }
             Spacer(Modifier.height(16.dp))
-
-            // 包裹详情面板留在 scaffold 内容槽内（同考试页 f2af2e9）：
-            // 拿到弹层宿主，不退回就地绘制；只切 parcel，关闭走退场动画。
-            ExpressDetailSheet(
-                parcel = detailParcel,
-                ctrl = ctrl,
-                onDismiss = { detailParcel = null },
-                onCopy = { toast = "已复制 $it" },
-            )
         }
     }
     if (showAdd) {
