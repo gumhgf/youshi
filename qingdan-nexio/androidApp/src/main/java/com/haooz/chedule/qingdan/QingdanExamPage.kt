@@ -281,39 +281,39 @@ fun QingdanExamPage(onBack: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(16.dp))
+
+            // 整卡点击 → 就地弹考试详情面板（与课表占格弹的是同一块）。
+            // 面板始终留在组合里、只切 show，关闭时才走得了退场动画。
+            val detailEntry = detailExam?.toGridEntry()
+            ExamDetailSheet(
+                show = detailEntry != null,
+                exam = detailEntry,
+                isTablet = com.haooz.nexioui.window.isTabletWidth(),
+                onDismiss = { detailExam = null },
+                actions = { entry, dismiss ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ExamActionPill("复习任务", primary = true) {
+                            exams.firstOrNull { it.id == entry.id }?.let { repo.addExamReviewTask(it) }
+                            dismiss()
+                            detailExam = null
+                        }
+                        ExamActionPill("编辑", primary = false) {
+                            val real = exams.firstOrNull { it.id == entry.id }
+                            dismiss()
+                            detailExam = null
+                            editingExam = real
+                        }
+                        ExamActionPill("删除", primary = false) {
+                            exams.firstOrNull { it.id == entry.id }?.let { repo.deleteExam(it) }
+                            QdExamImportSettings.push(context)
+                            dismiss()
+                            detailExam = null
+                        }
+                    }
+                },
+            )
         }
     }
-
-    // 整卡点击 → 就地弹考试详情面板（与课表占格弹的是同一块）。
-    // 面板始终留在组合里、只切 show，关闭时才走得了退场动画。
-    val detailEntry = detailExam?.toGridEntry()
-    ExamDetailSheet(
-        show = detailEntry != null,
-        exam = detailEntry,
-        isTablet = com.haooz.nexioui.window.isTabletWidth(),
-        onDismiss = { detailExam = null },
-        actions = { entry, dismiss ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExamActionPill("复习任务", primary = true) {
-                    exams.firstOrNull { it.id == entry.id }?.let { repo.addExamReviewTask(it) }
-                    dismiss()
-                    detailExam = null
-                }
-                ExamActionPill("编辑", primary = false) {
-                    val real = exams.firstOrNull { it.id == entry.id }
-                    dismiss()
-                    detailExam = null
-                    editingExam = real
-                }
-                ExamActionPill("删除", primary = false) {
-                    exams.firstOrNull { it.id == entry.id }?.let { repo.deleteExam(it) }
-                    QdExamImportSettings.push(context)
-                    dismiss()
-                    detailExam = null
-                }
-            }
-        },
-    )
 
     if (showAdd || editingExam != null) {
         val editing = editingExam
