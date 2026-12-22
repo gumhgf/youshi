@@ -3,6 +3,7 @@ package com.haooz.chedule.qingdan
 import android.content.Context
 import com.haooz.chedule.data.backup.BackupPayload
 import com.haooz.chedule.data.backup.encodeBackupJson
+import com.haooz.chedule.data.backup.encodeExamsJson
 import com.haooz.chedule.data.backup.parseBackupPayload
 import com.haooz.chedule.data.repo.CourseRepository
 import com.haooz.chedule.data.storage.AppStorage
@@ -93,6 +94,7 @@ object QingdanBackupV2 {
         val checkins: Int = 0,
         val countdowns: Int = 0,
         val templates: Int = 0,
+        val exams: Int = 0,
         val focusSessions: Int = 0,
         val attachments: Int = 0,
         val attachmentBytes: Long = 0,
@@ -254,6 +256,14 @@ object QingdanBackupV2 {
 
     private data class CountdownModel(val name: String, val targetDate: Long, val yearly: Boolean)
 
+    private data class ExamModel(
+        val course: String,
+        val examDate: Long,
+        val startTime: String,
+        val endTime: String,
+        val location: String,
+    )
+
     private class QdExport(
         val section: JSONObject,
         val counts: Counts,
@@ -261,6 +271,7 @@ object QingdanBackupV2 {
         val tasks: List<TaskModel>,
         val habits: List<HabitModel>,
         val countdowns: List<CountdownModel>,
+        val exams: List<ExamModel>,
         val focusCount: Int,
         val focusSeconds: Long,
         val attachmentRelPaths: List<String>,
@@ -285,6 +296,7 @@ object QingdanBackupV2 {
         val countdownRows = q.selectAllCountdowns().executeAsList()
         val templateRows = q.selectAllTemplates().executeAsList()
         val focusRows = q.selectAllFocusSessions().executeAsList()
+        val examRows = q.selectAllExams().executeAsList()
 
         val section = JSONObject()
         section.put("folders", JSONArray().apply {
@@ -436,6 +448,7 @@ object QingdanBackupV2 {
                 })
             }
         })
+        section.put("exams", JSONArray(encodeExamsJson(examRows)))
 
         val allAttachments = attachments.values.flatten()
         val counts = Counts(
@@ -448,6 +461,7 @@ object QingdanBackupV2 {
             checkins = checkinRows.size,
             countdowns = countdownRows.size,
             templates = templateRows.size,
+            exams = examRows.size,
             focusSessions = focusRows.size,
             attachments = allAttachments.size,
             attachmentBytes = allAttachments.sumOf { it.size_bytes },
@@ -491,6 +505,9 @@ object QingdanBackupV2 {
             countdowns = countdownRows.map {
                 CountdownModel(it.name, it.target_date, it.yearly != 0L)
             },
+            exams = examRows.map {
+                ExamModel(it.course, it.exam_date, it.start_time, it.end_time, it.location)
+            },
             focusCount = focusRows.size,
             focusSeconds = focusRows.sumOf { it.duration_seconds },
             attachmentRelPaths = allAttachments.map { it.rel_path },
@@ -502,6 +519,7 @@ object QingdanBackupV2 {
         put("tasksTrashed", c.tasksTrashed); put("lists", c.lists)
         put("tags", c.tags); put("habits", c.habits); put("checkins", c.checkins)
         put("countdowns", c.countdowns); put("templates", c.templates)
+        put("exams", c.exams)
         put("focusSessions", c.focusSessions); put("attachments", c.attachments)
         put("attachmentBytes", c.attachmentBytes)
         put("schedules", c.schedules); put("courses", c.courses)
@@ -513,6 +531,7 @@ object QingdanBackupV2 {
         tags = o.optInt("tags"), habits = o.optInt("habits"),
         checkins = o.optInt("checkins"), countdowns = o.optInt("countdowns"),
         templates = o.optInt("templates"), focusSessions = o.optInt("focusSessions"),
+        exams = o.optInt("exams"),
         attachments = o.optInt("attachments"),
         attachmentBytes = o.optLong("attachmentBytes"),
         schedules = o.optInt("schedules"), courses = o.optInt("courses"),
@@ -536,7 +555,8 @@ object QingdanBackupV2 {
         sb.appendLine(
             "- 内容概览：任务 ${active.size} 条（已完成 ${active.count { it.done }}）" +
                 " · 清单 ${qd.listNamesInOrder.size} 个 · 习惯 ${qd.habits.size} 个" +
-                " · 倒数日 ${qd.countdowns.size} 个 · 课表 ${scheduleNames.size} 张",
+                " · 倒数日 ${qd.countdowns.size} 个 · 考试 ${qd.exams.size} 场" +
+                " · 课表 ${scheduleNames.size} 张",
         )
         sb.appendLine()
         sb.appendLine(
@@ -643,6 +663,24 @@ object QingdanBackupV2 {
                     else -> "已过 ${-days} 天"
                 }
                 sb.appendLine("- ${c.name}：${epochDayText(c.targetDate)}（$label）")
+            }
+        }
+        if (qd.exams.isNotEmpty()) {
+            sb.appendLine()
+            sb.appendLine("## 考试")
+            for (e in qd.exams.sortedBy { it.examDate }) {
+                val time = when {
+                    e.startTime.isNotBlank() && e.endTime.isNotBlank() -> "${e.startTime}-${e.endTime}"
+                    e.startTime.isNotBlank() -> e.startTime
+                    else -> ""
+                }
+                val meta = listOf(time, e.location)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+                sb.appendLine(
+                    "- ${epochDayText(e.examDate)} ${e.course}" +
+                        (if (meta.isEmpty()) "" else "（$meta）"),
+                )
             }
         }
         if (scheduleNames.isNotEmpty()) {
@@ -878,6 +916,7 @@ object QingdanBackupV2 {
                     checkins = arr("habitCheckins"),
                     countdowns = arr("countdowns"),
                     templates = arr("templates"),
+                    exams = arr("exams"),
                     focusSessions = arr("focusSessions"),
                     attachments = attachmentCount,
                     attachmentBytes = attachmentBytes,
@@ -1065,6 +1104,10 @@ object QingdanBackupV2 {
         runCatching { QdFocusNoiseSettings.load() }
         runCatching { QdSessionDueSettings.load() }
         runCatching { QdReminderScheduler.rescheduleAllFromDb(context) }
+        runCatching { QdExamReminderSettings.load() }
+        runCatching { QdExamReminderScheduler.rescheduleAllFromDb(context) }
+        runCatching { QdExamImportSettings.load() }
+        runCatching { QdExamImportSettings.push(context) }
         runCatching { CourseReminderHelper.onHolidayDataChanged(context) }
         runCatching { QdQuickAdd.sync(context) }
     }

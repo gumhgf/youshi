@@ -1,6 +1,8 @@
 package com.haooz.chedule.qingdan
 
 import android.content.Context
+import com.haooz.chedule.data.backup.encodeExamsJson
+import com.haooz.chedule.data.backup.replaceExams
 import com.haooz.chedule.data.storage.SqliteStorage
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -40,6 +42,7 @@ object QingdanBackup {
         countdowns: List<QdCountdown>,
         templates: List<QdTemplate>,
         focusSessions: List<QdFocusSession>,
+        exams: List<QdExam>,
     ): ByteArray {
         val root = JSONObject()
         root.put("version", FORMAT_VERSION)
@@ -164,6 +167,7 @@ object QingdanBackup {
                 })
             }
         })
+        root.put("exams", JSONArray(encodeExamsJson(exams.map { it.toRow() })))
 
         val bytes = ByteArrayOutputStream()
         ZipOutputStream(bytes).use { zip ->
@@ -427,6 +431,8 @@ object QingdanBackup {
                         )
                     }
                 }
+                // 考试段（0.8.x）：键存在才整表替换；老备份无此键 → 保持本机考试不动
+                replaceExams(q, root.optJSONArray("exams")?.toString())
             }
             true
         }.getOrDefault(false)

@@ -589,7 +589,8 @@ fun QingdanDataRoute(router: AppRouter) {
                             "任务 ${counts.optInt("tasks")} · 清单 " +
                                 "${counts.optInt("lists")} · 课表 " +
                                 "${counts.optInt("schedules")} 张/" +
-                                "${counts.optInt("courses")} 门 · 附件 " +
+                                "${counts.optInt("courses")} 门 · 考试 " +
+                                "${counts.optInt("exams")} 场 · 附件 " +
                                 "${counts.optInt("attachments")} 个",
                         )
                     }
@@ -734,6 +735,9 @@ private fun QdImportPreviewDialog(
                 lines += "任务 ${c.tasks} 条（已完成 ${c.tasksDone} · 垃圾桶 ${c.tasksTrashed}）"
                 lines += "清单 ${c.lists} · 标签 ${c.tags} · 习惯 ${c.habits}" +
                     " · 倒数日 ${c.countdowns} · 模板 ${c.templates}"
+                if (c.exams > 0) {
+                    lines += "考试 ${c.exams} 场"
+                }
                 if (preview.isV2) {
                     lines += "课表 ${c.schedules} 张 · 课程 ${c.courses} 门"
                 }

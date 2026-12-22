@@ -157,6 +157,23 @@ data class QdExam(
     fun daysLeft(today: LocalDate): Int = date.toEpochDay().toInt() - today.toEpochDay().toInt()
 }
 
+/** 导出备份用：领域模型回落到表行形状。 */
+fun QdExam.toRow(): com.haooz.chedule.data.db.Qd_exam =
+    com.haooz.chedule.data.db.Qd_exam(
+        id = id,
+        course = course,
+        exam_date = date.toEpochDay(),
+        start_time = startTime,
+        end_time = endTime,
+        location = location,
+        seat = seat,
+        note = note,
+        source = source,
+        import_schedule = if (importSchedule) 1L else 0L,
+        created_at = createdAt,
+        updated_at = updatedAt,
+    )
+
 /** 提醒档位（0.8.x 规格 §四）：提前 7 天 / 3 天 / 1 天 / 当天早上，每档可关。 */
 object QdExamReminder {
     const val SLOT_7D = 7
