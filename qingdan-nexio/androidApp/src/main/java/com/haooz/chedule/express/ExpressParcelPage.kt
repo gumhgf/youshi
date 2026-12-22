@@ -79,6 +79,7 @@ fun ExpressParcelPage(
     var showAdd by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ExpressPickup?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
+    var detailParcel by remember { mutableStateOf<ExpressParcel?>(null) }
     var smsEnabled by remember { mutableStateOf(ExpressPrefs.smsEnabled()) }
     var smsDenied by remember { mutableStateOf(false) }
     var jumpEdit by remember { mutableStateOf(false) }
@@ -211,6 +212,7 @@ fun ExpressParcelPage(
                         }
                     },
                     onDelete = { pendingDelete = it },
+                    onOpenDetail = { detailParcel = it },
                 )
                 1 -> {
                     if (platformInTransit.isEmpty()) {
@@ -223,6 +225,7 @@ fun ExpressParcelPage(
                             platformInTransit,
                             onMarkPicked = { ctrl.markParcelPicked(it) },
                             onCopy = { toast = "已复制 $it" },
+                            onOpenDetail = { detailParcel = it },
                         )
                     }
                 }
@@ -235,6 +238,7 @@ fun ExpressParcelPage(
                                 platformPicked,
                                 onMarkPicked = { ctrl.markParcelPicked(it) },
                                 onCopy = { toast = "已复制 $it" },
+                                onOpenDetail = { detailParcel = it },
                             )
                         }
                         picked.forEach { p ->
@@ -258,6 +262,12 @@ fun ExpressParcelPage(
         }
     }
 
+    ExpressDetailSheet(
+        parcel = detailParcel,
+        ctrl = ctrl,
+        onDismiss = { detailParcel = null },
+        onCopy = { toast = "已复制 $it" },
+    )
     if (showAdd) {
         ExpressAddDialog(
             onDismiss = { showAdd = false },
@@ -316,12 +326,14 @@ private fun ExpressParcelWaiting(
     onCopy: (String) -> Unit,
     onMarkPicked: (ExpressPickup) -> Unit,
     onDelete: (ExpressPickup) -> Unit,
+    onOpenDetail: (ExpressParcel) -> Unit = {},
 ) {
     if (platformWaiting.isNotEmpty()) {
         PlatformParcelGroup(
             platformWaiting,
             onMarkPicked = { ctrl.markParcelPicked(it) },
             onCopy = onCopy,
+            onOpenDetail = onOpenDetail,
         )
     }
     // 平台报错（一行小字，不占整卡）
@@ -362,6 +374,7 @@ private fun PlatformParcelGroup(
     parcels: List<ExpressParcel>,
     onMarkPicked: ((ExpressParcel) -> Unit)? = null,
     onCopy: (String) -> Unit = {},
+    onOpenDetail: (ExpressParcel) -> Unit = {},
 ) {
     val scheme = NexioTheme.colorScheme
     parcels.groupBy { it.station.ifBlank { it.platform } }.forEach { (station, items) ->
@@ -387,7 +400,7 @@ private fun PlatformParcelGroup(
                 ),
             ) {
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().clickable { onOpenDetail(p) },
                 insideMargin = PaddingValues(0.dp),
             ) {
                 Row(

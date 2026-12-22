@@ -9,6 +9,9 @@ import androidx.compose.runtime.setValue
 import com.haooz.chedule.express.platform.ExpressSessionRepository
 import com.haooz.chedule.express.platform.api.PlatformAdapter
 import com.haooz.chedule.express.platform.model.Credential
+import com.haooz.chedule.express.platform.model.ExpressDetail
+import com.haooz.chedule.express.platform.model.ExpressItem
+import com.haooz.chedule.express.platform.model.ExpressStatus
 import com.haooz.chedule.express.platform.model.IdentityCode
 import com.haooz.chedule.express.platform.model.Platform
 import com.haooz.chedule.express.platform.model.PlatformError
@@ -48,6 +51,27 @@ class ExpressController(
     private var lastRefreshAt = 0L
     /** 上次拉包裹的时间（30 秒节流，与身份码同口径）。 */
     private var lastParcelRefreshAt = 0L
+
+    /**
+     * 本次刷新拉到的平台列表项（dedupeKey → 原始 [ExpressItem]）。
+     *
+     * 详情接口需要列表项的原始字段（淘宝 stationId/cpCode、拼多多 order_sn
+     * 都只在 raw 里），本地缓存表不存 raw，所以内存里留一份映射；
+     * 进程重启后只有缓存时用包裹字段重构 item，淘宝会降级、其余可查。
+     */
+    private val itemsByKey = mutableMapOf<String, ExpressItem>()
+
+    /** 详情内存缓存：运输中 60 秒、终态（已签收/过期）24 小时。 */
+    private data class CachedDetail(val detail: ExpressDetail, val at: Long, val terminal: Boolean)
+    private val detailCache = mutableMapOf<String, CachedDetail>()
+
+    sealed class DetailOutcome {
+        data class Ok(val detail: ExpressDetail) : DetailOutcome()
+        /** 平台/数据本身不支持详情（京东无接口、顺丰无运单号、未登录等），面板明示原因。 */
+        data class Degraded(val reason: String) : DetailOutcome()
+        /** 查询失败可重试。 */
+        data class Failed(val reason: String) : DetailOutcome()
+    }
 
     /**
      * 刷新全部已登录平台的身份码。
@@ -252,6 +276,11 @@ class ExpressController(
                 val adapter = session.adapter(p) ?: continue
                 try {
                     val items = withContext(Dispatchers.IO) { adapter.fetchExpressList(cred, 0) }
+                    items.forEach { it ->
+                        itemsByKey[dedupeKeyOf(
+                            p.name, it.trackingNo, it.pickupCode, it.station, itemId = it.id,
+                        )] = it
+                    }
                     withContext(Dispatchers.IO) {
                         items.forEach { it ->
                             repo.upsertParcel(
@@ -305,6 +334,69 @@ class ExpressController(
                 repo.upsertParcel(parcel.copy(status = next, rawUpdatedAt = System.currentTimeMillis()))
                 parcels = repo.parcels()
             }
+        }
+    }
+
+    /**
+     * 包裹详情懒加载（点卡打开面板时调）：缓存命中直接回，
+     * 否则调对应平台 adapter 的 fetchDetail。凭据只经 session 取，不进日志。
+     */
+    suspend fun fetchParcelDetail(parcel: ExpressParcel, force: Boolean = false): DetailOutcome {
+        val platform = Platform.entries.firstOrNull { it.name == parcel.platform }
+            ?: return DetailOutcome.Degraded("该包裹没有可查的平台详情")
+        if (platform == Platform.JD) return DetailOutcome.Degraded("京东暂不支持查轨迹，取件码在身份码页")
+        if (parcel.trackingNo.isNullOrBlank()) {
+            return DetailOutcome.Degraded(
+                if (platform == Platform.SF) "顺丰校园件没有运单号，暂无轨迹" else "没有运单号，暂无轨迹",
+            )
+        }
+        val terminal = parcel.status == ExpressParcelStatus.PICKED ||
+            parcel.status == ExpressParcelStatus.TIMEOUT
+        if (!force) {
+            detailCache[parcel.dedupeKey]?.let { cached ->
+                val ttl = if (cached.terminal) 24 * 60 * 60_000L else 60_000L
+                if (System.currentTimeMillis() - cached.at < ttl) {
+                    return DetailOutcome.Ok(cached.detail)
+                }
+            }
+        }
+        val cred = session.credentials.value[platform]
+            ?: return DetailOutcome.Degraded("${platform.label}未登录，登录后可查轨迹")
+        val adapter = session.adapter(platform)
+            ?: return DetailOutcome.Degraded("${platform.label}暂不支持查轨迹")
+        val item = itemsByKey[parcel.dedupeKey] ?: ExpressItem(
+            id = parcel.dedupeKey,
+            platform = platform,
+            station = parcel.station,
+            trackingNo = parcel.trackingNo,
+            pickupCode = parcel.pickupCode,
+            summary = parcel.goodsName,
+            status = when (parcel.status) {
+                ExpressParcelStatus.WAIT_PICKUP -> ExpressStatus.WAIT_PICKUP
+                ExpressParcelStatus.IN_TRANSIT -> ExpressStatus.IN_TRANSIT
+                ExpressParcelStatus.PICKED -> ExpressStatus.PICKED
+                ExpressParcelStatus.TIMEOUT -> ExpressStatus.TIMEOUT
+                ExpressParcelStatus.UNKNOWN -> ExpressStatus.UNKNOWN
+            },
+            arrivedAt = parcel.arrivedAt,
+        )
+        return try {
+            val detail = withContext(Dispatchers.IO) { adapter.fetchDetail(cred, item) }
+            if (detail == null) {
+                DetailOutcome.Failed("轨迹查询失败，稍后再试")
+            } else {
+                detailCache[parcel.dedupeKey] =
+                    CachedDetail(detail, System.currentTimeMillis(), terminal)
+                DetailOutcome.Ok(detail)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: PlatformError.NeedRelogin) {
+            DetailOutcome.Degraded("${platform.label}登录已失效，请重新登录")
+        } catch (e: PlatformError.RateLimited) {
+            DetailOutcome.Failed("查询太频繁，稍后再试")
+        } catch (e: Exception) {
+            DetailOutcome.Failed("轨迹查询失败，稍后再试")
         }
     }
 
