@@ -25,9 +25,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,8 +69,8 @@ object CampusMotion {
         stiffness = 320f,
     )
 
-    /** 面板收起：比展开快（180ms 定长），阻尼略大避免回弹拖尾。 */
-    fun <T> panelClose() = tween<T>(durationMillis = 180)
+    /** 面板收起：比展开快（150ms 定长）。选中工具时导航等收起播完才走，收起不能拖。 */
+    fun <T> panelClose() = tween<T>(durationMillis = 150)
 
     /** 瓷砖错峰步长（毫秒）。 */
     const val TILE_STAGGER_MS = 46
@@ -216,14 +218,21 @@ fun CampusToolsPanel(
     var editing by remember { mutableStateOf(false) }
     var ids by remember { mutableStateOf(CampusToolPrefs.items()) }
     val progress = remember { Animatable(0f) }
+    // 选中工具后先把面板收完再导航：此前 onDismiss 与 onTool 同帧触发，面板收起
+    // （180ms）+ 页面入场（600ms）+ 目标页首帧组合三件事叠在一起，过渡必卡一下。
+    // 串行后任一时刻只有一段动画在跑，目标页首帧也不再和面板动画抢主线程。
+    var pendingTool by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(show) {
         CampusOverlayState.toolsPanelOpen = show
-        if (motion <= 0f) {
-            progress.snapTo(if (show) 1f else 0f)
-        } else if (show) {
-            progress.animateTo(1f, CampusMotion.panelOpen())
+        if (show) {
+            pendingTool = null
+            if (motion <= 0f) progress.snapTo(1f) else progress.animateTo(1f, CampusMotion.panelOpen())
         } else {
-            progress.animateTo(0f, CampusMotion.panelClose())
+            if (motion <= 0f) progress.snapTo(0f) else progress.animateTo(0f, CampusMotion.panelClose())
+            pendingTool?.let { id ->
+                pendingTool = null
+                onTool(id)
+            }
         }
     }
 
@@ -233,15 +242,18 @@ fun CampusToolsPanel(
         onBackCancelled = {},
     )
 
-    val p = progress.value
-    if (p <= 0.001f && !show) return
+    // 可见性只在跨阈值时重组；progress 的逐帧值只在 graphicsLayer lambda 里读
+    // （延迟读），不再让整棵面板树跟着动画每帧重组。
+    val showState = rememberUpdatedState(show)
+    val visible by remember { derivedStateOf { showState.value || progress.value > 0.001f } }
+    if (!visible) return
 
     Box(Modifier.fillMaxSize()) {
         // 遮罩：alpha 跟随进度，点外关闭
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = p }
+                .graphicsLayer { alpha = progress.value }
                 .background(Color.Black.copy(alpha = 0.35f))
                 // 遮罩不参与按压反馈：indication = null，点按静默关闭
                 .clickable(
@@ -255,12 +267,12 @@ fun CampusToolsPanel(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .graphicsLayer {
-                    val visible = if (motion <= 0f) 1f else p
-                    alpha = visible
+                    val v = if (motion <= 0f) 1f else progress.value
+                    alpha = v
                     transformOrigin = TransformOrigin(0.5f, 1f)
-                    scaleY = 0.55f + 0.45f * visible
-                    scaleX = 0.72f + 0.28f * visible
-                    translationY = (1f - visible) * 40.dp.toPx()
+                    scaleY = 0.55f + 0.45f * v
+                    scaleX = 0.72f + 0.28f * v
+                    translationY = (1f - v) * 40.dp.toPx()
                 },
         ) {
             Card(
@@ -354,7 +366,7 @@ fun CampusToolsPanel(
                                 ) {
                                     row.forEach { tool ->
                                         val tileIdx = index++
-                                        PanelTile(tileIdx, p, motion, Modifier.weight(1f)) {
+                                        PanelTile(tileIdx, progress, motion, Modifier.weight(1f)) {
                                             CampusModuleCard(
                                                 icon = tool.icon,
                                                 title = tool.title,
@@ -362,7 +374,8 @@ fun CampusToolsPanel(
                                                 badge = tool.badge,
                                                 enabled = tool.available,
                                                 onClick = if (tool.available) {
-                                                    { onDismiss(); onTool(tool.id) }
+                                                    // 只登记待办并关面板，导航等收起动画播完（见 pendingTool）
+                                                    { pendingTool = tool.id; onDismiss() }
                                                 } else null,
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
@@ -384,18 +397,20 @@ fun CampusToolsPanel(
 @Composable
 private fun PanelTile(
     index: Int,
-    panelProgress: Float,
+    panelProgress: Animatable<Float, *>,
     motion: Float,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     val stagger = (index * CampusMotion.TILE_STAGGER_MS / 260f)
-    val raw = if (motion <= 0f) 1f else ((panelProgress - stagger * 0.35f) / 0.65f).coerceIn(0f, 1f)
-    // 轻微过冲：1.0 附近用超调曲线压回，避免逐条起弹簧导致抖动
-    val eased = if (raw >= 1f) 1f else (raw * 1.06f).coerceAtMost(1f)
     Box(
         modifier
             .graphicsLayer {
+                // 进度在 layer lambda 里读：动画逐帧只重绘，不重组瓷砖内容
+                val raw = if (motion <= 0f) 1f
+                    else ((panelProgress.value - stagger * 0.35f) / 0.65f).coerceIn(0f, 1f)
+                // 轻微过冲：1.0 附近用超调曲线压回，避免逐条起弹簧导致抖动
+                val eased = if (raw >= 1f) 1f else (raw * 1.06f).coerceAtMost(1f)
                 alpha = eased
                 translationY = (1f - eased) * 14.dp.toPx()
                 scaleX = 0.97f + 0.03f * eased
