@@ -79,6 +79,7 @@ fun ExpressParcelPage(
     var showAdd by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ExpressPickup?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
+    var detailParcel by remember { mutableStateOf<ExpressParcel?>(null) }
     var smsEnabled by remember { mutableStateOf(ExpressPrefs.smsEnabled()) }
     var smsDenied by remember { mutableStateOf(false) }
 
@@ -207,7 +208,7 @@ fun ExpressParcelPage(
                     if (platformParcels.isNotEmpty()) {
                         SmallTitle("驿站待取")
                         platformParcels.forEach { parcel ->
-                            ExpressParcelCard(parcel)
+                            ExpressParcelCard(parcel, onClick = { detailParcel = parcel })
                             Spacer(Modifier.height(8.dp))
                         }
                     }
@@ -250,7 +251,7 @@ fun ExpressParcelPage(
                     if (inTransit.isNotEmpty()) {
                         SmallTitle("运输中")
                         inTransit.forEach { parcel ->
-                            ExpressParcelCard(parcel)
+                            ExpressParcelCard(parcel, onClick = { detailParcel = parcel })
                             Spacer(Modifier.height(8.dp))
                         }
                     } else {
@@ -286,6 +287,12 @@ fun ExpressParcelPage(
         }
     }
 
+    ExpressDetailSheet(
+        parcel = detailParcel,
+        ctrl = ctrl,
+        onDismiss = { detailParcel = null },
+        onCopy = { toast = "已复制 $it" },
+    )
     if (showAdd) {
         ExpressAddDialog(
             onDismiss = { showAdd = false },
@@ -339,10 +346,10 @@ fun ExpressParcelPage(
  * 所以右列有码时显示大字码、无码时显示状态文案。
  */
 @Composable
-private fun ExpressParcelCard(parcel: ExpressParcel) {
+private fun ExpressParcelCard(parcel: ExpressParcel, onClick: () -> Unit) {
     val scheme = NexioTheme.colorScheme
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         insideMargin = PaddingValues(0.dp),
         colors = CardDefaults.defaultColors(scheme.surfaceContainerHigh, scheme.onSurface),
     ) {
