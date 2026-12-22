@@ -74,6 +74,10 @@ class ExpressController(
             size > 100
     }
 
+    /** 详情面板商品图兜底：列表项的 imageUrl（详情 goodsImage 没有时用）。 */
+    fun parcelImageUrl(parcel: ExpressParcel): String? =
+        itemsByKey[parcel.dedupeKey]?.imageUrl?.takeIf { it.isNotBlank() }
+
     /** 面板初值用：缓存未过期直接给 Ok（不出骨架），过期/无缓存给 null。 */
     fun cachedDetail(parcel: ExpressParcel): DetailOutcome? {
         val cached = detailCache[parcel.dedupeKey] ?: return null

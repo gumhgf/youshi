@@ -2,6 +2,8 @@
 
 package com.haooz.chedule.express
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +35,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -47,7 +52,11 @@ import com.haooz.chedule.qingdan.QingdanAdaptiveSheet
 import com.haooz.chedule.qingdan.sheetAvailableHeight
 import com.haooz.chedule.qingdan.sheetBottomOverflow
 import com.haooz.chedule.ui.components.text.miuix.Text
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 快递包裹详情面板（详情接线）：点包裹卡懒加载平台 fetchDetail，
@@ -103,7 +112,12 @@ fun ExpressDetailSheet(
                 .padding(start = 16.dp, end = 16.dp, top = 72.dp, bottom = 18.dp + sheetBottomOverflow()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            DetailHeader(parcel = p, detail = (state as? ExpressController.DetailOutcome.Ok)?.detail, onCopy = onCopy)
+            DetailHeader(
+                parcel = p,
+                detail = (state as? ExpressController.DetailOutcome.Ok)?.detail,
+                listImageUrl = ctrl.parcelImageUrl(p),
+                onCopy = onCopy,
+            )
             when (val s = state) {
                 null -> DetailSkeleton()
                 is ExpressController.DetailOutcome.Ok -> {
@@ -158,7 +172,12 @@ fun ExpressDetailSheet(
 }
 
 @Composable
-private fun DetailHeader(parcel: ExpressParcel, detail: ExpressDetail?, onCopy: (String) -> Unit) {
+private fun DetailHeader(
+    parcel: ExpressParcel,
+    detail: ExpressDetail?,
+    listImageUrl: String?,
+    onCopy: (String) -> Unit,
+) {
     val scheme = NexioTheme.colorScheme
     val clipboard = LocalClipboardManager.current
     Card(
@@ -184,7 +203,30 @@ private fun DetailHeader(parcel: ExpressParcel, detail: ExpressDetail?, onCopy: 
             }
             val goods = detail?.goodsName?.takeIf { it.isNotBlank() }
                 ?: parcel.goodsName?.takeIf { it.isNotBlank() }
-            if (goods != null) {
+            // 商品图：详情 goodsImage 优先，列表 imageUrl 兜底；加载失败/无图不占位，
+            // 商品名在图旁；无图时保持原有纯文本布局。
+            val imageUrl = detail?.goodsImage?.takeIf { it.isNotBlank() } ?: listImageUrl
+            val goodsImage = rememberGoodsImage(imageUrl)
+            if (goodsImage != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(
+                        bitmap = goodsImage,
+                        contentDescription = goods,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)),
+                    )
+                    if (goods != null) {
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            goods,
+                            style = NexioTheme.textStyles.footnote1,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 3,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            } else if (goods != null) {
                 Text(goods, style = NexioTheme.textStyles.footnote1, color = scheme.onSurfaceVariant, maxLines = 2)
             }
             val meta = buildString {
@@ -333,6 +375,55 @@ private fun DetailHint(text: String) {
         color = scheme.onSurfaceVariant,
         modifier = Modifier.padding(vertical = 12.dp),
     )
+}
+
+/**
+ * 商品图加载：项目无 Coil，按既有口径 HttpURLConnection + BitmapFactory，不加新依赖。
+ * 失败/无图返回 null，调用方不占位。进程内小缓存（32 张）防反复打开重复下载。
+ */
+private val goodsImageCache = object : LinkedHashMap<String, ImageBitmap>(16, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>) = size > 32
+}
+
+@Composable
+private fun rememberGoodsImage(url: String?): ImageBitmap? {
+    // 淘宝图床常给协议相对地址，补 https
+    val normalized = url?.takeIf { it.isNotBlank() }?.let {
+        if (it.startsWith("//")) "https:$it" else it
+    }
+    var bitmap by remember(normalized) {
+        mutableStateOf(normalized?.let { synchronized(goodsImageCache) { goodsImageCache[it] } })
+    }
+    LaunchedEffect(normalized) {
+        val u = normalized ?: return@LaunchedEffect
+        if (bitmap != null) return@LaunchedEffect
+        bitmap = withContext(Dispatchers.IO) {
+            runCatching {
+                val conn = (URL(u).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5_000
+                    readTimeout = 5_000
+                }
+                try {
+                    if (conn.responseCode !in 200..299) return@runCatching null
+                    val bytes = conn.inputStream.use { it.readBytes() }
+                    // 先量尺寸再采样解码，目标约 168px（56dp 三倍图），防大图吃内存
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    var sample = 1
+                    while (bounds.outWidth / (sample * 2) >= 168 && bounds.outHeight / (sample * 2) >= 168) {
+                        sample *= 2
+                    }
+                    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
+                } finally {
+                    conn.disconnect()
+                }
+            }.getOrNull()?.also {
+                synchronized(goodsImageCache) { goodsImageCache[u] = it }
+            }
+        }
+    }
+    return bitmap
 }
 
 private fun statusLabel(status: ExpressParcelStatus): String = when (status) {
