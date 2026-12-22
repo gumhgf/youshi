@@ -407,6 +407,18 @@ private fun ExamGridLayer(
             // 深色底：跟随主题深浅两套（深色用最深容器，浅色用墨色），不写死色值
             val bg = if (isDark) scheme.surfaceContainerHighest else Color(0xFF202024)
             val fg = if (isDark) scheme.onSurface else Color.White
+            // 考试名行数对齐课程卡口径（CourseCard.CardContent）：格高能放几行就几行，
+            // 先预留票签行与时间/地点各一行，剩余高度全给考试名换行显示，
+            // 只有格子实在放不下时才省略（不再写死两行）。
+            val density = LocalDensity.current
+            val nameLineH = with(density) { 12.sp.toDp().value }
+            val infoLineH = with(density) { 11.sp.toDp().value }
+            val ticketH = if (heightDp < 96f) 14f else 18f
+            val infoCount = (if (exam.startTime.isNotBlank()) 1 else 0) +
+                (if (exam.location.isNotBlank()) 1 else 0)
+            // 纵向内边距：外层 padding 2dp×2 + 内容 padding 6dp×2
+            val nameMaxLines = ((heightDp - 16f - ticketH - infoCount * infoLineH) / nameLineH)
+                .toInt().coerceAtLeast(1)
             androidx.compose.foundation.layout.Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -425,15 +437,17 @@ private fun ExamGridLayer(
                 Text(
                     text = exam.course,
                     fontSize = 10.sp,
+                    lineHeight = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = fg,
-                    maxLines = 2,
+                    maxLines = nameMaxLines,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (exam.startTime.isNotBlank()) {
                     Text(
                         text = if (exam.endTime.isNotBlank()) "${exam.startTime}-${exam.endTime}" else exam.startTime,
                         fontSize = 9.sp,
+                        lineHeight = 11.sp,
                         color = fg.copy(alpha = 0.75f),
                         maxLines = 1,
                     )
@@ -442,6 +456,7 @@ private fun ExamGridLayer(
                     Text(
                         text = exam.location,
                         fontSize = 9.sp,
+                        lineHeight = 11.sp,
                         color = fg.copy(alpha = 0.75f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
