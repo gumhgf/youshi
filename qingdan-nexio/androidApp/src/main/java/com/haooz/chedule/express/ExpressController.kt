@@ -18,6 +18,7 @@ import com.haooz.chedule.express.platform.model.PlatformError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -469,4 +470,20 @@ class ExpressController(
 
     /** 是否有任一平台已登录。 */
     fun isLoggedInAny(): Boolean = session.credentials.value.isNotEmpty()
+}
+
+/**
+ * 应用级常驻持有：页面退出销毁组合后控制器不丢（包裹/身份码/详情缓存都在内存），
+ * 再进直接渲染缓存，首帧不重建。只常驻数据与状态，不常驻整页组合，内存量级
+ * 为包裹列表+详情缓存（上限 100 条）。scope 独立于组合，刷新不因退出被取消；
+ * context 只存 applicationContext，不持有 Activity。凭据仍走 session 加密存储。
+ */
+object ExpressControllerHolder {
+    @Volatile private var instance: ExpressController? = null
+    fun get(context: Context): ExpressController = instance ?: synchronized(this) {
+        instance ?: ExpressController(
+            context.applicationContext,
+            CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        ).also { instance = it }
+    }
 }

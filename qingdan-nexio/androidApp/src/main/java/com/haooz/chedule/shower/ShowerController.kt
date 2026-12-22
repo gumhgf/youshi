@@ -16,6 +16,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -786,4 +787,20 @@ class ShowerController(
         } == true
 
     fun disconnectBle() = ble.disconnect()
+}
+
+/**
+ * 应用级常驻持有：页面退出后控制器不丢（设备/余额/账单缓存都在内存），再进
+ * 直接渲染缓存。只常驻数据不常驻整页组合；BLE 扫描与连接仍由页面退出时
+ * stopScan/disconnectBle 收尾，常驻不等于蓝牙常开。scope 独立于组合；
+ * context 只存 applicationContext。凭据仍走 store 既有存储，不进日志。
+ */
+object ShowerControllerHolder {
+    @Volatile private var instance: ShowerController? = null
+    fun get(context: Context): ShowerController = instance ?: synchronized(this) {
+        instance ?: ShowerController(
+            context.applicationContext,
+            CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        ).also { instance = it }
+    }
 }

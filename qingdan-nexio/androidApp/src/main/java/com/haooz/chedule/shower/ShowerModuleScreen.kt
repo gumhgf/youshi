@@ -24,7 +24,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,9 +58,9 @@ fun ShowerModuleScreen(
     onExit: () -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val scheme = NexioTheme.colorScheme
-    val ctrl = remember { ShowerController(context, scope) }
+    // 应用级常驻：退出再进不重建，首帧直接渲染内存缓存（见 ShowerControllerHolder）。
+    val ctrl = remember { ShowerControllerHolder.get(context) }
     val backdrop = rememberLayerBackdrop()
 
     var confirmOpen by remember { mutableStateOf(false) }
@@ -105,6 +104,9 @@ fun ShowerModuleScreen(
     }
 
     LaunchedEffect(Unit) {
+        // 首帧只渲染缓存（enter 不联网）；网络刷新延后到入场动画后。
+        ctrl.enter(refreshState = false)
+        kotlinx.coroutines.delay(380)
         ctrl.enter()
         ctrl.loadBills()
     }

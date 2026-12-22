@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,8 +49,8 @@ fun ExpressScreen(
 ) {
     // 控制器挂在这一层：切换页签时**不重建**（登录态、身份码都活在它身上）。
     val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
-    val ctrl = remember { ExpressController(context, scope) }
+    // 应用级常驻：退出再进不重建，首帧直接渲染内存缓存（见 ExpressControllerHolder）。
+    val ctrl = remember { ExpressControllerHolder.get(context) }
 
     // 包裹详情状态提升到这一层：面板宿主挂在 ModuleTabScaffold 之后绘制，
     // 打开时遮罩盖住模块底栏、页签点不到（挂在包裹页内容槽里会被底栏压住）。
