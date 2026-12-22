@@ -760,8 +760,8 @@ fun AndroidCourseScheduleApp(privacyConsented: Boolean) {
     }
 
     CourseScheduleApp(
-        // v0.3.2 fork 定制：隐藏原版「应用更新」设置入口（应用内更新已彻底关闭，见 AndroidUpdateController）
-        showUpdateSettings = false,
+        // fork 定制：「应用更新」入口恢复，数据源为本项目 GitHub Releases
+        showUpdateSettings = true,
         privacyConsented = privacyConsented,
         resumeCount = activity?.resumeCount ?: 0,
         isInFreeformWindow = activity?.isInFreeformWindow ?: false,

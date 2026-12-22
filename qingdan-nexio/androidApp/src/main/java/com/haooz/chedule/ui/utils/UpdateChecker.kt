@@ -62,29 +62,21 @@ internal object UpdateChecker {
     // 需在 IO 线程调用。
     // stable: 正式通道，跳过 prerelease 与 beta 版本（含第4段版本号）
     // beta: 可检测正式版 + beta 版
-    /** v0.3.2 fork 定制：应用内更新已彻底关闭——恒无更新、不向 gitee/github 发布渠道发任何请求。原实现改名保留备查。 */
-    fun checkForUpdate(context: Context, source: String = "gitee", channel: String = "stable"): Pair<Boolean, GiteeRelease?> =
-        Pair(false, null)
-
-    @Suppress("unused")
-    private fun checkForUpdateLegacy(context: Context, source: String = "gitee", channel: String = "stable"): Pair<Boolean, GiteeRelease?> {
+    /**
+     * fork 定制：应用内更新数据源固定为本项目 GitHub Releases（gumhgf/youshi），
+     * [source] 参数保留兼容旧调用方但一律忽略——绝不向原作者发布渠道发请求。
+     */
+    fun checkForUpdate(context: Context, source: String = "github", channel: String = "stable"): Pair<Boolean, GiteeRelease?> {
         return try {
             val client = okhttp3.OkHttpClient.Builder()
                 .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
                 .readTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
                 .build()
 
-            val baseUrl = if (source == "github") {
-                "https://api.github.com/repos/HaoZai000/NexioSchedule/releases"
-            } else {
-                "https://gitee.com/api/v5/repos/com_haooz_account/hyper_schedule/releases"
-            }
-            val url = "$baseUrl?page=1&per_page=10&direction=desc&t=${System.currentTimeMillis()}"
-            val request = okhttp3.Request.Builder().url(url).apply {
-                if (source == "github") {
-                    header("Accept", "application/vnd.github.v3+json")
-                }
-            }.build()
+            val url = "https://api.github.com/repos/gumhgf/youshi/releases?page=1&per_page=10&t=${System.currentTimeMillis()}"
+            val request = okhttp3.Request.Builder().url(url)
+                .header("Accept", "application/vnd.github+json")
+                .build()
             val response = client.newCall(request).execute()
 
             if (!response.isSuccessful) {
@@ -98,6 +90,7 @@ internal object UpdateChecker {
             var bestVer = ""
             for (i in 0 until arr.size()) {
                 val release = arr[i].asJsonObject
+                if (release.get("draft")?.asBoolean == true) continue
                 val tag = release.get("tag_name")?.asString ?: continue
                 val ver = tag.removePrefix("v")
 
@@ -150,7 +143,10 @@ internal object UpdateChecker {
 
             val tagVersion = tagName.removePrefix("v")
             val appVersion = currentVersion.removePrefix("v")
-            val hasUpdate = isNewerVersion(tagVersion, appVersion)
+            // 本地是同号 preview/beta（如 0.7.3-preview.3）而远端是正式版时也算有更新
+            val hasUpdate = isNewerVersion(tagVersion, appVersion) ||
+                (tagVersion.substringBefore('-') == appVersion.substringBefore('-') &&
+                    '-' in appVersion && '-' !in tagVersion)
 
             NexioLog.d(TAG, AndroidMiscStr.logCheckDoneN(channel, hasUpdate, tagVersion, appVersion))
             Pair(hasUpdate, GiteeRelease(tagName, name, body, htmlUrl, apkUrl, createdAt, apkSha256, apkSize))
@@ -204,9 +200,6 @@ internal object UpdateChecker {
         source: String,
         channel: String,
     ): String? {
-        // v0.3.2 fork 定制：应用内更新已关闭，恒解析不到（不读缓存链接、不回源重查）
-        return null
-        @Suppress("UNREACHABLE_CODE")
         if (tag.isBlank()) return null
         val prefs = AppStorage.store(PREF_UPDATE)
         // 键可能不存在 → 用 getStringOrNull（KeyValueStore.getString 收非空默认值）

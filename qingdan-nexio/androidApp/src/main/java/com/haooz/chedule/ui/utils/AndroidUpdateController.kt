@@ -29,10 +29,11 @@ class AndroidUpdateController(private val context: Context) : UpdateController {
             CommonStr.unknown()
         }
 
-    // v0.3.2 fork 定制：应用内更新已彻底关闭——恒无更新、永不发请求到原作者发布渠道
-    // （gitee/github releases）。上游更新由维护者手动融合，不走应用内更新。
-    override fun checkForUpdate(source: String, channel: String): Pair<Boolean, UpdateRelease?> =
-        Pair(false, null)
+    // fork 定制：数据源固定本项目 GitHub Releases（gumhgf/youshi），见 UpdateChecker。
+    override fun checkForUpdate(source: String, channel: String): Pair<Boolean, UpdateRelease?> {
+        val (hasUpdate, release) = UpdateChecker.checkForUpdate(context, source, channel)
+        return Pair(hasUpdate, release?.toCore())
+    }
 
     override fun persistRelease(release: UpdateRelease) {
         UpdateChecker.persistRelease(context, release.toChecker())
@@ -58,8 +59,8 @@ class AndroidUpdateController(private val context: Context) : UpdateController {
         UpdateChecker.cleanOldApks(context, keepTag)
     }
 
-    // v0.3.2 fork 定制：同 checkForUpdate，恒解析不到下载地址（不回源、不读缓存链接）
-    override fun resolveApkUrl(tag: String, source: String, channel: String): String? = null
+    override fun resolveApkUrl(tag: String, source: String, channel: String): String? =
+        UpdateChecker.resolveApkUrl(context, tag, source, channel)
 
     override suspend fun downloadApk(
         apkUrl: String,

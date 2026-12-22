@@ -112,6 +112,7 @@ import com.haooz.chedule.ui.components.LocalPageStartPadding
 import com.haooz.chedule.ui.components.PublishNativeBottomBar
 import com.haooz.chedule.ui.components.ScheduleBottomBar
 import com.haooz.chedule.ui.components.CampusToolPrefs
+import com.haooz.chedule.ui.components.UpdateDialog
 import com.haooz.chedule.ui.components.CampusToolsHandle
 import com.haooz.chedule.ui.components.CampusToolsPanel
 import com.haooz.chedule.ui.components.scheduleBottomBarHeight
@@ -1775,9 +1776,13 @@ internal fun CourseScheduleAppMainContent(
                         liquidGlassBackdrop = overlayGlassBackdrop,
                     )
 
-                    // v0.3.2 fork 定制：原版更新弹窗（每日自动检查 + 有新版弹窗）已整体移除——
-                    // 不再自动检查、不再弹窗；updateDialogShowing 恒 false。更新检查在
-                    // AndroidUpdateController / UpdateChecker 源头亦已短路，双保险。
+                    // fork 定制：更新弹窗恢复（每日自动检查本项目 GitHub Releases，有新版弹窗；
+                    // 设置页「自动检查更新」可关）。
+                    UpdateDialog(
+                        updateController = state.updateController ?: NoopUpdateController,
+                        liquidGlassBackdrop = overlayGlassBackdrop,
+                        onShowChanged = { updateDialogShowing = it },
+                    )
 
                     var jumpWeekTemp by remember { mutableIntStateOf(1) }
                     val hapticFeedback = LocalHapticFeedback.current
