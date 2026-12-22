@@ -29,7 +29,6 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.theme.NexioTheme
-import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.chedule.qingdan.moduleDocPadding
 import com.haooz.chedule.qingdan.qingdanDocScroll
 import com.haooz.chedule.ui.components.DocumentPageScaffold
@@ -54,7 +53,6 @@ import com.haooz.chedule.ui.components.text.miuix.Text
 @Composable
 fun ShowerBillTab(
     ctrl: ShowerController,
-    backdrop: GlassBackdrop,
     onLeave: () -> Unit,
     onRefreshBills: () -> Unit,
 ) {
@@ -62,7 +60,7 @@ fun ShowerBillTab(
     val summary = ctrl.trendSummary()
     var detailBill by remember { mutableStateOf<ShowerBill?>(null) }
 
-    DocumentPageScaffold(title = "账单", onBack = onLeave) { scrollBehavior, _ ->
+    DocumentPageScaffold(title = "账单", onBack = onLeave) { scrollBehavior, pageBackdrop ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -116,7 +114,7 @@ fun ShowerBillTab(
                         options = listOf("近 7 天", "本月"),
                         selectedIndex = if (ctrl.trendRange == TrendRange.LAST_7_DAYS) 0 else 1,
                         onSelect = { ctrl.trendRange = if (it == 0) TrendRange.LAST_7_DAYS else TrendRange.THIS_MONTH },
-                        backdrop = backdrop,
+                        backdrop = pageBackdrop,
                     )
                     if (summary.count == 0) {
                         Text(

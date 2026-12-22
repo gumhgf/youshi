@@ -30,8 +30,11 @@ import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.bottombar.BottomBar
 import com.haooz.nexioui.bottombar.BottomBarItem
 import com.haooz.nexioui.navigationback.NavigationBackHandlerFor
+import com.haooz.nexioui.theme.LocalNexioMinimalStyle
 import com.haooz.nexioui.theme.LocalNexioMotionScale
-import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.chedule.ui.utils.AppMaterialSettings
+import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 
 /** 模块内底栏的一个页签。 */
 data class ModuleTab(
@@ -66,6 +69,11 @@ val LocalModuleTabBottomInset = staticCompositionLocalOf { 86.dp }
  * - 模块内按返回一律退出整个模块；
  * - 切换交叉淡入 + 轻横移，时长乘 `LocalNexioMotionScale`。
  *
+ * @param backdrop 模块采样层：内容区录进它、悬浮底栏玻璃采它（与一级导航
+ *   「内容层录制 + 底栏在层外采样」同构）。此前只把 backdrop 传给底栏却从不
+ *   录制，玻璃档下底栏采到透明层、没有模糊背景（真机反馈看不清）。
+ *   ⚠ 内容区内不得再有采这层的玻璃件（自引用成环）；页内玻璃件采各自
+ *   DocumentPageScaffold 的内容层。
  * @param bottomBarHeight 底栏胶囊高度（与一级导航一致，默认 56dp）
  */
 @Composable
@@ -73,7 +81,7 @@ fun ModuleTabScaffold(
     tabs: List<ModuleTab>,
     initialIndex: Int,
     onExit: () -> Unit,
-    backdrop: GlassBackdrop,
+    backdrop: LayerBackdrop,
     modifier: Modifier = Modifier,
     bottomBarHeight: Dp = 56.dp,
     content: @Composable (index: Int) -> Unit,
@@ -107,7 +115,18 @@ fun ModuleTabScaffold(
                                 slideOutHorizontally(tween(dur)) { w -> if (forward) -w / 18 else w / 18 },
                         )
                 },
-                modifier = Modifier.fillMaxSize(),
+                // 内容录进模块采样层供底栏玻璃模糊（recordKey=null 每帧录，
+                // 与切换课表页底栏采样层同口径，滚动/切页动画都跟得上）。
+                // 极简/无材质档底栏走实色面、不采样，跳过录制省一遍离屏绘制。
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (LocalNexioMinimalStyle.current || AppMaterialSettings.isNoneTier()) {
+                            Modifier
+                        } else {
+                            Modifier.layerBackdrop(backdrop)
+                        },
+                    ),
                 label = "module-tab",
             ) { index ->
                 content(index)

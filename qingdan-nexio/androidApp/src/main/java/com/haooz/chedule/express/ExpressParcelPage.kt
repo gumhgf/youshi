@@ -42,7 +42,6 @@ import com.haooz.nexioui.icon.extended.Ok
 import com.haooz.nexioui.icon.extended.Copy
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
-import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.chedule.qingdan.moduleDocPadding
 import com.haooz.chedule.qingdan.qingdanDocScroll
@@ -65,7 +64,6 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ExpressParcelPage(
     ctrl: ExpressController,
-    backdrop: GlassBackdrop,
     onExit: () -> Unit,
     // 详情面板宿主在 ExpressScreen 层（盖住模块底栏），本页只上报点击。
     onOpenDetail: (ExpressParcel) -> Unit = {},
@@ -145,7 +143,7 @@ fun ExpressParcelPage(
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             )
         },
-    ) { scrollBehavior, _ ->
+    ) { scrollBehavior, pageBackdrop ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -195,7 +193,7 @@ fun ExpressParcelPage(
                 ),
                 selectedIndex = segment,
                 onSelect = { segment = it },
-                backdrop = backdrop,
+                backdrop = pageBackdrop,
             )
 
             when (segment) {

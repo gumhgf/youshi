@@ -910,13 +910,16 @@ internal fun CourseScheduleAppMainContent(
                                                     .fillMaxSize()
                                                     .then(pageInsetModifier),
                                             ) {
-                                                // 0.7.3-hotfix3：校园页内容区不再挂录制层。
-                                                // 本机实测（RenderThread SIGSEGV）表明这里仍会形成
-                                                // 「卡片采样的组合层包含录制层自身」的环，与 0.6.31
-                                                // 修掉的那类问题同源；校园页按今日页口径（不单独录制）。
+                                                // 0.7.3-hotfix3：校园页**内容**不再挂录制层
+                                                // （本机实测 RenderThread SIGSEGV：卡片采样的
+                                                // 组合层包含录制层自身成环）。录制修饰符只下发
+                                                // 给页内一块纯背景层（无任何玻璃件在内，不成环），
+                                                // 让玻璃档底栏/顶栏至少采到页面底色做模糊背景；
+                                                // 此前传 Modifier 等于整页不进采样层，dock 采空
+                                                // 透明、没有模糊（真机反馈看不清）。
                                                 campusTabContent?.invoke(
                                                     overlayGlassBackdrop,
-                                                    Modifier,
+                                                    pageContentLayer(campusContentBackdrop),
                                                     selectedTab == campusTabIndex,
                                                 )
                                             }

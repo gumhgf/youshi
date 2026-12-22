@@ -61,7 +61,8 @@ import java.util.Locale
 @Composable
 fun CampusScreen(
     hostBackdrop: GlassBackdrop,
-    @Suppress("UNUSED_PARAMETER") contentRecordModifier: Modifier = Modifier,
+    /** 宿主下发的录制修饰符，只套纯背景层（见下方背景 Box 说明）。 */
+    contentRecordModifier: Modifier = Modifier,
     visible: Boolean = true,
 ) {
     val router = LocalAppRouter.current
@@ -81,6 +82,11 @@ fun CampusScreen(
     )
 
     Box(Modifier.fillMaxSize().background(scheme.surface), contentAlignment = Alignment.TopCenter) {
+        // 纯背景录制层：只录页面底色给宿主底栏/顶栏玻璃做模糊背景。
+        // 内容本身不录（0.7.3-hotfix3 实测录内容会与卡片采样成环闪退）；
+        // 这块 Box 内没有任何玻璃件，录它不会成环。background 必须排在
+        // 录制修饰符之后才进录制层。
+        Box(Modifier.fillMaxSize().then(contentRecordModifier).background(scheme.surface))
         Column(
             modifier = Modifier
                 .widthIn(max = 760.dp)

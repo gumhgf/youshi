@@ -183,7 +183,6 @@ fun ShowerModuleScreen(
         when (index) {
             0 -> ShowerWaterTab(
                 ctrl = ctrl,
-                backdrop = backdrop,
                 onExit = onExit,
                 onRequestStart = { confirmOpen = true },
                 onOpenDevices = { showDevices = true },
@@ -191,7 +190,6 @@ fun ShowerModuleScreen(
             )
             1 -> ShowerBillTab(
                 ctrl = ctrl,
-                backdrop = backdrop,
                 onLeave = onExit,
                 onRefreshBills = { ctrl.loadBills() },
             )

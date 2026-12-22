@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.theme.NexioTheme
-import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.chedule.qingdan.moduleDocPadding
 import com.haooz.chedule.qingdan.qingdanDocScroll
 import com.haooz.chedule.ui.components.DocumentPageScaffold
@@ -50,7 +49,6 @@ import com.haooz.chedule.ui.components.text.miuix.Text
 @Composable
 fun ShowerWaterTab(
     ctrl: ShowerController,
-    backdrop: GlassBackdrop,
     onExit: () -> Unit,
     onRequestStart: () -> Unit,
     onOpenDevices: () -> Unit,
@@ -60,7 +58,7 @@ fun ShowerWaterTab(
     val device = ctrl.device
     val active = ctrl.active && ctrl.owner
 
-    DocumentPageScaffold(title = "用水", onBack = onLeave) { scrollBehavior, _ ->
+    DocumentPageScaffold(title = "用水", onBack = onLeave) { scrollBehavior, pageBackdrop ->
         Column(
             modifier = Modifier
                 .fillMaxSize()

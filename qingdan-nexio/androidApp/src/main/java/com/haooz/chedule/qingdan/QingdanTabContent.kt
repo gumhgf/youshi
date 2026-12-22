@@ -441,7 +441,10 @@ fun QingdanTabContent(
           Box(Modifier.fillMaxSize()) {
         // A：只把「内容区」（背景衬底 + TasksPage）录进清单内容层；顶栏 / 批量条 /
         // 全部清单页都在录制层之外，避免顶栏玻璃采到含自身的组合层而自引用成环。
-        Box(Modifier.fillMaxSize().then(contentRecordModifier)) {
+        // 页面底色必须画在录制层**内**（background 排在 record 修饰符之后）：
+        // 此前底色只在最外层 Box 上，录制层里 dock 高度处是透明的，玻璃档
+        // 底栏采不到像素、没有模糊背景（真机反馈清单页 dock 看不清）。
+        Box(Modifier.fillMaxSize().then(contentRecordModifier).background(scheme.surface)) {
         // 清单背景色（0.4.4）：当前清单设了 bg_color 时，页面顶部垫一段
         // 该色的竖向渐变衬底（顶部淡、向下透尽），任务卡与顶栏浮在其上；
         // alpha 克制（亮 0.20 / 暗 0.16），不盖玻璃顶栏。未设背景的清单

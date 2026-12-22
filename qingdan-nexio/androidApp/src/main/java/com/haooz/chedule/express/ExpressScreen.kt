@@ -26,7 +26,7 @@ import com.haooz.nexioui.icon.extended.FileDownloads
 import com.haooz.nexioui.icon.extended.Contacts
 import com.haooz.chedule.ui.components.ModuleTab
 import com.haooz.chedule.ui.components.ModuleTabScaffold
-import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
 import com.haooz.chedule.ui.components.text.miuix.Text
 
 /**
@@ -40,12 +40,12 @@ import com.haooz.chedule.ui.components.text.miuix.Text
  *
  * 骨架节点：三页先给可用的空壳（真实空态文案），数据链路后续节点往里填。
  *
- * @param backdrop 宿主采样层，底栏玻璃复用它（与主底栏同一材质）。
+ * @param backdrop 模块采样层：内容录进它、模块底栏玻璃采它（见 ModuleTabScaffold）。
  * @param onExit 退出模块，由宿主 pop 回校园页。
  */
 @Composable
 fun ExpressScreen(
-    backdrop: GlassBackdrop,
+    backdrop: LayerBackdrop,
     onExit: () -> Unit,
 ) {
     // 控制器挂在这一层：切换页签时**不重建**（登录态、身份码都活在它身上）。
@@ -70,7 +70,6 @@ fun ExpressScreen(
                 ExpressTab.CODE -> ExpressCodePage(ctrl = ctrl, onExit = onExit)
                 ExpressTab.PARCEL -> ExpressParcelPage(
                     ctrl = ctrl,
-                    backdrop = backdrop,
                     onExit = onExit,
                     onOpenDetail = { detailParcel = it },
                 )
