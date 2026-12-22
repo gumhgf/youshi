@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -29,6 +30,8 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -60,6 +63,18 @@ import com.haooz.nexioui.overscroll.OverScrollState
 
 /** 顶部糊带基准高度（不含状态栏）。 */
 internal val PageBlurBaseHeight: Dp = 72.dp
+
+/**
+ * 页内坐标系：不包含外层卡片形变和路由转场的缩放、平移。
+ *
+ * 空态垂直定锚读它拿页面根的窗口位置，首帧即可算好落点，不必等动画结束再居中。
+ */
+internal class DocumentPageLayout(val scrollBehavior: SharedScrollBehavior) {
+    var root: LayoutCoordinates? = null
+}
+
+/** 当前页的 [DocumentPageLayout]；不在脚手架内为 null。 */
+internal val LocalDocumentPageLayout = compositionLocalOf<DocumentPageLayout?> { null }
 
 /** 存在头部组件（搜索框、分段控件）时，顶部糊带的额外高度。 */
 internal val HeaderComponentBlurExtra: Dp = 72.dp
@@ -137,6 +152,7 @@ fun DocumentPageScaffold(
 
     val liquidGlassBackdrop = rememberLayerBackdrop()
     val scrollBehavior = rememberSharedScrollBehavior()
+    val pageLayout = remember(scrollBehavior) { DocumentPageLayout(scrollBehavior) }
     // 每页独立的 overscroll 作用域：内容与顶栏必须读同一个实例，否则越界回弹无法驱动顶栏材质。
     val pageOverScrollState = remember { OverScrollState() }
     // 折叠动画期间采样像素逐帧变化：按高度偏移的帧差判断，只在绘制期求值，不触发重组。
@@ -151,7 +167,10 @@ fun DocumentPageScaffold(
     val topBarBlur = rememberPageBlurModifier(pageBlurDp)
     val overlayBlur = rememberPageBlurModifier(pageBlurDp)
 
-    CompositionLocalProvider(LocalOverScrollState provides pageOverScrollState) {
+    CompositionLocalProvider(
+        LocalOverScrollState provides pageOverScrollState,
+        LocalDocumentPageLayout provides pageLayout,
+    ) {
         // 全站统一的材质判据：按钮玻璃与阴影都从这里取值。
         val material = rememberTopBarMaterialState(scrollBehavior)
         Scaffold(
@@ -161,7 +180,7 @@ fun DocumentPageScaffold(
                 .consumeWindowInsets(PaddingValues(top = nativeBarInset)),
             topBar = {},
         ) { paddingValues ->
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxSize().onPlaced { pageLayout.root = it }) {
                 val pageScope = this
 
                 // 采样层只包内容：顶栏按钮与浮层在层外，避免玻璃采样到自身。

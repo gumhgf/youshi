@@ -62,6 +62,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.chedule.qingdan.moduleDocPadding
 import com.haooz.chedule.qingdan.qingdanDocScroll
 import com.haooz.chedule.ui.components.DocumentPageScaffold
+import com.haooz.chedule.ui.components.PageEmptyState
 import com.haooz.chedule.ui.components.text.miuix.Text
 import com.haooz.chedule.ui.qingdan.ExamDetailSheet
 import com.haooz.chedule.ui.qingdan.QingdanExamBridge
@@ -169,12 +170,11 @@ fun QingdanExamPage(onBack: () -> Unit) {
                 exams.filter { it.daysLeft(today) < 0 }.sortedByDescending { it.date }
             }
             if (exams.isEmpty()) {
-                Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(20.dp)) {
-                    Text(
-                        "还没有考试",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = NexioTheme.colorScheme.onSurface,
+                Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                    PageEmptyState(
+                        icon = NexioIcons.Months,
+                        title = "还没有考试",
+                        summary = "手动添加、AI 添加或从教务同步后，考试会显示在这里",
                     )
                 }
             } else {

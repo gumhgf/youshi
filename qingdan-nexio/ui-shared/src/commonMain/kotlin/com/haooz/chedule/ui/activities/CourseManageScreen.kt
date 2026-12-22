@@ -65,6 +65,7 @@ import com.haooz.chedule.data.platform.randomUuidV4
 import com.haooz.chedule.data.platform.showToast
 import com.haooz.chedule.i18n.CommonStr
 import com.haooz.chedule.i18n.SwitchStr
+import com.haooz.chedule.ui.components.PageEmptyState
 import com.haooz.chedule.ui.components.pageTopExtra
 import com.haooz.chedule.ui.components.text.material.Text as Text
 import com.haooz.chedule.ui.theme.rememberCourseColors
@@ -89,6 +90,7 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Add
 import com.haooz.nexioui.icon.extended.Contacts
 import com.haooz.nexioui.icon.extended.Location
+import com.haooz.nexioui.icon.extended.Months
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topappbar.collapsibleTopInset
@@ -245,25 +247,16 @@ fun CourseManageScreen(
                         pageTopExtra(isTablet, hasSmallTitle = false))
 
                 if (groupedCourses.isEmpty()) {
-                    // 空状态
-                    Column(
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(top = resolvedTopPadding),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = SwitchStr.noCourses(),
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = NexioTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = SwitchStr.noCoursesHint(),
-                            fontSize = 14.sp,
-                            color = NexioTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                        PageEmptyState(
+                            icon = NexioIcons.Months,
+                            title = SwitchStr.noCourses(),
+                            summary = SwitchStr.noCoursesHint(),
                         )
                     }
                 } else {

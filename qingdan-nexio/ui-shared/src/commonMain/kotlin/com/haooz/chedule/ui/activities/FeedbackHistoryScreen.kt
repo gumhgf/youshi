@@ -35,6 +35,7 @@ import com.haooz.chedule.data.platform.showToast
 import com.haooz.chedule.i18n.CommonStr
 import com.haooz.chedule.i18n.FeedbackStr
 import com.haooz.chedule.ui.components.FeedbackKindLabel
+import com.haooz.chedule.ui.components.LazyPageEmptyState
 import com.haooz.chedule.ui.components.FeedbackReplyBlock
 import com.haooz.chedule.ui.components.FeedbackStageBar
 import com.haooz.chedule.ui.components.pageTopExtra
@@ -46,6 +47,8 @@ import kotlinx.datetime.toLocalDateTime
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.button.FlatTextButton
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Messages
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topappbar.collapsibleTopInset
@@ -132,15 +135,20 @@ fun FeedbackHistoryScreen(
                 }
 
                 records.isEmpty() -> item(key = "empty") {
-                    FeedbackPlaceholder(
-                        text = FeedbackStr.historyEmptyBody(),
+                    LazyPageEmptyState(
+                        icon = NexioIcons.Messages,
                         title = FeedbackStr.historyEmpty(),
-                        actionText = FeedbackStr.submit(),
-                        onAction = {
-                            hapticFeedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            onWriteFeedback()
-                        },
-                    )
+                        summary = FeedbackStr.historyEmptyBody(),
+                    ) {
+                        FlatTextButton(
+                            text = FeedbackStr.submit(),
+                            textColor = NexioTheme.colorScheme.primary,
+                            onClick = {
+                                hapticFeedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onWriteFeedback()
+                            },
+                        )
+                    }
                 }
 
                 else -> items(records, key = { it.id }) { record ->
