@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +47,7 @@ import com.haooz.chedule.qingdan.QingdanAdaptiveSheet
 import com.haooz.chedule.qingdan.sheetAvailableHeight
 import com.haooz.chedule.qingdan.sheetBottomOverflow
 import com.haooz.chedule.ui.components.text.miuix.Text
+import kotlinx.coroutines.launch
 
 /**
  * 快递包裹详情面板（详情接线）：点包裹卡懒加载平台 fetchDetail，
@@ -59,21 +61,31 @@ fun ExpressDetailSheet(
     onDismiss: () -> Unit,
     onCopy: (String) -> Unit,
 ) {
-    val scheme = NexioTheme.colorScheme
+    val scope = rememberCoroutineScope()
     // 初值先用缓存（有就直接出轨迹，不闪骨架）；parcel 为 null 时重置为 null。
     var state by remember(parcel?.dedupeKey) {
         mutableStateOf(parcel?.let { ctrl.cachedDetail(it) })
     }
     var retryTick by remember(parcel?.dedupeKey) { mutableIntStateOf(0) }
+    // 重试/重新拉取进行中：显示骨架且按钮禁用，防连点重复打接口。
+    var busy by remember(parcel?.dedupeKey) { mutableStateOf(false) }
 
     LaunchedEffect(parcel?.dedupeKey, retryTick) {
         val p = parcel
         if (p == null) {
             state = null
+            busy = false
             return@LaunchedEffect
         }
-        // 不先清 state：缓存初值顶着，避免骨架闪烁；无缓存时初值本就是 null。
-        state = ctrl.fetchParcelDetail(p, force = retryTick > 0)
+        val tick = retryTick
+        try {
+            // 首次不先清 state：缓存初值顶着，避免骨架闪烁；无缓存时初值本就是 null。
+            // 手动重试时点击处已清 state 出骨架。
+            state = ctrl.fetchParcelDetail(p, force = tick > 0)
+        } finally {
+            // 被新一轮重试取消的旧 effect 不许把新一轮的 busy 清掉
+            if (retryTick == tick) busy = false
+        }
     }
 
     QingdanAdaptiveSheet(
@@ -102,20 +114,42 @@ fun ExpressDetailSheet(
                         TrackTimeline(tracks)
                     }
                 }
-                is ExpressController.DetailOutcome.Degraded -> DetailHint(s.reason)
+                is ExpressController.DetailOutcome.Degraded -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DetailHint(s.reason)
+                        if (s.canRefresh) {
+                            DetailActionButton(
+                                text = if (busy) "重新拉取中…" else "重新拉取",
+                                enabled = !busy,
+                            ) {
+                                if (busy) return@DetailActionButton
+                                busy = true
+                                state = null
+                                scope.launch {
+                                    try {
+                                        // 先强制刷新列表补回 raw，再自动重试详情一次（不循环重试）
+                                        ctrl.refreshParcels(force = true).join()
+                                        state = ctrl.fetchParcelDetail(p, force = true)
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 is ExpressController.DetailOutcome.Failed -> {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         DetailHint(s.reason)
-                        Text(
-                            text = "重试",
-                            style = NexioTheme.textStyles.body2,
-                            fontWeight = FontWeight.Medium,
-                            color = scheme.primary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { retryTick++ }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                        )
+                        DetailActionButton(
+                            text = if (busy) "重试中…" else "重试",
+                            enabled = !busy,
+                        ) {
+                            if (busy) return@DetailActionButton
+                            busy = true
+                            state = null
+                            retryTick++
+                        }
                     }
                 }
             }
@@ -272,6 +306,22 @@ private fun DetailSkeleton() {
             }
         }
     }
+}
+
+/** 面板内动作按钮（重试/重新拉取）：进行中禁用并置灰，防连点。 */
+@Composable
+private fun DetailActionButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+    val scheme = NexioTheme.colorScheme
+    Text(
+        text = text,
+        style = NexioTheme.textStyles.body2,
+        fontWeight = FontWeight.Medium,
+        color = if (enabled) scheme.primary else scheme.onSurfaceVariant,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    )
 }
 
 @Composable

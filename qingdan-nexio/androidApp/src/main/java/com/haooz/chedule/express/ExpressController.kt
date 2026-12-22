@@ -17,6 +17,7 @@ import com.haooz.chedule.express.platform.model.Platform
 import com.haooz.chedule.express.platform.model.PlatformError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -51,6 +52,8 @@ class ExpressController(
     private var lastRefreshAt = 0L
     /** 上次拉包裹的时间（30 秒节流，与身份码同口径）。 */
     private var lastParcelRefreshAt = 0L
+    /** 在途的包裹刷新（详情面板重新拉取时 join 等它完成，再自动重试详情）。 */
+    private var parcelsRefreshJob: Job? = null
 
     /**
      * 本次刷新拉到的平台列表项（dedupeKey → 原始 [ExpressItem]）。
@@ -84,8 +87,12 @@ class ExpressController(
 
     sealed class DetailOutcome {
         data class Ok(val detail: ExpressDetail) : DetailOutcome()
-        /** 平台/数据本身不支持详情（京东无接口、顺丰无运单号、未登录等），面板明示原因。 */
-        data class Degraded(val reason: String) : DetailOutcome()
+        /**
+         * 平台/数据本身不支持详情（京东无接口、顺丰无运单号、未登录等），面板明示原因。
+         * [canRefresh] 为 true 时（淘宝缺列表 raw）面板挂「重新拉取」按钮：
+         * 强制刷新包裹列表后自动重试一次详情；其余降级刷新也帮不上，不挂按钮。
+         */
+        data class Degraded(val reason: String, val canRefresh: Boolean = false) : DetailOutcome()
         /** 查询失败可重试。 */
         data class Failed(val reason: String) : DetailOutcome()
     }
@@ -272,66 +279,85 @@ class ExpressController(
      * - 只拉**第 1 页**（page=0），不做无限翻页；
      * - 每个平台独立 try：**一个平台失败不影响其它平台**（京东只有身份码，列表返回空）；
      * - 结果写入本地 `express_parcel` 表，UI 从库里读（离线可查）。
+     *
+     * 返回本次刷新的 [Job] 供调用方 join 等待（如详情面板重新拉取后自动重试详情）；
+     * 已有刷新在途时返回在途的那个，节流/无凭据时返回已完成的 Job。
      */
-    fun refreshParcels(force: Boolean = false) {
-        if (parcelsLoading) return
+    fun refreshParcels(force: Boolean = false): Job {
+        parcelsRefreshJob?.takeIf { it.isActive }?.let { return it }
         // **先读缓存上屏**（离线可查、进页面不白屏）：网络失败时仍显示上次结果
         if (parcels.isEmpty()) parcels = repo.parcels()
         // 30 秒节流（与身份码同口径）：切页签/回到前台不重复打接口
         val nowMs = System.currentTimeMillis()
-        if (!force && nowMs - lastParcelRefreshAt < 30_000) return
+        if (!force && nowMs - lastParcelRefreshAt < 30_000) return Job().apply { complete() }
         val creds = session.credentials.value
         if (creds.isEmpty()) {
             parcels = repo.parcels()
-            return
+            itemsByKey.clear()
+            return Job().apply { complete() }
         }
         lastParcelRefreshAt = nowMs
-        scope.launch {
-            parcelsLoading = true
-            val errs = mutableMapOf<Platform, String>()
-            for ((p, cred) in creds) {
-                val adapter = session.adapter(p) ?: continue
-                try {
-                    val items = withContext(Dispatchers.IO) { adapter.fetchExpressList(cred, 0) }
-                    items.forEach { it ->
-                        itemsByKey[dedupeKeyOf(
-                            p.name, it.trackingNo, it.pickupCode, it.station, itemId = it.id,
-                        )] = it
-                    }
-                    withContext(Dispatchers.IO) {
-                        items.forEach { it ->
-                            repo.upsertParcel(
-                                ExpressParcel(
-                                    dedupeKey = dedupeKeyOf(
-                                        p.name, it.trackingNo, it.pickupCode, it.station,
-                                        itemId = it.id,
-                                    ),
-                                    platform = p.name,
-                                    trackingNo = it.trackingNo,
-                                    pickupCode = it.pickupCode,
-                                    station = it.station,
-                                    status = it.status.toLocal(),
-                                    carrier = p.label,
-                                    goodsName = it.summary,
-                                    arrivedAt = it.arrivedAt,
-                                    rawUpdatedAt = System.currentTimeMillis(),
-                                ),
-                            )
+        // 同步置 loading：join 的调用方与按钮禁用不依赖协程何时被调度
+        parcelsLoading = true
+        val job = scope.launch {
+            try {
+                val errs = mutableMapOf<Platform, String>()
+                val freshKeys = mutableSetOf<String>()
+                val succeeded = mutableSetOf<Platform>()
+                for ((p, cred) in creds) {
+                    val adapter = session.adapter(p) ?: continue
+                    try {
+                        val items = withContext(Dispatchers.IO) { adapter.fetchExpressList(cred, 0) }
+                        val keyed = items.map { it ->
+                            dedupeKeyOf(
+                                p.name, it.trackingNo, it.pickupCode, it.station, itemId = it.id,
+                            ) to it
                         }
+                        keyed.forEach { (key, it) ->
+                            itemsByKey[key] = it
+                            freshKeys += key
+                        }
+                        withContext(Dispatchers.IO) {
+                            keyed.forEach { (key, it) ->
+                                repo.upsertParcel(
+                                    ExpressParcel(
+                                        dedupeKey = key,
+                                        platform = p.name,
+                                        trackingNo = it.trackingNo,
+                                        pickupCode = it.pickupCode,
+                                        station = it.station,
+                                        status = it.status.toLocal(),
+                                        carrier = p.label,
+                                        goodsName = it.summary,
+                                        arrivedAt = it.arrivedAt,
+                                        rawUpdatedAt = System.currentTimeMillis(),
+                                    ),
+                                )
+                            }
+                        }
+                        succeeded += p
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: PlatformError.NeedRelogin) {
+                        errs[p] = "登录已失效"
+                    } catch (e: Exception) {
+                        errs[p] = e.message ?: "刷新失败"
                     }
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    parcelsLoading = false
-                    throw e
-                } catch (e: PlatformError.NeedRelogin) {
-                    errs[p] = "登录已失效"
-                } catch (e: Exception) {
-                    errs[p] = e.message ?: "刷新失败"
                 }
+                // 每轮刷新后清理映射：成功平台只留本轮 keys（防旧包裹 raw 无限堆积），
+                // 失败平台保留上次成功的映射（详情还能查），已登出平台的直接清掉。
+                val failedNames = (creds.keys - succeeded).map { it.name }.toSet()
+                itemsByKey.keys.retainAll { key ->
+                    key in freshKeys || key.substringBefore('|') in failedNames
+                }
+                parcels = withContext(Dispatchers.IO) { repo.parcels() }
+                parcelsErrors = errs
+            } finally {
+                parcelsLoading = false
             }
-            parcels = withContext(Dispatchers.IO) { repo.parcels() }
-            parcelsErrors = errs
-            parcelsLoading = false
         }
+        parcelsRefreshJob = job
+        return job
     }
 
     /**
@@ -378,11 +404,15 @@ class ExpressController(
             }
         }
         // 淘宝详情入参（stationId/cpCode）只在列表 raw 里；进程重启后 raw 没了，
-        // 直接降级提示下拉刷新，不发注定失败的请求、也不报笼统的查询失败。
+        // 直接降级并挂重新拉取按钮（面板刷新列表后自动重试一次），
+        // 不发注定失败的请求、也不报笼统的查询失败。
         if (platform == Platform.TAOBAO &&
             itemsByKey[parcel.dedupeKey]?.raw.isNullOrBlank()
         ) {
-            return DetailOutcome.Degraded("淘宝详情需要最新列表数据，下拉刷新后再点开")
+            return DetailOutcome.Degraded(
+                "淘宝详情需要最新列表数据，点重新拉取试试",
+                canRefresh = true,
+            )
         }
         val cred = session.credentials.value[platform]
             ?: return DetailOutcome.Degraded("${platform.label}未登录，登录后可查轨迹")
