@@ -259,15 +259,17 @@ fun ExpressParcelPage(
                 }
             }
             Spacer(Modifier.height(16.dp))
+
+            // 包裹详情面板留在 scaffold 内容槽内（同考试页 f2af2e9）：
+            // 拿到弹层宿主，不退回就地绘制；只切 parcel，关闭走退场动画。
+            ExpressDetailSheet(
+                parcel = detailParcel,
+                ctrl = ctrl,
+                onDismiss = { detailParcel = null },
+                onCopy = { toast = "已复制 $it" },
+            )
         }
     }
-
-    ExpressDetailSheet(
-        parcel = detailParcel,
-        ctrl = ctrl,
-        onDismiss = { detailParcel = null },
-        onCopy = { toast = "已复制 $it" },
-    )
     if (showAdd) {
         ExpressAddDialog(
             onDismiss = { showAdd = false },

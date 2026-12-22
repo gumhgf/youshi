@@ -61,9 +61,26 @@ class ExpressController(
      */
     private val itemsByKey = mutableMapOf<String, ExpressItem>()
 
-    /** 详情内存缓存：运输中 60 秒、终态（已签收/过期）24 小时。 */
+    /**
+     * 详情内存缓存：运输中 60 秒、终态（已签收/过期）24 小时。
+     * 上限 100 条，access-order LRU 淘汰最久未用，防长会话无限涨。
+     */
     private data class CachedDetail(val detail: ExpressDetail, val at: Long, val terminal: Boolean)
-    private val detailCache = mutableMapOf<String, CachedDetail>()
+    private val detailCache = object : LinkedHashMap<String, CachedDetail>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedDetail>) =
+            size > 100
+    }
+
+    /** 面板初值用：缓存未过期直接给 Ok（不出骨架），过期/无缓存给 null。 */
+    fun cachedDetail(parcel: ExpressParcel): DetailOutcome? {
+        val cached = detailCache[parcel.dedupeKey] ?: return null
+        val ttl = if (cached.terminal) 24 * 60 * 60_000L else 60_000L
+        return if (System.currentTimeMillis() - cached.at < ttl) {
+            DetailOutcome.Ok(cached.detail)
+        } else {
+            null
+        }
+    }
 
     sealed class DetailOutcome {
         data class Ok(val detail: ExpressDetail) : DetailOutcome()
@@ -359,6 +376,13 @@ class ExpressController(
                     return DetailOutcome.Ok(cached.detail)
                 }
             }
+        }
+        // 淘宝详情入参（stationId/cpCode）只在列表 raw 里；进程重启后 raw 没了，
+        // 直接降级提示下拉刷新，不发注定失败的请求、也不报笼统的查询失败。
+        if (platform == Platform.TAOBAO &&
+            itemsByKey[parcel.dedupeKey]?.raw.isNullOrBlank()
+        ) {
+            return DetailOutcome.Degraded("淘宝详情需要最新列表数据，下拉刷新后再点开")
         }
         val cred = session.credentials.value[platform]
             ?: return DetailOutcome.Degraded("${platform.label}未登录，登录后可查轨迹")

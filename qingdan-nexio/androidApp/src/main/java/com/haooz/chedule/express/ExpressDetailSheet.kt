@@ -43,6 +43,8 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.chedule.express.platform.model.ExpressDetail
 import com.haooz.chedule.express.platform.model.TrackPoint
 import com.haooz.chedule.qingdan.QingdanAdaptiveSheet
+import com.haooz.chedule.qingdan.sheetAvailableHeight
+import com.haooz.chedule.qingdan.sheetBottomOverflow
 import com.haooz.chedule.ui.components.text.miuix.Text
 
 /**
@@ -58,14 +60,19 @@ fun ExpressDetailSheet(
     onCopy: (String) -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
+    // 初值先用缓存（有就直接出轨迹，不闪骨架）；parcel 为 null 时重置为 null。
     var state by remember(parcel?.dedupeKey) {
-        mutableStateOf<ExpressController.DetailOutcome?>(null)
+        mutableStateOf(parcel?.let { ctrl.cachedDetail(it) })
     }
     var retryTick by remember(parcel?.dedupeKey) { mutableIntStateOf(0) }
 
     LaunchedEffect(parcel?.dedupeKey, retryTick) {
-        val p = parcel ?: return@LaunchedEffect
-        state = null
+        val p = parcel
+        if (p == null) {
+            state = null
+            return@LaunchedEffect
+        }
+        // 不先清 state：缓存初值顶着，避免骨架闪烁；无缓存时初值本就是 null。
         state = ctrl.fetchParcelDetail(p, force = retryTick > 0)
     }
 
@@ -78,9 +85,10 @@ fun ExpressDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 560.dp)
+                .heightIn(max = (sheetAvailableHeight() * 0.85f).coerceAtLeast(0.dp))
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                // top 72 防标题栏遮盖；bottom 补容器下移量防最后一行被裁。
+                .padding(start = 16.dp, end = 16.dp, top = 72.dp, bottom = 18.dp + sheetBottomOverflow()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             DetailHeader(parcel = p, detail = (state as? ExpressController.DetailOutcome.Ok)?.detail, onCopy = onCopy)
@@ -106,12 +114,11 @@ fun ExpressDetailSheet(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { retryTick++ }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                         )
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -157,12 +164,13 @@ private fun DetailHeader(parcel: ExpressParcel, detail: ExpressDetail?, onCopy: 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
+                        .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .clickable {
                             clipboard.setText(AnnotatedString(code))
                             onCopy(code)
                         }
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = 10.dp),
                 ) {
                     Text(
                         text = code,
