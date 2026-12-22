@@ -910,13 +910,11 @@ internal fun CourseScheduleAppMainContent(
                                                     .fillMaxSize()
                                                     .then(pageInsetModifier),
                                             ) {
-                                                // 0.7.3-hotfix3：校园页**内容**不再挂录制层
-                                                // （本机实测 RenderThread SIGSEGV：卡片采样的
-                                                // 组合层包含录制层自身成环）。录制修饰符只下发
-                                                // 给页内一块纯背景层（无任何玻璃件在内，不成环），
-                                                // 让玻璃档底栏/顶栏至少采到页面底色做模糊背景；
-                                                // 此前传 Modifier 等于整页不进采样层，dock 采空
-                                                // 透明、没有模糊（真机反馈看不清）。
+                                                // 校园页内容录制下沉页内（与清单页同口径，顶栏在层外）。
+                                                // 0.7.3-hotfix3 闪退根源是内容内分段控件采宿主组合层
+                                                // （含本页录制层）自引用成环；该控件已改采纯色 canvas，
+                                                // 成环前提拆除，恢复录真实内容，dock 才是半透明磨砂
+                                                // （只录纯底色时 dock 采到整块实色、看起来不透明）。
                                                 campusTabContent?.invoke(
                                                     overlayGlassBackdrop,
                                                     pageContentLayer(campusContentBackdrop),

@@ -54,6 +54,7 @@ import com.haooz.nexioui.theme.LocalNexioMinimalStyle
 import com.haooz.nexioui.theme.LocalNexioMotionScale
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberCanvasBackdrop
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -61,7 +62,7 @@ import java.util.Locale
 @Composable
 fun CampusScreen(
     hostBackdrop: GlassBackdrop,
-    /** 宿主下发的录制修饰符，只套纯背景层（见下方背景 Box 说明）。 */
+    /** 宿主下发的录制修饰符，套内容区（顶栏在层外，见下方说明）。 */
     contentRecordModifier: Modifier = Modifier,
     visible: Boolean = true,
 ) {
@@ -81,12 +82,18 @@ fun CampusScreen(
         onFinished = { state.reload() },
     )
 
+    // 分段控件在录制内容内：采宿主组合层（含本页录制层）会自引用成环
+    // （0.7.3-hotfix3 闪退根源），改采纯色 canvas；顶栏在录制层外照常采宿主层。
+    val segmentBackdrop = rememberCanvasBackdrop { drawRect(scheme.surface) }
     Box(Modifier.fillMaxSize().background(scheme.surface), contentAlignment = Alignment.TopCenter) {
-        // 纯背景录制层：只录页面底色给宿主底栏/顶栏玻璃做模糊背景。
-        // 内容本身不录（0.7.3-hotfix3 实测录内容会与卡片采样成环闪退）；
-        // 这块 Box 内没有任何玻璃件，录它不会成环。background 必须排在
-        // 录制修饰符之后才进录制层。
-        Box(Modifier.fillMaxSize().then(contentRecordModifier).background(scheme.surface))
+        // 内容录制层：录真实内容给宿主底栏/顶栏玻璃做模糊，与今日/清单页同口径，
+        // dock 才是半透明磨砂（此前只录纯底色，dock 采到整块实色、看起来不透明）。
+        // 成环前提已拆除：内容内唯一采宿主层的分段控件已改 canvas，卡片不采样；
+        // 顶栏在录制层外。background 排在录制修饰符之后才进录制层。
+        Box(
+            Modifier.fillMaxSize().then(contentRecordModifier).background(scheme.surface),
+            contentAlignment = Alignment.TopCenter,
+        ) {
         Column(
             modifier = Modifier
                 .widthIn(max = 760.dp)
@@ -106,7 +113,7 @@ fun CampusScreen(
                 options = listOf("学习", "生活"),
                 selectedIndex = if (lifeSelected) 1 else 0,
                 onSelect = { lifeSelected = it == 1 },
-                backdrop = hostBackdrop,
+                backdrop = segmentBackdrop,
             )
             if (state.loadFailed) {
                 CampusNotice("本地概览未能读取，已保留上次内容", "重试") { state.reload() }
@@ -177,6 +184,7 @@ fun CampusScreen(
                 color = scheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 120.dp),
             )
+        }
         }
         ProgressiveBlurTopBar(backdrop = hostBackdrop, modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
             CollapsibleTopAppBar(

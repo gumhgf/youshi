@@ -43,6 +43,7 @@ import com.haooz.nexioui.icon.extended.Copy
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.backdrop.backdrops.rememberCanvasBackdrop
 import com.haooz.chedule.qingdan.moduleDocPadding
 import com.haooz.chedule.qingdan.qingdanDocScroll
 import com.haooz.chedule.ui.components.DocumentPageScaffold
@@ -69,6 +70,9 @@ fun ExpressParcelPage(
     onOpenDetail: (ExpressParcel) -> Unit = {},
 ) {
     val scheme = NexioTheme.colorScheme
+    // 分段控件在录制内容内，采页面采样层会自引用成环闪退（真机实测）；
+    // 改采纯色 canvas，玻璃效果保留、不碰任何录制层。
+    val segmentBackdrop = rememberCanvasBackdrop { drawRect(scheme.surface) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = remember { ExpressRepository(context) }
@@ -145,7 +149,7 @@ fun ExpressParcelPage(
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             )
         },
-    ) { scrollBehavior, pageBackdrop ->
+    ) { scrollBehavior, _ ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -195,7 +199,7 @@ fun ExpressParcelPage(
                 ),
                 selectedIndex = segment,
                 onSelect = { segment = it },
-                backdrop = pageBackdrop,
+                backdrop = segmentBackdrop,
             )
 
             when (segment) {

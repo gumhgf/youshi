@@ -55,7 +55,7 @@ import com.haooz.chedule.ui.components.DocumentPageScaffold
 import com.haooz.chedule.ui.components.charts.TrendChart
 import com.haooz.chedule.ui.components.charts.TrendChartKind
 import com.haooz.chedule.ui.components.text.miuix.Text
-import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberCanvasBackdrop
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -113,7 +113,7 @@ fun AcPowerScreen(onBack: () -> Unit) {
         )
     }
 
-    DocumentPageScaffold(title = "空调电费", onBack = onBack) { scrollBehavior, backdrop ->
+    DocumentPageScaffold(title = "空调电费", onBack = onBack) { scrollBehavior, _ ->
         QingdanWidthLimited {
             LazyColumn(
                 Modifier.qingdanDocScroll(scrollBehavior),
@@ -144,7 +144,7 @@ fun AcPowerScreen(onBack: () -> Unit) {
                             }
                         }
                     }
-                    item { ChartCard(ctrl = ctrl, backdrop = backdrop) }
+                    item { ChartCard(ctrl = ctrl) }
                     item {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("充值记录", fontSize = 15.sp, fontWeight = FontWeight.Medium,
@@ -188,8 +188,10 @@ fun AcPowerScreen(onBack: () -> Unit) {
 // ────────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun ChartCard(ctrl: AcPowerController, backdrop: GlassBackdrop) {
+private fun ChartCard(ctrl: AcPowerController) {
     val scheme = NexioTheme.colorScheme
+    // 内容内分段控件不得采页面采样层（自引用成环闪退），改纯色 canvas。
+    val segmentBackdrop = rememberCanvasBackdrop { drawRect(scheme.surface) }
     var settingsOpen by remember { mutableStateOf(false) }
     if (settingsOpen) {
         Dialog(onDismissRequest = { settingsOpen = false }) {
@@ -198,7 +200,7 @@ private fun ChartCard(ctrl: AcPowerController, backdrop: GlassBackdrop) {
                     Text("图表设置", fontSize = 20.sp, color = scheme.onSurface)
                     Text("线型", fontSize = 13.sp, color = scheme.onSurfaceVariant)
                     SegmentedControl(options = AcLineKind.entries.map { it.title }, selectedIndex = ctrl.lineKind.ordinal,
-                        onSelect = { ctrl.lineKind = AcLineKind.entries[it] }, backdrop = backdrop)
+                        onSelect = { ctrl.lineKind = AcLineKind.entries[it] }, backdrop = segmentBackdrop)
                     Text("显示内容", fontSize = 13.sp, color = scheme.onSurfaceVariant)
                     AcPairing.entries.forEach { pairing ->
                         ArrowPreference(title = (if (ctrl.pairing == pairing) "✓  " else "") + pairing.title,
@@ -218,7 +220,7 @@ private fun ChartCard(ctrl: AcPowerController, backdrop: GlassBackdrop) {
             }
             SegmentedControl(
                 options = AcGranularity.entries.map { it.title }, selectedIndex = ctrl.granularity.ordinal,
-                onSelect = { ctrl.selectGranularity(AcGranularity.entries[it]) }, backdrop = backdrop,
+                onSelect = { ctrl.selectGranularity(AcGranularity.entries[it]) }, backdrop = segmentBackdrop,
                 modifier = Modifier.fillMaxWidth(), containerHeight = 36.dp,
             )
             Text("${ctrl.lineKind.title} · ${ctrl.pairing.title} · kWh", fontSize = 11.sp, color = scheme.onSurfaceVariant)

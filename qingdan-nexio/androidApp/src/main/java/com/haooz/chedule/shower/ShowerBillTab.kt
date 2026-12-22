@@ -29,6 +29,7 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.backdrop.backdrops.rememberCanvasBackdrop
 import com.haooz.chedule.qingdan.moduleDocPadding
 import com.haooz.chedule.qingdan.qingdanDocScroll
 import com.haooz.chedule.ui.components.DocumentPageScaffold
@@ -57,10 +58,12 @@ fun ShowerBillTab(
     onRefreshBills: () -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
+    // 同快递页：内容内分段控件不得采页面采样层（自引用成环），改纯色 canvas。
+    val segmentBackdrop = rememberCanvasBackdrop { drawRect(scheme.surface) }
     val summary = ctrl.trendSummary()
     var detailBill by remember { mutableStateOf<ShowerBill?>(null) }
 
-    DocumentPageScaffold(title = "账单", onBack = onLeave) { scrollBehavior, pageBackdrop ->
+    DocumentPageScaffold(title = "账单", onBack = onLeave) { scrollBehavior, _ ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -114,7 +117,7 @@ fun ShowerBillTab(
                         options = listOf("近 7 天", "本月"),
                         selectedIndex = if (ctrl.trendRange == TrendRange.LAST_7_DAYS) 0 else 1,
                         onSelect = { ctrl.trendRange = if (it == 0) TrendRange.LAST_7_DAYS else TrendRange.THIS_MONTH },
-                        backdrop = pageBackdrop,
+                        backdrop = segmentBackdrop,
                     )
                     if (summary.count == 0) {
                         Text(
