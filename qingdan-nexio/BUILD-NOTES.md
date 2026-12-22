@@ -4725,3 +4725,55 @@ versionName 0.6.9 / label「有事」。**无数据迁移**，schema 仍 v13。
 - 淘宝风控页收尾依赖页面 URL 判断（跳到淘宝首页），不如上游的网络探针精确
 - 京东滑块 WebView 未做上游那套「去 `; wv` UA 标记 + 软件渲染 + 显形 CSS」workaround，
   **可能白屏**——真机若白屏需补
+
+## v0.8.0 · 上游 v2.0.3-1212 差异核对（只核对，不合代码）
+
+对照包：`/tmp/nxup/NexioSchedule-1.7.4-1122`（判定为本 fork 的基线）与
+`/tmp/nxup/NexioSchedule-2.0.3-1212`。用 `.kt` 逐字节相同数判定基线：1.7.4-1122 相同 705/772，
+2.0.3-1212 只剩 333/815，故上游 1.7.4→2.0.3 的改动面按「本地是否已被改造」归类。
+统计：上游 1.7.4→2.0.3 新增 115 个文件、改动 450 个、删除 81 个；本地相对 1.7.4 改动 76 个文件、
+本地独有 220 个文件；**双方都改过** 62 个（ui-shared 36 / androidApp 18 / core 7 / 根 1）。
+
+### 红线（不合，明确记下）
+
+- **存储层重构**：上游删 `SqliteStorage/AndroidSqlBackend/LegacyStorageMigration/LegacyEntityMigration`，
+  新 `AndroidSqlStorage.kt` + `SqlNamespaceStorage` 门面；本地 `SqliteStorage` 承载
+  Keystore/清单多命名空间与旧 prefs 迁移，课程表、清单、快递三天并行改过。**不合**。
+- **schema 与 `meta` 表**：上游 `2.sqm` 是 `DROP TABLE meta;` + 清 `course_schedule_prefs` 残留键，
+  本地 `2.sqm` 已是「建 qd_list / qd_tag / qd_task / qd_task_tag / qd_subtask」（本地 schema 已到 15，
+  上游只到 3）。**`4.sqm..14.sqm` 本地自建，与上游表结构不可合并**。
+- **应用内更新入口**：上游新增 `StoreOpener.kt`（厂商商店协议）并重做更新页；本地
+  `UpdateChecker.checkForUpdate` 已整体短路（v0.3.2 fork 定制，恒无更新）、设置页已隐藏入口。**不合**。
+- **`qd_exam`**：上游**没有** qingdan 包与任何 `qd_*` 表（`core/.../db/` 只有 `1.sqm/2.sqm/Schedule.sq`）；
+  本地 `Qingdan.sq` + `14.sqm` 自建。**不合**。
+- **数据层**：`displayText` 上游签名扩成 5 种语言（zh/en/zhTw/zhHk/ja），本地 19 处 2 参数调用；
+  `Course` 的 `parseHmToMinutes` 上游改 `parseHmMinutes`（本地 `Course.kt` 改了 45 行，`parseHmToMinutes`
+  仍是本地私有名）；`CourseRepository` 上游重写 1063 行（CourseTimeResolver / ScheduleWeekContent）。
+  这些属于数据层语义变更，**本轮不动**。
+
+### 可融合候选（仅列出，不施工）
+
+- 上游新增日程模块（`AgendaItem/AgendaRepeat/AgendaRepository/AgendaCodec/AgendaCalendarBridge` 等 10 个
+  新文件）在本地**完全不存在**，但会牵动 `FullBackupRestore` / `BackupCodec` / `ScheduleBackup`（本地 0 改动，
+  可跟），且需要系统日历权限链——**跨多页，非本轮范围**。
+- 上游 2.0.3 的 `CourseDetailSheet` 已删除改 `CourseInfoCard` + 展开浮层；本地 `CourseDetailSheet` 仍承担
+  备注/课节待办槽位（`QingdanMenuBridge.courseSessionContent`），**替换成本高，不合**。
+- 上游 `OverlayDropdownMenu`/`LiquidGlassDropdownMenu` 已删除改 `nexioui` 的 `OptionDropdownMenu`；
+  本地 `OverlayDropdownMenu` 有 17 处引用、且共享组件库版本停在 0.1.2（无 `OptionDropdownMenu`），**不合**。
+- 上游 `CourseReminderHelper.getTodayCourses()` 等去掉 `context` 参数（`ScheduleWeekContent` 新架构）；
+  本地签名带 `context`，**不宜跟**。
+- 上游小组件 `WidgetShared` 抽取与本地 0.8.0 的 `WidgetShared` 重构**同名不同源**，两边都改过的
+  4 个 WidgetProvider 会冲突，**不合**。
+
+### 与本地「已做/已超」
+
+- 本地已具备而 2.0.3 才新增或仍在做的：拖拽调课（本地 `onCourseDrag` 已有，2.0.3 才在周视图/时间轴补齐）、
+  课程卡玻璃/极简双风格、考试模块（上游无）、清单/快递/洗澡/电费/校园四个本地独有模块。
+- 上游 2.0.3 的 `HolidayCountdown.kt` 被删（`HolidayBlocks.kt` 取代），本地仍引用 `HolidayCountdown`（4 个文件），
+  **不能删**。
+
+### 结论
+
+上游 2.0.3 与本 fork 已实质分叉（同一基线之上双方各改 76 / 501 个文件，重叠 62 个），
+本轮**不合并任何上游代码**；后续若 cherry-pick，优先考虑「日程重复规则 + 全量备份带日程」（需新增日历权限链）与
+「添加课程星期多选/滑选」（纯 UI，风险低）。
