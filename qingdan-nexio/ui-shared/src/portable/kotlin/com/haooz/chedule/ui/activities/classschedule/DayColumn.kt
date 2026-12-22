@@ -59,6 +59,7 @@ import com.haooz.chedule.data.util.CourseTimeSpan
 import com.haooz.chedule.data.util.nowLocalTime
 import com.haooz.chedule.i18n.CommonStr
 import com.haooz.chedule.i18n.SchedStr
+import com.haooz.chedule.ui.components.ExamTicket
 import com.haooz.chedule.ui.components.LocalGlassRedrawSignal
 import com.haooz.chedule.ui.components.LocalPageMountStage
 import com.haooz.chedule.ui.components.SoftGlassSurface
@@ -415,16 +416,7 @@ private fun ExamGridLayer(
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
             ) {
                 androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "考试",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = fg.copy(alpha = 0.9f),
-                        modifier = Modifier
-                            .clip(ContinuousRoundedRectangle(6.dp))
-                            .background(scheme.error)
-                            .padding(horizontal = 4.dp, vertical = 1.dp),
-                    )
+                    ExamTicket(tint = scheme.error, compact = heightDp < 96f)
                     if (conflict) {
                         Spacer(Modifier.width(3.dp))
                         Text("冲突", fontSize = 9.sp, color = scheme.error)

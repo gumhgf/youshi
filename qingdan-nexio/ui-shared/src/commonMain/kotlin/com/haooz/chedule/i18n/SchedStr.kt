@@ -32,6 +32,7 @@ object SchedStr {
     val enterName = L("请输入名称", "Please enter a name")
     val selectAtLeastOneDay = L("请选择至少一个星期", "Please select at least one day")
     // ── 考试占格 / 考试详情 ──
+    val examLabel = L("考试", "Exam")
     val examDetails = L("考试详情", "Exam details")
     val examDaysLeft = L("%d 天后", "%d days left")
     val examToday = L("今天", "Today")
