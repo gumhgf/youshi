@@ -30,8 +30,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.icon.MinimalIcons
-import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.chedule.qingdan.moduleDocPadding
@@ -55,8 +53,7 @@ fun ShowerWaterTab(
     backdrop: GlassBackdrop,
     onExit: () -> Unit,
     onRequestStart: () -> Unit,
-    onScan: () -> Unit,
-    onBindRoom: () -> Unit,
+    onOpenDevices: () -> Unit,
     onLeave: () -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
@@ -132,12 +129,22 @@ fun ShowerWaterTab(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // 设备位置：楼栋 · 楼层 · 房号（一行小字）
-                Text(
-                    text = device?.let { roomShortName(it.name) } ?: "还没有绑定水表",
-                    fontSize = 12.sp,
-                    color = scheme.onSurfaceVariant,
-                )
+                // 设备位置：点开「水表」面板切换/扫描（原来两个长胶囊收进去了）
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable(enabled = !ctrl.busy) { onOpenDevices() }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = device?.let { roomShortName(it.name) } ?: "还没有绑定水表",
+                        fontSize = 12.sp,
+                        color = scheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("›", fontSize = 14.sp, color = scheme.onSurfaceVariant)
+                }
                 Spacer(Modifier.height(10.dp))
                 val canPress = !ctrl.busy && !ctrl.unknown && device != null && ctrl.loggedIn
                 Box(
@@ -220,34 +227,6 @@ fun ShowerWaterTab(
                     )
                 }
 
-                // ── 两个小胶囊：绑定寝室 / 扫描附近 ────────────────────
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ExpressPillButton(
-                        text = ctrl.boundRoom.ifBlank { "绑定寝室" },
-                        onClick = onBindRoom,
-                    )
-                    ExpressPillButton(
-                        text = if (ctrl.scanning) "扫描中…" else "扫描附近水表",
-                        onClick = onScan,
-                    )
-                }
-            }
-
-            // ── 附近设备（有设备才显示，空标题删掉）───────────────────
-            if (ctrl.nearby.isNotEmpty()) {
-                SmallTitle("附近设备")
-                ctrl.nearby.forEach { found ->
-                    ShowerNearbyCard(found = found, enabled = !ctrl.busy, onClick = { ctrl.bindNearby(found) })
-                }
-            }
-            if (ctrl.scanCompleted && ctrl.nearby.isEmpty() && !ctrl.scanning) {
-                Text(
-                    text = "附近未发现水表",
-                    fontSize = 12.sp,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                )
             }
 
             // 错误提示
@@ -263,21 +242,6 @@ fun ShowerWaterTab(
     }
 }
 
-/** 小胶囊按钮（绑定寝室 / 扫描附近）。 */
-@Composable
-private fun ExpressPillButton(text: String, onClick: () -> Unit) {
-    val scheme = NexioTheme.colorScheme
-    Text(
-        text = text,
-        fontSize = 12.sp,
-        color = scheme.primary,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(scheme.primary.copy(alpha = 0.10f))
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-    )
-}
 
 /**
  * 设备名 → 地理短名（「楼栋 · 楼层 · 房号」）。

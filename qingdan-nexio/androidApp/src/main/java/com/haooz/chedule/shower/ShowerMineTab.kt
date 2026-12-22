@@ -23,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.textfield.TextField
@@ -50,8 +49,7 @@ fun ShowerMineTab(
 ) {
     val scheme = NexioTheme.colorScheme
     val context = androidx.compose.ui.platform.LocalContext.current
-    var codeInput by remember { mutableStateOf("") }
-    var showBind by remember { mutableStateOf(false) }
+    var showDevices by remember { mutableStateOf(false) }
     val device = ctrl.device
 
     DocumentPageScaffold(title = "我的", onBack = onLeave) { scrollBehavior, _ ->
@@ -154,106 +152,53 @@ fun ShowerMineTab(
                 }
             }
 
-            // ── 水表管理（全部进卡）───────────────────────────────────
+            // ── 水表（管理入口收进面板：切换/扫描/手动编号）──────────
             SmallTitle("水表")
             Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = device?.let { it.name.ifBlank { it.sn } } ?: "还没有绑定水表",
-                        fontSize = 15.sp,
-                        color = scheme.onSurface,
-                    )
-                    if (device != null) {
-                        // 规格：编号与蓝牙地址默认折叠（点一下展开）
-                        var showDetail by remember { mutableStateOf(false) }
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { showDevices = true },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = if (showDetail) {
-                                "编号 ${device.sn}" + if (device.mac.isBlank()) "" else " · 蓝牙 ${device.mac}"
-                            } else {
-                                "点击查看编号与蓝牙地址"
-                            },
+                            text = device?.let { it.name.ifBlank { it.sn } } ?: "还没有绑定水表",
+                            fontSize = 15.sp,
+                            color = scheme.onSurface,
+                            maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = if (ctrl.devices.size > 1) "已绑定 ${ctrl.devices.size} 台 · 点击切换或添加" else "点击切换或扫描添加",
                             fontSize = 11.sp,
                             color = scheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .clickable { showDetail = !showDetail }
-                                .padding(vertical = 2.dp),
                         )
                     }
-                    if (ctrl.devices.size > 1) {
-                        ctrl.devices.forEach { d ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = d.name.ifBlank { d.sn },
-                                    fontSize = 13.sp,
-                                    color = if (d.sn == ctrl.selectedSn) scheme.onSurface else scheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (d.sn == ctrl.selectedSn) {
-                                    Text("默认", fontSize = 12.sp, color = scheme.primary)
-                                }
-                            }
-                        }
-                    }
-                    if (showBind) {
-                        TextField(
-                            value = codeInput,
-                            onValueChange = { codeInput = it.uppercase().take(20) },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = "12 位设备编号",
-                            singleLine = true,
-                        )
-                        com.haooz.nexioui.button.Button(
-                            onClick = {
-                                ctrl.bind(codeInput)
-                                codeInput = ""
-                                showBind = false
-                            },
-                            enabled = !ctrl.busy && codeInput.isNotBlank(),
-                            modifier = Modifier.fillMaxWidth(),
-                            minHeight = 0.dp,
-                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                            colors = com.haooz.nexioui.button.ButtonDefaults.buttonColorsPrimary(),
-                        ) { Text("绑定编号", fontSize = 13.sp) }
-                    }
-                    ctrl.scanError?.let {
-                        Text(it, color = scheme.error, fontSize = 12.sp)
-                    }
-                    if (ctrl.scanCompleted && ctrl.nearby.isEmpty()) {
-                        Text(
-                            "附近未发现水表，请靠近后再试",
-                            color = scheme.onSurfaceVariant,
-                            fontSize = 12.sp,
-                        )
-                    }
+                    Text("›", fontSize = 18.sp, color = scheme.onSurfaceVariant)
                 }
-            }
-            // 两个入口也进卡（之前是平铺的 ArrowPreference，没有背景）
-            Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                Column {
-                    ArrowPreference(
-                        title = "绑定水表",
-                        summary = if (showBind) "收起" else "输入设备编号或扫描附近",
-                        onClick = { showBind = !showBind },
-                    )
-                    ArrowPreference(
-                        title = "扫描附近水表",
-                        summary = if (ctrl.scanning) "扫描中…" else "蓝牙扫描，按信号强度排序",
-                        onClick = onRequestScan,
+                if (device != null) {
+                    // 编号与蓝牙地址默认折叠（点一下展开）
+                    var showDetail by remember { mutableStateOf(false) }
+                    Text(
+                        text = if (showDetail) {
+                            "编号 ${device.sn}" + if (device.mac.isBlank()) "" else " · 蓝牙 ${device.mac}"
+                        } else {
+                            "点击查看编号与蓝牙地址"
+                        },
+                        fontSize = 11.sp,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .clickable { showDetail = !showDetail }
+                            .padding(vertical = 2.dp),
                     )
                 }
             }
-            // 扫到的设备：真实名 + 信号 + MAC 的卡片
-            ctrl.nearby.forEach { found ->
-                ShowerNearbyCard(
-                    found = found,
-                    enabled = !ctrl.busy,
-                    onClick = {
-                        ctrl.bindNearby(found)
-                        showBind = false
-                    },
+            if (showDevices) {
+                ShowerDeviceSheet(
+                    show = showDevices,
+                    ctrl = ctrl,
+                    onRequestScan = onRequestScan,
+                    onDismiss = { showDevices = false; ctrl.stopScan() },
                 )
             }
 

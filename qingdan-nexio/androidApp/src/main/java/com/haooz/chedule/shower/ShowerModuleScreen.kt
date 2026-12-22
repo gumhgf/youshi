@@ -65,7 +65,7 @@ fun ShowerModuleScreen(
     val backdrop = rememberLayerBackdrop()
 
     var confirmOpen by remember { mutableStateOf(false) }
-    var showRoomPicker by remember { mutableStateOf(false) }
+    var showDevices by remember { mutableStateOf(false) }
 
     // 蓝牙开水的权限与开关链（与原 ShowerPage 一致）
     val btPermForControl = rememberLauncherForActivityResult(
@@ -156,47 +156,18 @@ fun ShowerModuleScreen(
         }
     }
 
-    // 绑定寝室：只提供「选择附近」（无手输框——手输的字符串没和设备名核对过，
-    // 筛不出来时分不清是输错还是这层真没设备）。
-    if (showRoomPicker) {
-        val candidates = remember {
-            ShowerRoomKey.distinctRoomKeys(ctrl.devices.map { it.name.ifBlank { it.sn } })
-        }
-        Dialog(onDismissRequest = { showRoomPicker = false }) {
-            Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                    .background(scheme.surfaceContainerHigh).padding(20.dp),
-            ) {
-                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                    Text("选择寝室", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-                    if (candidates.isEmpty()) {
-                        Text("附近暂无设备", fontSize = 13.sp, color = scheme.onSurfaceVariant)
-                    } else {
-                        candidates.forEach { key ->
-                            Text(
-                                text = key,
-                                fontSize = 14.sp,
-                                color = scheme.onSurface,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        showRoomPicker = false
-                                        ctrl.bindRoom(key)
-                                        ctrl.message("已绑定寝室：$key")
-                                    }
-                                    .padding(vertical = 8.dp),
-                            )
-                        }
-                    }
-                    Text(
-                        text = "选择附近列出的都是扫描到的真实寝室；也可以先扫描附近水表。",
-                        fontSize = 11.sp,
-                        color = scheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
+    // 水表面板：选择已绑定水表 / 扫描附近 / 手动输入编号（0.8.x 界面收敛）。
+    // 退出时停掉扫描，避免面板关了蓝牙还在扫。
+    if (showDevices) {
+        ShowerDeviceSheet(
+            show = showDevices,
+            ctrl = ctrl,
+            onRequestScan = { requestScan() },
+            onDismiss = {
+                showDevices = false
+                ctrl.stopScan()
+            },
+        )
     }
 
     ModuleTabScaffold(
@@ -215,8 +186,7 @@ fun ShowerModuleScreen(
                 backdrop = backdrop,
                 onExit = onExit,
                 onRequestStart = { confirmOpen = true },
-                onScan = { requestScan() },
-                onBindRoom = { showRoomPicker = true },
+                onOpenDevices = { showDevices = true },
                 onLeave = onExit,
             )
             1 -> ShowerBillTab(
