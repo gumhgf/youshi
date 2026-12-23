@@ -399,10 +399,13 @@ fun QingdanTabContent(
         else -> currentList?.name ?: "全部任务"
     }
     // 时间视图未完成计数（与切换面板其他计数同口径：只数未完成）
-    val timeViewCounts = remember(tasks) {
-        val today = java.time.LocalDate.now()
-        QdTimeView.all.associate { (view, _) ->
-            view to tasks.count { !it.done && QdTimeView.contains(it, view, today) }
+    val timeViewCounts = remember(tasks, showSwitcher) {
+        if (!showSwitcher) emptyMap()
+        else {
+            val today = java.time.LocalDate.now()
+            QdTimeView.all.associate { (view, _) ->
+                view to tasks.count { !it.done && QdTimeView.contains(it, view, today) }
+            }
         }
     }
 
@@ -748,7 +751,9 @@ fun QingdanTabContent(
 
     // 标签计数（0.3.4 合并面板）：与原独立标签筛选面板同口径——按当前
     // 视图/清单作用域统计每个标签下的任务数（全部状态，含已完成）
-    val tagCounts = remember(tasks, tags, currentFilter) {
+    // 计数只在切换面板打开时算：面板关闭时（切页签帧）不全量扫任务。
+    val tagCounts = remember(tasks, tags, currentFilter, showSwitcher) {
+        if (!showSwitcher) return@remember emptyMap()
         val today = java.time.LocalDate.now()
         val f = currentFilter
         val scoped = when {
@@ -764,10 +769,13 @@ fun QingdanTabContent(
     QingdanListSwitchSheet(
         show = showSwitcher,
         lists = lists,
-        openCounts = remember(tasks) {
-            tasks.filter { !it.done }.groupingBy { it.listId }.eachCount()
+        openCounts = remember(tasks, showSwitcher) {
+            if (!showSwitcher) emptyMap()
+            else tasks.filter { !it.done }.groupingBy { it.listId }.eachCount()
         },
-        totalOpen = remember(tasks) { tasks.count { !it.done } },
+        totalOpen = remember(tasks, showSwitcher) {
+            if (!showSwitcher) 0 else tasks.count { !it.done }
+        },
         timeCounts = timeViewCounts,
         currentFilter = QingdanMenuBridge.currentFilter,
         tags = tags,
@@ -801,7 +809,9 @@ fun QingdanTabContent(
             batchMode = true
         },
         // 0.4.0：已放弃视图 / 更多视图入口 / 按课程筛
-        abandonedCount = remember(tasks) { tasks.count { it.abandoned } },
+        abandonedCount = remember(tasks, showSwitcher) {
+            if (!showSwitcher) 0 else tasks.count { it.abandoned }
+        },
         onPickAbandoned = {
             QingdanMenuBridge.currentFilter = QdAbandonedView.FILTER
             showSwitcher = false
@@ -815,8 +825,9 @@ fun QingdanTabContent(
             }
         },
         courses = courses,
-        courseCounts = remember(tasks) {
-            tasks.filter { !it.abandoned }
+        courseCounts = remember(tasks, showSwitcher) {
+            if (!showSwitcher) emptyMap()
+            else tasks.filter { !it.abandoned }
                 .groupingBy { it.courseId ?: "" }.eachCount()
         },
         courseFilter = courseFilter,
@@ -842,7 +853,10 @@ fun QingdanTabContent(
         show = batchListOpen,
         lists = lists,
         currentListId = "",
-        counts = remember(tasks) { tasks.groupingBy { it.listId }.eachCount() },
+        counts = remember(tasks, batchListOpen) {
+            if (!batchListOpen) emptyMap()
+            else tasks.groupingBy { it.listId }.eachCount()
+        },
         onDismiss = { batchListOpen = false },
         onPick = { list ->
             repo.batchMoveToList(batchSelection.toList(), list.id)
@@ -905,7 +919,10 @@ fun QingdanTabContent(
         onCreateTag = { name -> repo.createTag(name) },
         onRenameTag = { tag, name -> repo.renameTag(tag, name) },
         onDeleteTag = { tag -> repo.deleteTag(tag) },
-        listTaskCounts = remember(tasks) { tasks.groupingBy { it.listId }.eachCount() },
+        listTaskCounts = remember(tasks, editorOpen, editingTask) {
+            if (!editorOpen && editingTask == null) emptyMap()
+            else tasks.groupingBy { it.listId }.eachCount()
+        },
         onSave = { saved, subtaskTitles ->
             repo.saveTask(saved, subtaskTitles)
             editorOpen = false

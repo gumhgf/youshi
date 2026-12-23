@@ -156,11 +156,25 @@ fun DocumentPageScaffold(
     // 每页独立的 overscroll 作用域：内容与顶栏必须读同一个实例，否则越界回弹无法驱动顶栏材质。
     val pageOverScrollState = remember { OverScrollState() }
     // 折叠动画期间采样像素逐帧变化：按高度偏移的帧差判断，只在绘制期求值，不触发重组。
-    val docMustRecord: () -> Boolean = remember(scrollBehavior) {
+    // 调用方没给 recordKey 时此前是每帧全屏录制——二级页进场动画（600ms 平移）
+    // 全程逐帧录整页，与模块层录制叠加是进洗澡等二级页掉帧的结构性原因。
+    // 改为稳定键 + 节流：折叠偏移变化必录，其余最多约 11fps 跟录（滚动时
+    // 顶栏磨砂跟随足够），静止不录。给了 recordKey 的页面口径不变。
+    val docMustRecord: () -> Boolean = remember(scrollBehavior, recordKey) {
         var lastOffset = Float.NaN
+        val origin = kotlin.time.TimeSource.Monotonic.markNow()
+        var lastRecordMs = -90L
         {
             val offset = scrollBehavior.state.heightOffset
-            (offset != lastOffset).also { lastOffset = offset }
+            val offsetChanged = (offset != lastOffset).also { lastOffset = offset }
+            if (recordKey != null) {
+                offsetChanged
+            } else {
+                val nowMs = origin.elapsedNow().inWholeMilliseconds
+                val due = offsetChanged || nowMs - lastRecordMs >= 90L
+                if (due) lastRecordMs = nowMs
+                due
+            }
         }
     }
     // 两个模糊图层各自持有一份 RenderEffect 缓存，半径不变时复用同一实例。
@@ -203,7 +217,9 @@ fun DocumentPageScaffold(
                             .fillMaxSize()
                             .layerBackdrop(
                                 liquidGlassBackdrop,
-                                recordKey = recordKey,
+                                // null 键 = 每帧录（旧口径）；无键页面改稳定键，
+                                // 重录节奏交给上方节流谓词。
+                                recordKey = recordKey ?: Unit,
                                 mustRecord = docMustRecord,
                             )
                     }

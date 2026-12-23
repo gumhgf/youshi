@@ -1588,7 +1588,7 @@ fun TasksPage(
                         }
                     }
                 }
-                itemsIndexed(searchResults, key = { _, task -> "search-${task.id}" }) { _, task ->
+                itemsIndexed(searchResults, key = { _, task -> "search-${task.id}" }, contentType = { _, _ -> "task" }) { _, task ->
                     SwipeTaskRow(
                         // 停留中（2 秒内待落库）：界面上当作已完成显示（勾圈 + 删除线），
                         // 但库里仍是未完成；两秒后落库它才真正移区。
@@ -1756,7 +1756,7 @@ fun TasksPage(
                     } else {
                         section.rows
                     }
-                itemsIndexed(displayRows, key = { _, row -> row.task.id }) { index, row ->
+                itemsIndexed(displayRows, key = { _, row -> row.task.id }, contentType = { _, _ -> "task" }) { index, row ->
                     val task = row.task
                     val isDragging = reorderSession.draggingId == task.id
                     val siblingActive = reorderSession.active &&

@@ -61,7 +61,10 @@ fun ShowerModuleScreen(
     val scheme = NexioTheme.colorScheme
     // 应用级常驻：退出再进不重建，首帧直接渲染内存缓存（见 ShowerControllerHolder）。
     val ctrl = remember { ShowerControllerHolder.get(context) }
-    val backdrop = rememberLayerBackdrop()
+    // 纯采样层降采样 0.5：离屏录制面积四分之一，底栏磨砂观感几乎无损。
+    // 自定义 onDraw 使上屏内容仍全分辨率直绘（默认口径会把半分辨率录制层
+    // 放大上屏，文字发糊）。
+    val backdrop = rememberLayerBackdrop(recordScale = 0.5f) { drawContent() }
 
     var confirmOpen by remember { mutableStateOf(false) }
     var showDevices by remember { mutableStateOf(false) }
@@ -104,7 +107,10 @@ fun ShowerModuleScreen(
     }
 
     LaunchedEffect(Unit) {
-        // 首帧只渲染缓存（enter 不联网）；网络刷新延后到入场动画后。
+        // 首帧只渲染常驻控制器缓存：enter 的同步落盘读取（auth/设备/余额）
+        // 也延后两帧，别堵进场动画首帧；网络刷新延后到入场动画后。
+        androidx.compose.runtime.withFrameNanos { }
+        androidx.compose.runtime.withFrameNanos { }
         ctrl.enter(refreshState = false)
         kotlinx.coroutines.delay(380)
         ctrl.enter()

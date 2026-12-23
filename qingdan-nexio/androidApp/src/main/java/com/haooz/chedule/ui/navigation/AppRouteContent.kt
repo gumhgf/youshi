@@ -136,7 +136,8 @@ fun AppRouteContent(
         AppRoute.AcPower -> AcPowerScreen(onBack = { router.popBack() })
         AppRoute.Express -> {
             // 快递是二级界面：自带底栏三页签，模块内返回直接退出（不逐页签回退）。
-            val expressBackdrop = rememberLayerBackdrop()
+            // 纯采样降采样 0.5 + 上屏全分辨率直绘（同洗澡模块口径）。
+            val expressBackdrop = rememberLayerBackdrop(recordScale = 0.5f) { drawContent() }
             ExpressScreen(backdrop = expressBackdrop, onExit = { router.popBack() })
         }
         AppRoute.QingdanHomeCards -> QingdanHomeCardsRoute(router)

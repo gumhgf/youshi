@@ -257,16 +257,36 @@ internal fun CourseScheduleAppMainContent(
             todayPageState,
             mainTabPosition,
         ) {
+            // 主页签动画期冻结、落页 80ms 窗口补录（与 liquidGlassMustRecord
+            // 同口径）：动画逐帧重录底栏层与各页内容层叠加是切页掉帧主因。
+            var lastMainTabPage = -1
+            var mainTabSettleUntilMs = 0L
+            var lastListScrollRecordMs = -90L
             {
+                val mainTabSettled = !mainTabPosition.isAnimating &&
+                    kotlin.math.abs(mainTabPosition.offsetFraction) < 0.001f
+                if (mainTabSettled && mainTabPosition.currentPage != lastMainTabPage) {
+                    lastMainTabPage = mainTabPosition.currentPage
+                    mainTabSettleUntilMs = monotonicNow() + 80L
+                }
+                val listScrollRecord = if (
+                    QingdanMenuBridge.listScrollInProgress &&
+                    monotonicNow() - lastListScrollRecordMs >= 90L
+                ) {
+                    lastListScrollRecordMs = monotonicNow()
+                    true
+                } else {
+                    false
+                }
                 chromeBarNavSampling.moved() ||
                         scheduleScrollState.isScrollInProgress ||
                         todayListScrollInProgress.value ||
                         // 清单页滚动同款要重录（0.5.0）：否则清单页内容层
                         // 录制冻结在滚动前一帧，底栏玻璃采到错位内容。
-                        QingdanMenuBridge.listScrollInProgress ||
+                        listScrollRecord ||
                         weekPageState.isAnimating ||
                         todayPageState.isAnimating ||
-                        mainTabPosition.isAnimating
+                        monotonicNow() < mainTabSettleUntilMs
             }
         }
 
