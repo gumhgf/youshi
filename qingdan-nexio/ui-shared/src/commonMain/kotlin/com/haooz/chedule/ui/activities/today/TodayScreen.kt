@@ -439,9 +439,9 @@ fun TodayScreen(
         {
             currentListState.value?.firstVisibleItemIndex
             currentListState.value?.firstVisibleItemScrollOffset
-            // 标题折叠不走 LazyListState：heightOffset / contentOffset 才是这一段的位移来源
+            // 标题折叠不走 LazyListState：heightOffset / 边缘位移才是这一段的来源
             settingsScrollBehavior?.state?.heightOffset
-            settingsScrollBehavior?.state?.contentOffset
+            settingsScrollBehavior?.edge?.scrolledPx
             settingsScrollBehavior?.currentHeightPx
             pageState.offsetFraction
             overScrollState.offset

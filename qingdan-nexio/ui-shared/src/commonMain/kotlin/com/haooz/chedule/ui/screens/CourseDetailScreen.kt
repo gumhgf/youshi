@@ -83,7 +83,7 @@ import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
 import com.haooz.nexioui.topbarmaterial.TopBarMaterialThreshold
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.nexioui.theme.NexioTheme
-import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.scrollhaptic.scrollEndHaptic
 
 
@@ -266,7 +266,7 @@ fun CourseDetailScreen(
                                 )
                         ) {
                             val listState = rememberLazyListState()
-                            // 程序化滚动不走 nestedScroll：监听 listState 同步 contentOffset 与标题栏
+                            // 程序化滚动不走 nestedScroll：监听 listState 同步标题栏（材质判据走 scrollEdge 上报）
                             var isProgrammaticScroll by remember { mutableStateOf(false) }
                             var lastCollapsed by remember { mutableStateOf(false) }
                             val scrollThresholdPx = with(density) { TopBarMaterialThreshold.toPx() }
@@ -274,13 +274,8 @@ fun CourseDetailScreen(
                                 snapshotFlow {
                                     listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
                                 }.collect { (index, offset) ->
-                                    val state = scrollBehavior.state
+                                    // 材质判据由列表 scrollEdge 上报，这里只补标题栏收放。
                                     val shouldCollapse = index > 0 || offset > scrollThresholdPx
-                                    if (shouldCollapse && state.contentOffset >= -scrollThresholdPx) {
-                                        state.contentOffset = -scrollThresholdPx - 1f
-                                    } else if (!shouldCollapse && state.contentOffset < 0f) {
-                                        state.contentOffset = 0f
-                                    }
                                     // 仅程序化滚动时收起/展开标题栏，手动 fling 由 nestedScroll 处理
                                     if (isProgrammaticScroll && shouldCollapse != lastCollapsed) {
                                         lastCollapsed = shouldCollapse
@@ -328,11 +323,8 @@ fun CourseDetailScreen(
                                             barState.heightOffsetLimit < -1f &&
                                             barState.heightOffset > barState.heightOffsetLimit
                                         if (wasExpanded) {
-                                            scrollBehavior.collapseImmediately()
+                                            barState.heightOffset = barState.heightOffsetLimit
                                             lastCollapsed = true
-                                            if (barState.contentOffset >= -scrollThresholdPx) {
-                                                barState.contentOffset = -scrollThresholdPx - 1f
-                                            }
                                             // 等 currentHeightPx / contentPadding 按收起后高度重算完
                                             withFrameNanos { }
                                             withFrameNanos { }
@@ -350,7 +342,7 @@ fun CourseDetailScreen(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                                        .overScrollVertical()
+                                        .scrollEdge(listState, scrollBehavior)
                                         .scrollEndHaptic(
                                             hapticFeedbackType = HapticFeedbackType.TextHandleMove
                                         )
