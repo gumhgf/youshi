@@ -314,7 +314,10 @@ class MainActivity : ComponentActivity() {
                         WeatherBootstrap()
 
                         // ── 主界面常驻底座 ──
-                        MainLayerTransition(mainTransition) {
+                        MainLayerTransition(
+                            mainTransition,
+                            parallaxDirection = if (router.mainEntryFromLeft) 1f else -1f,
+                        ) {
                             AndroidCourseScheduleApp(privacyConsented = privacyAgreed)
                         }
 

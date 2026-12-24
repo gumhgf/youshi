@@ -29,8 +29,10 @@ data class CampusModule(
     val route: AppRoute? = null,
     val badge: String? = null,
     val inToolPanel: Boolean = true,
+    /** 无路由但有动作（如新建任务走桥接请求）：同样算可用，别灰着点不了。 */
+    val hasAction: Boolean = false,
 ) {
-    val available: Boolean get() = route != null
+    val available: Boolean get() = route != null || hasAction
 }
 
 object CampusRegistry {
@@ -55,8 +57,8 @@ object CampusRegistry {
         CampusModule("laundry", "洗衣", "洗衣机状态", com.haooz.nexioui.icon.MinimalIcons.More, SECTION_LIFE, null, badge = "即将推出"),
 
         // ── 工具面板专用（不在瓷砖网格里）──
-        CampusModule("new_task", "新建任务", "直接记一条待办", com.haooz.nexioui.icon.MinimalIcons.Add, -1),
-        CampusModule("add_course", "新建课程", "打开添加课程", com.haooz.nexioui.icon.MinimalIcons.Schedule, -1),
+        CampusModule("new_task", "新建任务", "直接记一条待办", com.haooz.nexioui.icon.MinimalIcons.Add, -1, hasAction = true),
+        CampusModule("add_course", "新建课程", "打开添加课程", com.haooz.nexioui.icon.MinimalIcons.Schedule, -1, hasAction = true),
     )
 
     fun byId(id: String): CampusModule? = modules.firstOrNull { it.id == id }

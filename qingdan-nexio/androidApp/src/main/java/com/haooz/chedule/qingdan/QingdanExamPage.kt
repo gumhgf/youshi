@@ -53,9 +53,13 @@ import com.haooz.nexioui.icon.MinimalIcons
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Months
 import com.haooz.nexioui.icon.extended.More
-import com.haooz.nexioui.overlaypopup.OverlayPopup
-import com.haooz.nexioui.overlaypopup.PopupAlignment
-import com.haooz.nexioui.overlaypopup.PopupColumn
+import com.haooz.nexioui.dropdown.DropdownDefaults
+import com.haooz.nexioui.dropdown.DropdownEntry
+import com.haooz.nexioui.dropdown.DropdownItem
+import com.haooz.nexioui.dropdown.DropdownMaskMode
+import com.haooz.nexioui.dropdown.DropdownPanelDragSelectState
+import com.haooz.nexioui.dropdown.OverlayDropdownPopup
+import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.theme.NexioTheme
@@ -113,7 +117,7 @@ fun QingdanExamPage(onBack: () -> Unit) {
         QdExamReminderScheduler.rescheduleAllFromDb(context)
     }
 
-    DocumentPageScaffold(title = "考试", onBack = onBack) { scrollBehavior, _ ->
+    DocumentPageScaffold(title = "考试", onBack = onBack) { scrollBehavior, liquidGlassBackdrop ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -180,6 +184,7 @@ fun QingdanExamPage(onBack: () -> Unit) {
             } else {
                 upcoming.firstOrNull()?.let { hero ->
                     ExamHeroCard(
+                        backdrop = liquidGlassBackdrop,
                         exam = hero,
                         daysLeft = hero.daysLeft(today),
                         onClick = { detailExam = hero },
@@ -198,6 +203,7 @@ fun QingdanExamPage(onBack: () -> Unit) {
                     SmallTitle("接下来的考试")
                     upcoming.drop(1).forEach { exam ->
                         ExamCard(
+                            backdrop = liquidGlassBackdrop,
                             exam = exam,
                             daysLeft = exam.daysLeft(today),
                             onClick = { detailExam = exam },
@@ -218,6 +224,7 @@ fun QingdanExamPage(onBack: () -> Unit) {
                     SmallTitle("已考")
                     past.forEach { exam ->
                         ExamCard(
+                            backdrop = liquidGlassBackdrop,
                             exam = exam,
                             daysLeft = exam.daysLeft(today),
                             onClick = { detailExam = exam },
@@ -477,6 +484,7 @@ internal fun ExamActionPill(text: String, primary: Boolean, onClick: () -> Unit)
 /** 一场考试卡片：整卡点击看详情；倒计时大数字在右侧；导入课表是右侧小图标开关；编辑/删除收进三点菜单。 */
 @Composable
 private fun ExamCard(
+    backdrop: GlassBackdrop?,
     exam: QdExam,
     daysLeft: Int,
     onClick: () -> Unit,
@@ -522,7 +530,7 @@ private fun ExamCard(
                 ExamCountdownNumber(daysLeft, numberSize = 26.sp)
                 Spacer(Modifier.width(2.dp))
                 ExamImportToggle(importOn = exam.importSchedule, onToggle = onToggleImport)
-                ExamMoreButton(onEdit = onEdit, onDelete = onDelete)
+                ExamMoreButton(backdrop = backdrop, onEdit = onEdit, onDelete = onDelete)
             }
             if (exam.note.isNotBlank()) {
                 Text(
@@ -539,6 +547,7 @@ private fun ExamCard(
 /** 最近一场考试的英雄卡：课程/日期时间在左，倒计时大数字在右。 */
 @Composable
 private fun ExamHeroCard(
+    backdrop: GlassBackdrop?,
     exam: QdExam,
     daysLeft: Int,
     onClick: () -> Unit,
@@ -579,7 +588,7 @@ private fun ExamHeroCard(
             ExamCountdownNumber(daysLeft, numberSize = 44.sp)
             Spacer(Modifier.width(2.dp))
             ExamImportToggle(importOn = exam.importSchedule, onToggle = onToggleImport)
-            ExamMoreButton(onEdit = onEdit, onDelete = onDelete)
+            ExamMoreButton(backdrop = backdrop, onEdit = onEdit, onDelete = onDelete)
         }
         if (exam.note.isNotBlank()) {
             Text(
@@ -679,6 +688,7 @@ private fun ExamImportToggle(importOn: Boolean, onToggle: (Boolean) -> Unit) {
 /** 右上角三点菜单：编辑 / 删除。 */
 @Composable
 private fun ExamMoreButton(
+    backdrop: GlassBackdrop?,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -715,16 +725,32 @@ private fun ExamMoreButton(
                     .graphicsLayer { alpha = if (triggerVisible) 1f else 0f },
             )
         }
-        OverlayPopup(
+        // 复用现成的下拉菜单 UI（与设置页下拉、顶栏更多菜单同一套弹层与条目），
+        // 不再自绘半透明菜单：玻璃采样走页面 backdrop，条目走 DropdownEntry。
+        val dragSelectState = remember {
+            DropdownPanelDragSelectState(maskMode = DropdownMaskMode.Sliding)
+        }
+        OverlayDropdownPopup(
+            entry = remember(onEdit, onDelete) {
+                DropdownEntry(
+                    listOf(
+                        DropdownItem(text = "编辑", onClick = onEdit),
+                        DropdownItem(text = "删除", onClick = onDelete),
+                    ),
+                )
+            },
             show = expanded,
-            alignment = PopupAlignment.End,
-            onDismissRequest = { expanded = false },
+            onDismiss = { expanded = false },
             onDismissFinished = {
                 scope.launch {
                     repeat(3) { withFrameNanos { } }
                     triggerVisible = true
                 }
             },
+            maxHeight = null,
+            dropdownColors = DropdownDefaults.dropdownColors(),
+            renderInRootScaffold = true,
+            liquidGlassBackdrop = backdrop,
             collapseSize = triggerSize,
             collapseContent = {
                 Image(
@@ -734,35 +760,7 @@ private fun ExamMoreButton(
                     modifier = Modifier.size(20.dp),
                 )
             },
-        ) {
-            PopupColumn {
-                ExamMenuItem("编辑") {
-                    expanded = false
-                    onEdit()
-                }
-                ExamMenuItem("删除", danger = true) {
-                    expanded = false
-                    onDelete()
-                }
-            }
-        }
-    }
-}
-
-/** 三点菜单里的一行。 */
-@Composable
-private fun ExamMenuItem(label: String, danger: Boolean = false, onClick: () -> Unit) {
-    val scheme = NexioTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-    ) {
-        Text(
-            label,
-            fontSize = 13.5.sp,
-            color = if (danger) scheme.error else scheme.onSurface,
+            dragSelectState = dragSelectState,
         )
     }
 }

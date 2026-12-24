@@ -77,11 +77,13 @@ fun rememberNavTransitionState(initialValue: Float = 0f): NavTransitionState =
 fun MainLayerTransition(
     state: NavTransitionState,
     modifier: Modifier = Modifier,
+    parallaxDirection: Float = -1f,
     paused: () -> Boolean = { state.value >= 1f },
     content: @Composable () -> Unit,
 ) = com.haooz.nexioui.navstack.MainLayerTransition(
     state = state,
     modifier = modifier,
+    parallaxDirection = parallaxDirection,
     paused = paused,
     content = content,
 )

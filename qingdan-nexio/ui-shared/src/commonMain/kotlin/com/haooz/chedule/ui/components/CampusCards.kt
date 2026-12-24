@@ -89,35 +89,36 @@ fun CampusModuleCard(
             .padding(horizontal = 14.dp, vertical = 14.dp),
     ) {
         Column(Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(blockShape)
-                    .background(blockBg)
-                    .then(if (minimal) Modifier.border(1.dp, scheme.outline, blockShape) else Modifier),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp),
-                    colorFilter = ColorFilter.tint(iconTint),
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = title,
-                    color = titleColor,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f),
-                )
+            // 角标放图标行右端：挤在标题行会把「空闲教室」这类四字标题挤成两行
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(blockShape)
+                        .background(blockBg)
+                        .then(if (minimal) Modifier.border(1.dp, scheme.outline, blockShape) else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
+                        colorFilter = ColorFilter.tint(iconTint),
+                    )
+                }
                 if (badge != null) {
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.weight(1f))
                     CampusBadge(text = badge)
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = title,
+                color = titleColor,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+            )
             Spacer(Modifier.height(4.dp))
             Text(
                 text = subtitle,

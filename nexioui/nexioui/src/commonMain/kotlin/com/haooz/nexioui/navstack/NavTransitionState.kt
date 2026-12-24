@@ -70,12 +70,15 @@ fun rememberNavTransitionState(initialValue: Float = 0f): NavTransitionState =
  * [LocalMainLayerTranslation]，供按窗口坐标采壁纸的玻璃补偿采样点。
  *
  * @param parallax 下层被推走的比例，须与 [NexioNavStack] 的配置一致，否则两层的位移对不上。
+ * @param parallaxDirection 下层被推走的方向：-1 = 向左（常规右滑入），+1 = 向右
+ *   （入口在左上、页面从左滑入时，下层须反向让开，不能还往左）。
  */
 @Composable
 fun MainLayerTransition(
     state: NavTransitionState,
     modifier: Modifier = Modifier,
     parallax: Float = NAV_PARALLAX,
+    parallaxDirection: Float = -1f,
     paused: () -> Boolean = { state.value >= 1f },
     content: @Composable () -> Unit,
 ) {
@@ -107,7 +110,7 @@ fun MainLayerTransition(
                 .layout { measurable, constraints ->
                     // 原样 measure，位移只在 place 阶段施加，子节点不重测
                     val placeable = measurable.measure(constraints)
-                    val dx = (-parallax * state.value * placeable.width).roundToInt()
+                    val dx = (parallaxDirection * parallax * state.value * placeable.width).roundToInt()
                     translation.dxPx = dx.toFloat()
                     layout(placeable.width, placeable.height) {
                         placeable.place(dx, 0)

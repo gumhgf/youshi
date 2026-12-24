@@ -55,6 +55,14 @@ class AppRouter {
         private set
 
     /**
+     * 第一层子页的入场来源侧：主界面视差方向只认它。后续层再从哪边进，
+     * 主界面都已完全被盖住；退回主界面时也须按第一层的方向原路返回，
+     * 不能被中间层的入场侧带偏。
+     */
+    var mainEntryFromLeft: Boolean = false
+        private set
+
+    /**
      * 最近一次被 pop 出去的路由：已不在栈里，但退出转场还要把它画完 ——
      * [AppNavHost] 靠它在动画期间继续渲染这一层。
      */
@@ -77,6 +85,7 @@ class AppRouter {
     fun navigate(route: AppRoute, fromLeft: Boolean = false) {
         if (nativeRouteHandler?.invoke(route) == true) return
         if (stack.lastOrNull() == route) return
+        if (stack.isEmpty()) mainEntryFromLeft = fromLeft
         stack.add(route)
         lastDirection = NavDirection.Push
         lastEntryFromLeft = fromLeft

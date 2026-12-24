@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -218,8 +222,9 @@ fun CampusToolsPanel(
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
         )
         Box(
+            // 浮起来：四边留边 + 阴影 + 全圆角，不再半贴底半悬空
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .padding(horizontal = 10.dp)
+                .padding(start = 12.dp, end = 12.dp, bottom = 14.dp)
                 .graphicsLayer {
                     val v = if (motion <= 0f) 1f else progress.value.coerceIn(0f, 1f)
                     alpha = (v * 1.4f).coerceIn(0f, 1f)
@@ -230,8 +235,9 @@ fun CampusToolsPanel(
                 },
         ) {
             Card(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 24.dp,
+                modifier = Modifier.fillMaxWidth()
+                    .shadow(20.dp, RoundedCornerShape(28.dp)),
+                cornerRadius = 28.dp,
                 insideMargin = PaddingValues(0.dp),
                 colors = CardDefaults.defaultColors(scheme.surface, scheme.onSurface),
             ) {
@@ -274,7 +280,7 @@ fun CampusToolsPanel(
                     }
                     Spacer(Modifier.height(12.dp))
                     if (editing) {
-                        ToolsEditor(ids = ids, onIdsChange = { ids = it })
+                        ToolsEditor(ids = ids, onIdsChange = { ids = it }, modifier = Modifier.heightIn(max = 540.dp))
                     } else {
                         val tools = ids.mapNotNull { id -> toolCatalog.firstOrNull { it.id == id } }
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -304,33 +310,48 @@ fun CampusToolsPanel(
     }
 }
 
-/** 编辑页：顶部预览实时看效果；已添加长按拖动排序、点 × 移除；下方点选添加。 */
+/**
+ * 编辑页：紧凑预览条（顺序筹片）+ 已添加长按拖动排序、点 × 移除 + 下方点选添加。
+ * 整页可滚动且高度封顶，内容再多也不超出屏幕；拖动排序期间关滚动防抢手势。
+ * 旧版顶部整块瓷砖预览占掉大半屏、与底色同色糊成一片，已撤。
+ */
 @Composable
-private fun ToolsEditor(ids: List<String>, onIdsChange: (List<String>) -> Unit) {
+private fun ToolsEditor(ids: List<String>, onIdsChange: (List<String>) -> Unit, modifier: Modifier = Modifier) {
     val scheme = NexioTheme.colorScheme
     val added = ids.mapNotNull { id -> toolCatalog.firstOrNull { it.id == id } }
     val rest = toolCatalog.filter { !ids.contains(it.id) }
-    Column {
-        Text("预览", color = scheme.onSurfaceVariant, fontSize = 11.sp)
+    var dragIndex by remember { mutableIntStateOf(-1) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val rowHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) { 54.dp.toPx() }
+    Column(
+        modifier.verticalScroll(rememberScrollState(), enabled = dragIndex < 0),
+    ) {
+        Text("预览顺序", color = scheme.onSurfaceVariant, fontSize = 11.sp)
         Spacer(Modifier.height(6.dp))
         Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                 .background(scheme.surfaceContainerHigh).padding(10.dp),
         ) {
             if (added.isEmpty()) {
                 Text("还没有工具，点下方添加", color = scheme.onSurfaceVariant, fontSize = 12.sp)
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    added.chunked(2).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { tool ->
-                                CampusModuleCard(
-                                    icon = tool.icon, title = tool.title, subtitle = tool.subtitle,
-                                    badge = tool.badge, enabled = tool.available,
-                                    modifier = Modifier.weight(1f),
-                                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    added.chunked(3).forEachIndexed { rowIdx, row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEachIndexed { colIdx, tool ->
+                                Box(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                                        .background(scheme.surface)
+                                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        "${rowIdx * 3 + colIdx + 1} ${tool.title}",
+                                        color = scheme.onSurface, fontSize = 12.sp, maxLines = 1,
+                                    )
+                                }
                             }
-                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -339,13 +360,10 @@ private fun ToolsEditor(ids: List<String>, onIdsChange: (List<String>) -> Unit) 
         Spacer(Modifier.height(14.dp))
         Text("已添加 · 长按拖动排序（${added.size}）", color = scheme.onSurfaceVariant, fontSize = 11.sp)
         Spacer(Modifier.height(6.dp))
-        var dragIndex by remember { mutableIntStateOf(-1) }
-        var dragOffsetY by remember { mutableFloatStateOf(0f) }
-        val rowHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) { 52.dp.toPx() }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             added.forEachIndexed { i, tool ->
                 Row(
-                    Modifier.fillMaxWidth().height(52.dp)
+                    Modifier.fillMaxWidth().height(54.dp)
                         .graphicsLayer {
                             translationY = if (i == dragIndex) dragOffsetY else 0f
                             scaleX = if (i == dragIndex) 1.02f else 1f
@@ -392,13 +410,12 @@ private fun ToolsEditor(ids: List<String>, onIdsChange: (List<String>) -> Unit) 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { tool ->
                         Box(
-                            Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                            Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(12.dp))
                                 .background(scheme.surfaceContainerHigh)
-                                .clickable { onIdsChange(ids + tool.id) }
-                                .padding(vertical = 12.dp),
+                                .clickable { onIdsChange(ids + tool.id) },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("+ ${tool.title}", color = scheme.onSurface, fontSize = 13.sp)
+                            Text("+ ${tool.title}", color = scheme.onSurface, fontSize = 13.sp, maxLines = 1)
                         }
                     }
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -435,7 +452,7 @@ private fun PanelTile(
 private fun MiniArrow(text: String, enabled: Boolean, onClick: () -> Unit) {
     val scheme = NexioTheme.colorScheme
     Box(
-        Modifier.size(30.dp).clip(RoundedCornerShape(8.dp))
+        Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))
             .background(scheme.surface)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
