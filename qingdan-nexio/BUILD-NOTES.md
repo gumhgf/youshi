@@ -1,5 +1,31 @@
 # 清单（新版）BUILD-NOTES
 
+## 2026-12-24 升库 PR（pr/library-upgrade，未真机验）
+
+- vendored 库源码升到与上游 NexioSchedule 同版：softglass 0.1.4→0.1.11、
+  nexioui 0.1.2→0.1.13（上游 tag 源码树替换，不含 nexioui :gallery）。
+  本地补丁保留：softglass 的 RenderNode 重入兜底（跨品牌闪退红线）、
+  nexioui 的 barcode/dotmatrix/MinimalIcons/StylePack 与极简风格适配
+  （三方合并，BottomBar 的 action 圆钮随上游砍掉、app 未使用）、
+  BlurBottomSheet 的 expandedControl/predictiveBackEnabled/ime 抬升。
+  材质分档降级在 app 侧（AppMaterialSettings）+ 库 NexioMaterial 门面，未动。
+- 构建工具链**未升**：仍 Kotlin 2.4.10 / CMP 1.12.0 / AGP 9.2.1
+  （上游库为 2.5.0 / 1.13.0 / 9.5.3，本地 Maven 无新插件，离线编不了）。
+  库构建文件已适配：插件版本、compileSdk 37、material3 1.9.0、
+  datetime 0.6.2 的 dayOfMonth、名称解构 only-syntax 开关、关 ios/wasm。
+  工具链升级另开 PR 时把这些适配逐项还原。
+- AppNavHost 换库版 NexioNavStack（上游 51 行适配层），自研转场删除；
+  NavTransitionState 改 typealias 兼容层。
+- 撤旧库补丁：28120a7 冻结/节流/降采样（恢复 isAnimating 逐帧录、
+  静态 recordKey）、9847dd4 快捷工具串行化、0ac57ba 首帧 delay(380)
+  （控制器常驻保留）。
+- 验证：本地离线 `:androidApp:compileDebugKotlin` 成功（settings 临时
+  指 local-maven、排除 SQLDelight 生成任务，编后已恢复；local-maven
+  缺 ui-tooling 三件 aar 已从 Gradle 缓存补 1.12.0/1.12.1）。
+  **未真机验**：切页/滑动帧率、二级页进场、快捷工具同帧导航、
+  模块页底栏采样跟随（静态键+动画期录制，页内滚动时底栏磨砂是否
+  跟得上要真机看）、极简风格各页、跨品牌不闪退。
+
 ## 2026-12-14 校园视觉预览第三版
 
 ### 实机反馈后的最终方向（优先于下列早期描述）
