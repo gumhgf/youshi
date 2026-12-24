@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -119,258 +122,172 @@ private object HandleSessionState {
     var peeked = false
 }
 
+
 /**
- * 底栏上方的小把手。
- *
- * - 待机：冷启后「探头」一次（上浮 PEEK_DP 再回落），之后不再循环；
- * - 点按 → 打开面板；
- * - 拖动：跟手位移 + 按拖动速度横向拉伸（果冻），松手按阈值决定开/回弹。
+ * 底栏上方小把手：上拖过程中面板随进度跟随升起（覆盖把手），
+ * 松手按进度决定展开/收回；拖一半反向下拖可打断收回。
  */
 @Composable
-fun CampusToolsHandle(onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun CampusToolsHandle(
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    progress: () -> Float = { 0f },
+    onDragProgress: (Float) -> Unit = {},
+    onDragEnd: (Boolean) -> Unit = {},
+) {
     val scheme = NexioTheme.colorScheme
     val motion = LocalNexioMotionScale.current
-    val peek = remember { Animatable(0f) }
-    var dragY by remember { mutableStateOf(0f) }
+    var dragY by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    // 拖动限高（0.8.x 修）：向上最多 72dp，防止把手被无限拖到屏幕顶
-    val maxUpPx = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
-
-    LaunchedEffect(Unit) {
-        if (motion > 0f && !HandleSessionState.peeked) {
-            HandleSessionState.peeked = true
-            peek.animateTo(-CampusMotion.PEEK_DP.value, tween((160 * motion).toInt().coerceAtLeast(1)))
-            peek.animateTo(0f, tween((220 * motion).toInt().coerceAtLeast(1)))
-        }
-    }
-
-    val stretch = if (!dragging || motion <= 0f) 1f else
-        (1f + (-dragY / 220f)).coerceIn(1f, 1.28f)
-
+    val travelPx = with(androidx.compose.ui.platform.LocalDensity.current) { 220.dp.toPx() }
     Box(
         modifier = modifier
-            .size(width = 56.dp, height = 22.dp)
-            // 把手是「裸条」：不要背景、不要按压变色（indication = null）
+            .size(width = 72.dp, height = 24.dp)
             .graphicsLayer {
-                translationY = peek.value.dp.toPx() + if (motion <= 0f) 0f else dragY.coerceIn(-maxUpPx, 0f)
+                // 面板升起覆盖把手：把手随进度淡出
+                alpha = (1f - progress() * 1.6f).coerceIn(0f, 1f)
+                val stretch = if (dragging && motion > 0f) (1f + (-dragY / travelPx) * 0.35f).coerceIn(1f, 1.35f) else 1f
                 scaleX = stretch
-                scaleY = 1f / stretch.coerceAtLeast(0.85f)
             }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) { onOpen() }
-            .pointerInput(onOpen, motion) {
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onOpen() }
+            .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = { dragging = true; dragY = 0f },
-                    onDrag = { _, delta -> dragY = (dragY + delta.y).coerceIn(-maxUpPx, 0f) },
+                    onDrag = { change, delta ->
+                        change.consume()
+                        dragY = (dragY + delta.y).coerceIn(-travelPx, 0f)
+                        onDragProgress((-dragY / travelPx).coerceIn(0f, 1f))
+                    },
                     onDragEnd = {
-                        val shouldOpen = dragY < -18.dp.toPx()
                         dragging = false
-                        if (motion > 0f) {
-                            scope.launch {
-                                peek.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = spring(dampingRatio = 0.55f, stiffness = 600f),
-                                )
-                            }
-                        }
+                        onDragEnd(-dragY / travelPx > 0.28f)
                         dragY = 0f
-                        if (shouldOpen) onOpen()
                     },
-                    onDragCancel = {
-                        dragging = false
-                        dragY = 0f
-                        scope.launch {
-                            peek.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 600f))
-                        }
-                    },
+                    onDragCancel = { dragging = false; onDragEnd(false); dragY = 0f },
                 )
             },
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier
-                .width(40.dp)
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
+            Modifier.width(44.dp).height(5.dp).clip(RoundedCornerShape(3.dp))
                 .background(scheme.outline.copy(alpha = 0.55f)),
         )
     }
 }
 
 /**
- * 工具面板。
- *
- * @param show 是否显示。
- * @param onDismiss 关闭回调（点遮罩 / 返回 / 选中工具后）。
- * @param onTool 选中工具 id，由宿主分发。
+ * 常用工具面板：进度由宿主持有，把手上拖/面板顶条下拖都直接驱动进度，
+ * 松手吸附展开或收回。编辑页：预览区实时效果 + 长按拖动排序 + 点选增删。
  */
 @Composable
 fun CampusToolsPanel(
     show: Boolean,
     onDismiss: () -> Unit,
     onTool: (String) -> Unit,
+    progress: Animatable<Float, *> = remember { Animatable(0f) },
+    dragging: Boolean = false,
+    onDragProgress: (Float) -> Unit = {},
+    onDragEnd: (Boolean) -> Unit = {},
 ) {
     val scheme = NexioTheme.colorScheme
     val motion = LocalNexioMotionScale.current
     var editing by remember { mutableStateOf(false) }
     var ids by remember { mutableStateOf(CampusToolPrefs.items()) }
-    val progress = remember { Animatable(0f) }
-    // 选中工具同帧关面板+导航（升库后转场走 NexioNavStack，旧库时代的
-    // 串行化补丁已撤；进度延迟读保留，面板树不逐帧重组）。
-    LaunchedEffect(show) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(show, dragging) {
         CampusOverlayState.toolsPanelOpen = show
-        if (motion <= 0f) {
-            progress.snapTo(if (show) 1f else 0f)
-        } else if (show) {
-            progress.animateTo(1f, CampusMotion.panelOpen())
-        } else {
-            progress.animateTo(0f, CampusMotion.panelClose())
-        }
+        if (dragging) return@LaunchedEffect
+        if (motion <= 0f) progress.snapTo(if (show) 1f else 0f)
+        else if (show) progress.animateTo(1f, CampusMotion.panelOpen())
+        else progress.animateTo(0f, CampusMotion.panelClose())
     }
-
     NavigationBackHandlerFor(
         enabled = show,
         onBackCompleted = { if (editing) editing = false else onDismiss() },
         onBackCancelled = {},
     )
-
-    // 可见性只在跨阈值时重组；progress 的逐帧值只在 graphicsLayer lambda 里读
-    // （延迟读），不再让整棵面板树跟着动画每帧重组。
     val showState = rememberUpdatedState(show)
     val visible by remember { derivedStateOf { showState.value || progress.value > 0.001f } }
     if (!visible) return
-
+    val travelPx = with(androidx.compose.ui.platform.LocalDensity.current) { 220.dp.toPx() }
     Box(Modifier.fillMaxSize()) {
-        // 遮罩：alpha 跟随进度，点外关闭
         Box(
-            Modifier
-                .fillMaxSize()
+            Modifier.fillMaxSize()
                 .graphicsLayer { alpha = progress.value }
-                .background(Color.Black.copy(alpha = 0.35f))
-                // 遮罩不参与按压反馈：indication = null，点按静默关闭
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) { onDismiss() },
+                .background(Color.Black.copy(alpha = 0.32f))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
         )
-        // 面板：以底部把手为锚点「长出来」——纯 transform，不改布局尺寸
         Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .padding(horizontal = 10.dp)
                 .graphicsLayer {
-                    val v = if (motion <= 0f) 1f else progress.value
-                    alpha = v
+                    val v = if (motion <= 0f) 1f else progress.value.coerceIn(0f, 1f)
+                    alpha = (v * 1.4f).coerceIn(0f, 1f)
                     transformOrigin = TransformOrigin(0.5f, 1f)
-                    scaleY = 0.55f + 0.45f * v
-                    scaleX = 0.72f + 0.28f * v
-                    translationY = (1f - v) * 40.dp.toPx()
+                    // 随拖动进度从底部升起覆盖把手，而非原地缩放
+                    translationY = (1f - v) * size.height * 0.92f
+                    scaleX = 0.94f + 0.06f * v
                 },
         ) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 18.dp,
+                cornerRadius = 24.dp,
                 insideMargin = PaddingValues(0.dp),
-                colors = CardDefaults.defaultColors(scheme.surfaceContainerHigh, scheme.onSurface),
+                colors = CardDefaults.defaultColors(scheme.surface, scheme.onSurface),
             ) {
-                Column(Modifier.padding(16.dp)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    // 顶条：下拖打断收回，上拖继续展开
+                    var startProgress by remember { mutableFloatStateOf(1f) }
+                    var dragAccum by remember { mutableFloatStateOf(0f) }
+                    Box(
+                        Modifier.fillMaxWidth().height(28.dp)
+                            .pointerInput(Unit) {
+                                detectDragGestures(
+                                    onDragStart = { startProgress = progress.value; dragAccum = 0f },
+                                    onDrag = { change, delta ->
+                                        change.consume()
+                                        dragAccum += delta.y
+                                        onDragProgress((startProgress - dragAccum / travelPx).coerceIn(0f, 1f))
+                                    },
+                                    onDragEnd = { onDragEnd(progress.value > 0.35f) },
+                                    onDragCancel = { onDragEnd(progress.value > 0.35f) },
+                                )
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(Modifier.width(44.dp).height(5.dp).clip(RoundedCornerShape(3.dp))
+                            .background(scheme.outline.copy(alpha = 0.45f)))
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = if (editing) "编辑常用工具" else "常用工具",
-                            color = scheme.onSurface,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
+                            if (editing) "编辑常用工具" else "常用工具",
+                            color = scheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            text = if (editing) "完成" else "编辑",
-                            color = scheme.primary,
-                            fontSize = 13.sp,
-                            modifier = Modifier.clickable {
-                                if (editing) {
-                                    CampusToolPrefs.setItems(ids)
-                                    editing = false
-                                } else editing = true
-                            },
+                            if (editing) "完成" else "编辑",
+                            color = scheme.primary, fontSize = 13.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                                if (editing) { CampusToolPrefs.setItems(ids); editing = false } else editing = true
+                            }.padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
                     Spacer(Modifier.height(12.dp))
                     if (editing) {
-                        // 编辑页（0.7.3）：已添加项用模块卡渲染 + 上移/下移排序 + 移除；
-                        // 下方列出「全部在册模块」，点 + 添加 —— 与瓷砖全集自动一致（同一张注册表）。
-                        val added = ids.mapNotNull { id -> toolCatalog.firstOrNull { it.id == id } }
-                        Text("已添加（${added.size}）", color = scheme.onSurfaceVariant, fontSize = 11.sp)
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            added.forEachIndexed { i, tool ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    CampusModuleCard(
-                                        icon = tool.icon,
-                                        title = tool.title,
-                                        subtitle = tool.subtitle,
-                                        badge = tool.badge,
-                                        enabled = false,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    MiniArrow("↑", enabled = i > 0) {
-                                        ids = ids.toMutableList().also { it.removeAt(i); it.add(i - 1, tool.id) }
-                                    }
-                                    MiniArrow("↓", enabled = i < added.lastIndex) {
-                                        ids = ids.toMutableList().also { it.removeAt(i); it.add(i + 1, tool.id) }
-                                    }
-                                    MiniArrow("×", enabled = true) { ids = ids - tool.id }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        val rest = toolCatalog.filter { !ids.contains(it.id) }
-                        Text("全部模块（${rest.size}）", color = scheme.onSurfaceVariant, fontSize = 11.sp)
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            rest.forEach { tool ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    CampusModuleCard(
-                                        icon = tool.icon,
-                                        title = tool.title,
-                                        subtitle = tool.subtitle,
-                                        badge = tool.badge,
-                                        enabled = false,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    MiniArrow("+", enabled = true) { ids = ids + tool.id }
-                                }
-                            }
-                        }
+                        ToolsEditor(ids = ids, onIdsChange = { ids = it })
                     } else {
                         val tools = ids.mapNotNull { id -> toolCatalog.firstOrNull { it.id == id } }
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             var index = 0
                             tools.chunked(2).forEach { row ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     row.forEach { tool ->
                                         val tileIdx = index++
                                         PanelTile(tileIdx, progress, motion, Modifier.weight(1f)) {
                                             CampusModuleCard(
-                                                icon = tool.icon,
-                                                title = tool.title,
-                                                subtitle = tool.subtitle,
-                                                badge = tool.badge,
-                                                enabled = tool.available,
-                                                onClick = if (tool.available) {
-                                                    { onDismiss(); onTool(tool.id) }
-                                                } else null,
+                                                icon = tool.icon, title = tool.title, subtitle = tool.subtitle,
+                                                badge = tool.badge, enabled = tool.available,
+                                                onClick = if (tool.available) ({ onDismiss(); onTool(tool.id) }) else null,
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
                                         }
@@ -380,14 +297,118 @@ fun CampusToolsPanel(
                             }
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(14.dp))
                 }
             }
         }
     }
 }
 
-/** 瓷砖错峰入场：46ms 步长，弹簧轻微过冲；进度由面板总进度驱动（不单独计时）。 */
+/** 编辑页：顶部预览实时看效果；已添加长按拖动排序、点 × 移除；下方点选添加。 */
+@Composable
+private fun ToolsEditor(ids: List<String>, onIdsChange: (List<String>) -> Unit) {
+    val scheme = NexioTheme.colorScheme
+    val added = ids.mapNotNull { id -> toolCatalog.firstOrNull { it.id == id } }
+    val rest = toolCatalog.filter { !ids.contains(it.id) }
+    Column {
+        Text("预览", color = scheme.onSurfaceVariant, fontSize = 11.sp)
+        Spacer(Modifier.height(6.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(scheme.surfaceContainerHigh).padding(10.dp),
+        ) {
+            if (added.isEmpty()) {
+                Text("还没有工具，点下方添加", color = scheme.onSurfaceVariant, fontSize = 12.sp)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    added.chunked(2).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { tool ->
+                                CampusModuleCard(
+                                    icon = tool.icon, title = tool.title, subtitle = tool.subtitle,
+                                    badge = tool.badge, enabled = tool.available,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("已添加 · 长按拖动排序（${added.size}）", color = scheme.onSurfaceVariant, fontSize = 11.sp)
+        Spacer(Modifier.height(6.dp))
+        var dragIndex by remember { mutableIntStateOf(-1) }
+        var dragOffsetY by remember { mutableFloatStateOf(0f) }
+        val rowHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) { 52.dp.toPx() }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            added.forEachIndexed { i, tool ->
+                Row(
+                    Modifier.fillMaxWidth().height(52.dp)
+                        .graphicsLayer {
+                            translationY = if (i == dragIndex) dragOffsetY else 0f
+                            scaleX = if (i == dragIndex) 1.02f else 1f
+                            scaleY = if (i == dragIndex) 1.02f else 1f
+                            alpha = if (i == dragIndex) 0.92f else 1f
+                        }
+                        .clip(RoundedCornerShape(12.dp)).background(scheme.surfaceContainerHigh)
+                        .pointerInput(tool.id, ids) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { dragIndex = i; dragOffsetY = 0f },
+                                onDrag = { change, delta ->
+                                    change.consume()
+                                    dragOffsetY += delta.y
+                                    val target = (i + (dragOffsetY / rowHeightPx).toInt())
+                                        .coerceIn(0, added.lastIndex)
+                                    if (target != dragIndex && dragIndex >= 0) {
+                                        val next = ids.toMutableList()
+                                        val moved = next.removeAt(dragIndex)
+                                        next.add(target, moved)
+                                        dragOffsetY -= (target - dragIndex) * rowHeightPx
+                                        dragIndex = target
+                                        onIdsChange(next)
+                                    }
+                                },
+                                onDragEnd = { dragIndex = -1; dragOffsetY = 0f },
+                                onDragCancel = { dragIndex = -1; dragOffsetY = 0f },
+                            )
+                        }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("≡", color = scheme.onSurfaceVariant, fontSize = 16.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(tool.title, color = scheme.onSurface, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    MiniArrow("×", enabled = true) { onIdsChange(ids - tool.id) }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("点选添加（${rest.size}）", color = scheme.onSurfaceVariant, fontSize = 11.sp)
+        Spacer(Modifier.height(6.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            rest.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { tool ->
+                        Box(
+                            Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                .background(scheme.surfaceContainerHigh)
+                                .clickable { onIdsChange(ids + tool.id) }
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("+ ${tool.title}", color = scheme.onSurface, fontSize = 13.sp)
+                        }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+/** 瓷砖错峰入场。 */
 @Composable
 private fun PanelTile(
     index: Int,
@@ -398,37 +419,27 @@ private fun PanelTile(
 ) {
     val stagger = (index * CampusMotion.TILE_STAGGER_MS / 260f)
     Box(
-        modifier
-            .graphicsLayer {
-                // 进度在 layer lambda 里读：动画逐帧只重绘，不重组瓷砖内容
-                val raw = if (motion <= 0f) 1f
-                    else ((panelProgress.value - stagger * 0.35f) / 0.65f).coerceIn(0f, 1f)
-                // 轻微过冲：1.0 附近用超调曲线压回，避免逐条起弹簧导致抖动
-                val eased = if (raw >= 1f) 1f else (raw * 1.06f).coerceAtMost(1f)
-                alpha = eased
-                translationY = (1f - eased) * 14.dp.toPx()
-                scaleX = 0.97f + 0.03f * eased
-                scaleY = 0.97f + 0.03f * eased
-            },
+        modifier.graphicsLayer {
+            val raw = if (motion <= 0f) 1f
+                else ((panelProgress.value - stagger * 0.35f) / 0.65f).coerceIn(0f, 1f)
+            val eased = if (raw >= 1f) 1f else (raw * 1.06f).coerceAtMost(1f)
+            alpha = eased
+            translationY = (1f - eased) * 14.dp.toPx()
+            scaleX = 0.97f + 0.03f * eased
+            scaleY = 0.97f + 0.03f * eased
+        },
     ) { content() }
 }
 
-/** 编辑页的小操作按钮（上移/下移/移除/添加）。 */
 @Composable
 private fun MiniArrow(text: String, enabled: Boolean, onClick: () -> Unit) {
     val scheme = NexioTheme.colorScheme
     Box(
-        Modifier
-            .size(30.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(scheme.surfaceContainerHigh)
+        Modifier.size(30.dp).clip(RoundedCornerShape(8.dp))
+            .background(scheme.surface)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text,
-            color = if (enabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = 0.4f),
-            fontSize = 14.sp,
-        )
+        Text(text, color = if (enabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = 0.4f), fontSize = 14.sp)
     }
 }

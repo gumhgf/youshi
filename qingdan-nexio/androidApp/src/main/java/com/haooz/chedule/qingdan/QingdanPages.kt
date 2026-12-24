@@ -3370,7 +3370,7 @@ fun MinePage(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.defaultColors(scheme.primary.copy(alpha = 0.14f), scheme.onSurface),
+                colors = CardDefaults.defaultColors(scheme.surface, scheme.onSurface),
             ) {
                 Row(
                     Modifier
@@ -3423,8 +3423,9 @@ fun MinePage(
                     modifier = Modifier.fillMaxWidth().then(
                         if (onOpenStats != null) Modifier.clickable(onClick = onOpenStats) else Modifier,
                     ),
-                    colors = CardDefaults.defaultColors(scheme.primary.copy(alpha = 0.14f), scheme.onSurface),
+                    colors = CardDefaults.defaultColors(scheme.surface, scheme.onSurface),
                 ) {
+                  Column {
                     Row(
                         Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -3443,6 +3444,10 @@ fun MinePage(
                         }
                         Text("${achievement.points} 分", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = scheme.primary)
                     }
+                    if (habitCard != null && onOpenHabits != null) {
+                        HabitMineCard(habitCard, onOpenHabits)
+                    }
+                  }
                 }
             }
         }
@@ -3457,13 +3462,6 @@ fun MinePage(
                     colors = CardDefaults.defaultColors(scheme.surfaceContainerHigh, scheme.onSurface),
                 ) {
                     Column {
-                        if (onOpenHabits != null) {
-                            if (habitCard != null) {
-                                HabitMineCard(habitCard, onOpenHabits)
-                            } else {
-                                MineNavRow("习惯与倒数日", "打卡 · 热力图 · 倒数纪念日", onOpenHabits)
-                            }
-                        }
                         if (onOpenTemplates != null) {
                             MineNavRow("任务模板", "从模板一键新建任务", onOpenTemplates)
                         }
@@ -3514,19 +3512,6 @@ fun MinePage(
                                 }
                             }
                         }
-                        if (onOpenDataManagement != null) {
-                            MineNavRow("数据管理", "全量备份 · 导入恢复 · 自动备份", onOpenDataManagement)
-                        }
-                        // 0.7.0：教务服务在「设置区」恢复为单一入口（其内已含会话管理与
-                        // 教务实验室）；洗澡只在校园页出现，这里不重复列。
-                        if (onOpenEdu != null) {
-                            MineNavRow(
-                                "教务服务",
-                                eduStatus ?: "临沂大学 · 成绩查询 · 会话管理",
-                                onOpenEdu,
-                                statusColor = if (eduSynced) NexioTheme.colorScheme.primary else null,
-                            )
-                        }
 
                     }
                 }
@@ -3539,31 +3524,11 @@ fun MinePage(
             ) {
                 Column {
                     Row(
-                        Modifier.fillMaxWidth().clickable(onClick = onOpenAppearance).padding(horizontal = 16.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("外观", fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                        Text("原版偏好 · 材质/主题/莫奈取色", fontSize = 12.sp, color = scheme.onSurfaceVariantSummary)
-                        Spacer(Modifier.width(6.dp))
-                        Text("›", fontSize = 16.sp, color = scheme.onSurfaceVariantSummary)
-                    }
-                    if (onOpenQingdanSettings != null) {
-                        Row(
-                            Modifier.fillMaxWidth().clickable(onClick = onOpenQingdanSettings).padding(horizontal = 16.dp, vertical = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("清单设置", fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                            Text("任务提醒 · 滑动操作 · 底栏手势", fontSize = 12.sp, color = scheme.onSurfaceVariantSummary)
-                            Spacer(Modifier.width(6.dp))
-                            Text("›", fontSize = 16.sp, color = scheme.onSurfaceVariantSummary)
-                        }
-                    }
-                    Row(
                         Modifier.fillMaxWidth().clickable(onClick = onOpenSettings).padding(horizontal = 16.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("课表与提醒设置", fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                        Text("原版设置 · 学期/节次/提醒/导入", fontSize = 12.sp, color = scheme.onSurfaceVariantSummary)
+                        Text("设置", fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                        Text("外观 · 清单 · 课表 · 数据 · 教务", fontSize = 12.sp, color = scheme.onSurfaceVariantSummary)
                         Spacer(Modifier.width(6.dp))
                         Text("›", fontSize = 16.sp, color = scheme.onSurfaceVariantSummary)
                     }

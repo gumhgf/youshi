@@ -50,6 +50,10 @@ class AppRouter {
     var lastDirection: NavDirection = NavDirection.Push
         private set
 
+    /** 最近一次入栈的来源侧：true=入口在左上（如首页头像），页面从左滑入。 */
+    var lastEntryFromLeft: Boolean = false
+        private set
+
     /**
      * 最近一次被 pop 出去的路由：已不在栈里，但退出转场还要把它画完 ——
      * [AppNavHost] 靠它在动画期间继续渲染这一层。
@@ -70,11 +74,12 @@ class AppRouter {
     /**
      * 入栈。只挡「已在栈顶」：A → B → A 合法，非栈顶同名路由照样入栈，故 [layerKeys] 的裸 id/`#2`/`#3` 去重仍需保留。
      */
-    fun navigate(route: AppRoute) {
+    fun navigate(route: AppRoute, fromLeft: Boolean = false) {
         if (nativeRouteHandler?.invoke(route) == true) return
         if (stack.lastOrNull() == route) return
         stack.add(route)
         lastDirection = NavDirection.Push
+        lastEntryFromLeft = fromLeft
     }
 
     /**

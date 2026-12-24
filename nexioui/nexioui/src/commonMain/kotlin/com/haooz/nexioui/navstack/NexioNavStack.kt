@@ -41,6 +41,9 @@ import kotlinx.coroutines.launch
 /** 最近一次导航的方向，供转场动画判方向。 */
 enum class NavStackDirection { Push, Pop }
 
+/** 入场来源侧：Right 为常规右滑入；Left 为入口在左上（如头像）时从左滑入、返回向左退。 */
+enum class NavEntrySide { Right, Left }
+
 /**
  * 页面栈叠加层：整栈常驻组合，由单一进度驱动滑入滑出与视差。
  *
@@ -73,6 +76,7 @@ fun <T> NexioNavStack(
     routes: List<T>,
     current: T?,
     direction: NavStackDirection,
+    entrySide: NavEntrySide = NavEntrySide.Right,
     lastPopped: T?,
     routeKey: (T) -> String,
     mainTransition: NavTransitionState,
@@ -135,10 +139,12 @@ fun <T> NexioNavStack(
 
     // 导航同步须在组合期完成：LaunchedEffect 晚一帧会闪。
     var lastRoute by remember { mutableStateOf(current) }
+    var activeSide by remember { mutableStateOf(entrySide) }
     // 上次同步的整栈快照：一帧内退多层时用于算出被跳过层的 key。
     var renderedRoutes by remember { mutableStateOf(routes.toList()) }
     if (lastRoute !== current) {
         lastRoute = current
+        if (direction == NavStackDirection.Push) activeSide = entrySide
         val before = renderedRoutes
         renderedRoutes = routes.toList()
         when (direction) {
@@ -237,6 +243,7 @@ fun <T> NexioNavStack(
     }
 
     NavLayerStack(
+        entrySide = activeSide,
         routes = routes,
         exiting = outgoing,
         progress = progress,
@@ -286,6 +293,7 @@ private fun enterSettle(
  */
 @Composable
 private fun <T> NavLayerStack(
+    entrySide: NavEntrySide = NavEntrySide.Right,
     routes: List<T>,
     exiting: ExitingLayer<T>?,
     progress: NavTransitionState,
@@ -320,10 +328,11 @@ private fun <T> NavLayerStack(
         for (index in layers.indices) {
             val isTop = index == topIndex
             val isDirectUnder = index == topIndex - 1
+            val sign = if (entrySide == NavEntrySide.Left) -1f else 1f
             val fraction: () -> Float = when {
-                isTop -> ({ 1f - progress.value })
-                isDirectUnder -> ({ -config.parallax * progress.value })
-                else -> ({ -config.parallax })
+                isTop -> ({ sign * (1f - progress.value) })
+                isDirectUnder -> ({ -sign * config.parallax * progress.value })
+                else -> ({ -sign * config.parallax })
             }
             // 直接下层不能按「0<p<1」判断：push 起始帧 p=0，栈顶仍在屏外，下层必须绘制。
             val paused: () -> Boolean = when {

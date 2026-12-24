@@ -417,6 +417,10 @@ internal fun CourseScheduleAppMainContent(
             }
             // 0.7.0：常用工具面板（手机形态）。平板 rail 本轮不做。
             var showCampusTools by remember { mutableStateOf(false) }
+            // 拖动跟随：进度宿主持有，把手上拖/面板下拖直接驱动，松手吸附。
+            val campusToolsProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+            var campusToolsDragging by remember { mutableStateOf(false) }
+            val campusToolsScope = androidx.compose.runtime.rememberCoroutineScope()
             // 底栏语义发布点：和顶栏一样放在 Scaffold **之外**。
             // 宿主接管时 Scaffold 的 bottomBar 槽里只有一个空 Box（ScheduleBottomBar 根本不组合），
             // 把发布写进那个分支等于一次都不发 —— 宿主拿不到状态就是整条不画。
@@ -496,6 +500,16 @@ internal fun CourseScheduleAppMainContent(
                                     if (campusToolsEnabled) {
                                         CampusToolsHandle(
                                             onOpen = { showCampusTools = true },
+                                            progress = { campusToolsProgress.value },
+                                            onDragProgress = { v ->
+                                                campusToolsDragging = true
+                                                if (v > 0.001f) showCampusTools = true
+                                                campusToolsScope.launch { campusToolsProgress.snapTo(v) }
+                                            },
+                                            onDragEnd = { open ->
+                                                campusToolsDragging = false
+                                                showCampusTools = open
+                                            },
                                             modifier = Modifier.align(Alignment.CenterHorizontally),
                                         )
                                     }
@@ -2246,6 +2260,16 @@ internal fun CourseScheduleAppMainContent(
                     if (navBarStyle != "rail" && campusToolsEnabled) {
                         CampusToolsPanel(
                             show = showCampusTools,
+                            progress = campusToolsProgress,
+                            dragging = campusToolsDragging,
+                            onDragProgress = { v ->
+                                campusToolsDragging = true
+                                campusToolsScope.launch { campusToolsProgress.snapTo(v) }
+                            },
+                            onDragEnd = { open ->
+                                campusToolsDragging = false
+                                showCampusTools = open
+                            },
                             onDismiss = { showCampusTools = false },
                             onTool = { id ->
                                 // 统一从注册表取去向（单一数据源）：之前这里只写了

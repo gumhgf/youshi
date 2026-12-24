@@ -413,7 +413,7 @@ internal fun TodayTopBar(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(CircleShape)
-                            .clickable { mineRouter.navigate(AppRoute.QingdanMine) }
+                            .clickable { mineRouter.navigate(AppRoute.QingdanMine, fromLeft = true) }
                             .semantics { contentDescription = CommonStr.mine() },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -421,7 +421,7 @@ internal fun TodayTopBar(
                     }
                 } else {
                     IconButton(
-                        onClick = { mineRouter.navigate(AppRoute.QingdanMine) },
+                        onClick = { mineRouter.navigate(AppRoute.QingdanMine, fromLeft = true) },
                         backdrop = backdrop,
                         icon = mineIcon,
                         contentDescription = CommonStr.mine(),

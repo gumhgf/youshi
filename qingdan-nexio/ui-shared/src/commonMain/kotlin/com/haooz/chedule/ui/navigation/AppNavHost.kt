@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.haooz.chedule.ui.utils.PredictiveBackSettings
 import com.haooz.chedule.ui.utils.rememberScreenCornerRadiiPx
+import com.haooz.nexioui.navstack.NavEntrySide
 import com.haooz.nexioui.navstack.NavStackDirection
 import com.haooz.nexioui.navstack.NavTransitionConfig
 import com.haooz.nexioui.navstack.NavTransitionState
@@ -35,6 +36,7 @@ fun AppNavHost(
             NavDirection.Push -> NavStackDirection.Push
             NavDirection.Pop -> NavStackDirection.Pop
         },
+        entrySide = if (router.lastEntryFromLeft) NavEntrySide.Left else NavEntrySide.Right,
         lastPopped = router.lastPopped,
         routeKey = { it.id },
         mainTransition = mainTransition,

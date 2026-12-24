@@ -166,6 +166,10 @@ fun DocumentPageScaffold(
         var lastScrolled = Float.NaN
         var lastOverScroll = Float.NaN
         var lastForkOverScroll = Float.NaN
+        // 入场窗口持续重录：静态键下首帧录到的可能是数据未就绪的旧画面
+        // （如个人页头像/昵称异步加载、蓝色卡片残影停在顶栏模糊里），
+        // 滑动才消失。入场 900ms 内每帧重录覆盖转场与异步数据落定。
+        var entryFrames = 0
         {
             val heightOffset = scrollBehavior.state.heightOffset
             val scrolled = scrollBehavior.edge.scrolledPx
@@ -180,7 +184,7 @@ fun DocumentPageScaffold(
             lastScrolled = scrolled
             lastOverScroll = overScroll
             lastForkOverScroll = forkOverScroll
-            moved
+            moved || entryFrames++ < 60
         }
     }
     // 两个模糊图层各自持有一份 RenderEffect 缓存，半径不变时复用同一实例。
