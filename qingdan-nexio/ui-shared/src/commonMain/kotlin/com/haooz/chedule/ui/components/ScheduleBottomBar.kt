@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.sp
 import com.haooz.chedule.i18n.ChromeStr
 import com.haooz.chedule.i18n.CommonStr
 import com.haooz.nexioui.bottombar.BottomBar
-import com.haooz.nexioui.bottombar.BottomBarAction
 import com.haooz.nexioui.bottombar.BottomBarItem
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.chedule.ui.components.text.material.Text

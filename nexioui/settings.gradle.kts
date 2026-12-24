@@ -11,7 +11,7 @@ plugins {
 }
 
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
         maven { url = uri("http://127.0.0.1:18082/google"); isAllowInsecureProtocol = true }
         maven { url = uri("http://127.0.0.1:18082/central"); isAllowInsecureProtocol = true }
@@ -25,8 +25,9 @@ dependencyResolutionManagement {
 
 rootProject.name = "nexioui"
 include(":nexioui")
+// fork vendored 树不含 :gallery 组件画廊（上游有，本地不需要）。
 
-// 本地存在 softglass 源码时直接编源码，改库即改即测；没有源码时回落到 JitPack 坐标。
+// 本地有 SoftGlass 源码时走复合构建，否则回落到 JitPack 坐标。
 val softglassSource = file("../softglass")
 if (softglassSource.resolve("build.gradle.kts").exists()) {
     includeBuild(softglassSource) {

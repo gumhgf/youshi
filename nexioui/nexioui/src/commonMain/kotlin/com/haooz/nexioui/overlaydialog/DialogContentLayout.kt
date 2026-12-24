@@ -1,6 +1,7 @@
 package com.haooz.nexioui.overlaydialog
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -31,6 +32,7 @@ import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -55,21 +58,24 @@ import androidx.compose.material3.MaterialTheme
 import com.haooz.nexioui.theme.LocalNexioMinimalCorner
 import com.haooz.nexioui.theme.LocalNexioMinimalStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.NavigationEventTransitionState
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.NavigationEventState
-import androidx.navigationevent.compose.rememberNavigationEventState
+import com.haooz.nexioui.motion.resumeTweenBack
+import com.haooz.nexioui.motion.resumeTween
 import com.haooz.nexioui.material.NexioGlassStyle
 import com.haooz.nexioui.material.NexioMaterial
+import com.haooz.nexioui.navigationback.NavigationBackState
+import com.haooz.nexioui.navigationback.rememberNavigationBack
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.LocalNexioTextFieldInDialog
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberCombinedBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.backdrop.GlassEffectScope
 import com.haooz.softglass.backdrop.drawBackdrop
 import com.haooz.softglass.backdrop.effects.blur
@@ -81,7 +87,18 @@ import com.haooz.softglass.glass.applySoftGlass
 import com.haooz.softglass.platform.isRenderEffectSupported
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+
+/** 进场弹簧：大屏更弹一点；遮罩统一减速曲线。取消回位复用同一组曲线。 */
+private val DialogEnterLargeSpec =
+    spring<Float>(dampingRatio = 0.9f, stiffness = 380f, visibilityThreshold = 0.0001f)
+private val DialogEnterCompactSpec =
+    spring<Float>(dampingRatio = 0.88f, stiffness = 450f, visibilityThreshold = 0.0001f)
+private val DialogDimEasing = DecelerateEasing(1.5f)
 
 /** 对话框面板的柔光 shader 缓存键。 */
 private const val DIALOG_GLASS_KEY = "NexioSoftGlassLiveDialog"
@@ -98,19 +115,10 @@ private class DecelerateEasing(private val factor: Float = 1f) : Easing {
 
 /** 返回手势状态；宿主未提供返回分发器时为 null，此时只保留点击外部关闭。 */
 private class DialogBackState(
-    private val state: NavigationEventState<out NavigationEventInfo>?,
+    private val state: NavigationBackState?,
 ) {
-    /** 手势进度 0f→1f；非手势期间为 null。 */
-    fun backProgress(): Float? {
-        val transition = state?.transitionState ?: return null
-        return if (transition is NavigationEventTransitionState.InProgress &&
-            transition.direction == NavigationEventTransitionState.TRANSITIONING_BACK
-        ) {
-            transition.latestEvent.progress
-        } else {
-            null
-        }
-    }
+    /** 手势进度 0f→1f（手指水平位移 / 屏宽）；非手势期间为 null。 */
+    fun backProgress(): Float? = state?.backProgressSmoothed()
 
     @Composable
     fun handler(
@@ -118,25 +126,22 @@ private class DialogBackState(
         onBackCompleted: () -> Unit,
         onBackCancelled: () -> Unit,
     ) {
-        val current = state ?: return
-        NavigationBackHandler(
-            state = current,
-            isBackEnabled = enabled,
-            onBackCancelled = onBackCancelled,
+        state?.handler(
+            enabled = enabled,
             onBackCompleted = onBackCompleted,
+            onBackCancelled = onBackCancelled,
         )
     }
 }
 
 @Composable
 private fun rememberDialogBackState(): DialogBackState {
-    val owner = LocalNavigationEventDispatcherOwner.current
-    return if (owner != null) {
-        val navState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
-        remember(navState) { DialogBackState(navState) }
-    } else {
-        remember { DialogBackState(null) }
+    // 弹窗跑在没有返回分发器的窗口（独立窗口 / 预览）时只保留点击外部关闭。
+    if (LocalNavigationEventDispatcherOwner.current == null) {
+        return remember { DialogBackState(null) }
     }
+    val state = rememberNavigationBack()
+    return remember(state) { DialogBackState(state) }
 }
 
 /**
@@ -180,15 +185,16 @@ internal fun DialogContentLayout(
         if (show) {
             internalVisible.value = true
             if (enableWindowDim) {
-                launch { dimProgress.animateTo(1f, tween(300, easing = DecelerateEasing(1.5f))) }
+                launch {
+                    dimProgress.animateTo(
+                        1f,
+                        resumeTween(dimProgress.value, 300, DialogDimEasing),
+                    )
+                }
             }
             animationProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = if (largeAtStart) {
-                    spring(dampingRatio = 0.9f, stiffness = 380f, visibilityThreshold = 0.0001f)
-                } else {
-                    spring(dampingRatio = 0.88f, stiffness = 450f, visibilityThreshold = 0.0001f)
-                },
+                animationSpec = if (largeAtStart) DialogEnterLargeSpec else DialogEnterCompactSpec,
             )
         } else {
             if (!internalVisible.value) return@LaunchedEffect
@@ -196,11 +202,16 @@ internal fun DialogContentLayout(
                 keyboardController?.hide()
             }
             if (enableWindowDim) {
-                launch { dimProgress.animateTo(0f, tween(250, easing = DecelerateEasing(1.5f))) }
+                launch {
+                    dimProgress.animateTo(
+                        0f,
+                        resumeTweenBack(dimProgress.value, 250, DialogDimEasing),
+                    )
+                }
             }
             animationProgress.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(durationMillis = 260, easing = DecelerateEasing(1.5f)),
+                animationSpec = resumeTweenBack(animationProgress.value, 260, DialogDimEasing),
             )
             dimProgress.snapTo(0f)
             internalVisible.value = false
@@ -222,12 +233,20 @@ internal fun DialogContentLayout(
         { currentOnDismissRequest?.invoke() }
     }
 
-    val resetGesture: suspend () -> Unit = remember {
+    // 取消：面板按进场那一条弹簧长回展开态，遮罩按它自己的进场曲线补齐剩余段。
+    val resetGesture: suspend () -> Unit = remember(isLargeScreen) {
         {
-            backProgress.animateTo(0f, animationSpec = tween(durationMillis = 150))
-            animate(dimAlpha.floatValue, 1f, animationSpec = tween(durationMillis = 150)) { value, _ ->
-                dimAlpha.floatValue = value
+            coroutineScope.launch {
+                backProgress.animateTo(
+                    0f,
+                    if (isLargeScreen) DialogEnterLargeSpec else DialogEnterCompactSpec,
+                )
             }
+            animate(
+                dimAlpha.floatValue,
+                1f,
+                animationSpec = resumeTween(dimAlpha.floatValue, 300, DialogDimEasing),
+            ) { value, _ -> dimAlpha.floatValue = value }
         }
     }
 
@@ -235,70 +254,76 @@ internal fun DialogContentLayout(
         visible = internalVisible.value,
         renderInRootScaffold = renderInRootScaffold,
     ) {
-        backState.handler(
-            enabled = show,
-            onBackCancelled = {
-                coroutineScope.launch { resetGesture() }
-            },
-            onBackCompleted = { requestDismiss() },
-        )
+        // 对话框自己的弹层列表：窗内下拉挂这里，画在面板之上
+        val innerPopupStates = remember { mutableStateListOf<NexioDialogEntry>() }
+        CompositionLocalProvider(LocalNexioDialogInnerStates provides innerPopupStates) {
+            backState.handler(
+                enabled = show,
+                onBackCancelled = {
+                    // 松手当帧就挂上动画，少等一帧派发
+                    coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) { resetGesture() }
+                },
+                onBackCompleted = { requestDismiss() },
+            )
 
-        LaunchedEffect(Unit) {
-            // 不响应跟手时连进度都不订阅，避免弹窗被拖动；返回键仍由上面的 handler 消费。
-            if (!enablePredictiveBackGesture) return@LaunchedEffect
-            snapshotFlow { backState.backProgress() }
-                .collect { progress ->
-                    if (progress != null) {
-                        backProgress.snapTo(progress)
-                        dimAlpha.floatValue = 1f - progress
+            LaunchedEffect(Unit) {
+                // 不响应跟手时连进度都不订阅，避免弹窗被拖动；返回键仍由上面的 handler 消费。
+                if (!enablePredictiveBackGesture) return@LaunchedEffect
+                snapshotFlow { backState.backProgress() }
+                    .collect { progress ->
+                        if (progress != null) {
+                            backProgress.snapTo(progress)
+                            dimAlpha.floatValue = 1f - progress
+                        }
                     }
-                }
-        }
+            }
 
-        if (enableWindowDim) {
-            val baseColor = DialogDefaults.windowDimmingColor()
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawBehind {
-                        drawRect(
-                            baseColor.copy(
-                                alpha = baseColor.alpha * dimAlpha.floatValue * dimProgress.value * 0.6f,
-                            ),
-                        )
-                    },
+            if (enableWindowDim) {
+                val baseColor = DialogDefaults.windowDimmingColor()
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawBehind {
+                            drawRect(
+                                baseColor.copy(
+                                    alpha = baseColor.alpha * dimAlpha.floatValue * dimProgress.value * 0.6f,
+                                ),
+                            )
+                        },
+                )
+            }
+
+            val contentModifier = modifier.graphicsLayer {
+                val progress = animationProgress.value
+                if (isLargeScreen) {
+                    val scale = 0.8f + 0.2f * progress
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = progress
+                } else {
+                    translationY = (1f - progress) * windowInfo.containerSize.height.toFloat()
+                    alpha = 1f
+                }
+            }
+
+            DialogContent(
+                title = title,
+                titleColor = titleColor,
+                summary = summary,
+                summaryColor = summaryColor,
+                backgroundColor = backgroundColor,
+                outsideMargin = outsideMargin,
+                insideMargin = insideMargin,
+                defaultWindowInsetsPadding = defaultWindowInsetsPadding,
+                backProgress = backProgress,
+                dialogHeightPx = dialogHeightPx,
+                onDismissRequest = requestDismiss,
+                modifier = contentModifier,
+                liquidGlassBackdrop = liquidGlassBackdrop,
+                content = content,
             )
         }
-
-        val contentModifier = modifier.graphicsLayer {
-            val progress = animationProgress.value
-            if (isLargeScreen) {
-                val scale = 0.8f + 0.2f * progress
-                scaleX = scale
-                scaleY = scale
-                alpha = progress
-            } else {
-                translationY = (1f - progress) * windowInfo.containerSize.height.toFloat()
-                alpha = 1f
-            }
-        }
-
-        DialogContent(
-            title = title,
-            titleColor = titleColor,
-            summary = summary,
-            summaryColor = summaryColor,
-            backgroundColor = backgroundColor,
-            outsideMargin = outsideMargin,
-            insideMargin = insideMargin,
-            defaultWindowInsetsPadding = defaultWindowInsetsPadding,
-            backProgress = backProgress,
-            dialogHeightPx = dialogHeightPx,
-            onDismissRequest = requestDismiss,
-            modifier = contentModifier,
-            liquidGlassBackdrop = liquidGlassBackdrop,
-            content = content,
-        )
+        NexioDialogInnerHost(innerPopupStates)
     }
 }
 
@@ -388,13 +413,28 @@ internal fun DialogContent(
             }
         }
     }
+    // 面板内容的采样层：窗内下拉（OptionDropdownMenu）的玻璃采样它，才真正吃到「弹窗内容」。
+    // 无玻璃时把面板底色也画进层里，避免采到一片透明。
+    val dialogContentBackdrop = rememberLayerBackdrop(
+        recordScale = 0.5f,
+        onDraw = {
+            if (!glassActive) drawRect(backgroundColor)
+            drawContent()
+        },
+    )
     val dialogShapeBlock: () -> Shape = remember(dialogCornerRadius) {
         { ContinuousRoundedRectangle(dialogCornerRadius) }
     }
+    // 高度动画状态机：内容自然高度由布局阶段汇报，显示高度向它收敛（参考底部弹窗的 detent 高度）
+    val heightAnimator = remember { DialogHeightAnimator() }
+    LaunchedEffect(heightAnimator) { heightAnimator.observeNaturalHeight() }
 
     val contentModifier = modifier
         .widthIn(max = DialogDefaults.MaxWidth)
         .heightIn(max = if (isLargeScreen) windowHeight * (2f / 3f) else Dp.Unspecified)
+        // 内容换档（如换一个参数选择器）会改面板高度：与底部弹窗同一套 —— 量出自然高度，
+        // 按弹簧收敛，收敛期间按「动画高度」重测内容，圆角与玻璃才跟着一起长/缩
+        .dialogAnimatedHeight(heightAnimator)
         .onGloballyPositioned { coordinates ->
             dialogHeightPx.intValue = coordinates.size.height
         }
@@ -452,6 +492,7 @@ internal fun DialogContent(
             },
         )
         .padding(horizontal = insideMargin.width, vertical = insideMargin.height)
+        .layerBackdrop(dialogContentBackdrop, recordKey = Unit)
 
     Box(
         modifier = Modifier
@@ -500,9 +541,86 @@ internal fun DialogContent(
                 )
             }
             // 对话框内的输入框底色改用半透明叠加色（见 LocalNexioTextFieldInDialog）。
-            CompositionLocalProvider(LocalNexioTextFieldInDialog provides true) {
+            CompositionLocalProvider(
+                LocalNexioTextFieldInDialog provides true,
+                // 窗内玻璃采样：背后那一层（页面 / 底部弹窗）与面板内容层叠加，两者都吃到
+                LocalNexioDialogContentBackdrop provides
+                    if (liquidGlassBackdrop != null) {
+                        rememberCombinedBackdrop(liquidGlassBackdrop, dialogContentBackdrop)
+                    } else {
+                        dialogContentBackdrop
+                    },
+            ) {
                 content()
             }
         }
+    }
+}
+
+/**
+ * 面板高度变化的状态机：内容自然高度 → 显示高度弹簧收敛。
+ *
+ * 与底部弹窗的 `blurBottomSheetDetentHeight` 同一思路：布局阶段量出自然高度并汇报，
+ * 显示高度用 [Animatable] 追它；收敛期间内容按「当前显示高度」重测，
+ * 面板尺寸、圆角、玻璃底色因此始终同步，不会出现圆角被旧尺寸裁掉。
+ */
+private class DialogHeightAnimator {
+    val naturalHeightPx = mutableIntStateOf(0)
+    private val displayHeight = Animatable(0f)
+
+    val displayHeightPx: Float get() = displayHeight.value
+
+    fun reportNaturalHeight(heightPx: Int) {
+        if (heightPx > 0 && naturalHeightPx.intValue != heightPx) {
+            naturalHeightPx.intValue = heightPx
+        }
+    }
+
+    suspend fun observeNaturalHeight() {
+        snapshotFlow { naturalHeightPx.intValue }
+            .distinctUntilChanged()
+            .collectLatest { target ->
+                if (target <= 0) return@collectLatest
+                val current = displayHeight.value
+                if (current <= 0.5f) {
+                    // 首次（打开或首帧）直接就位，不从 0 长起
+                    displayHeight.snapTo(target.toFloat())
+                } else if (current.roundToInt() != target) {
+                    displayHeight.animateTo(
+                        targetValue = target.toFloat(),
+                        animationSpec = spring(
+                            dampingRatio = 0.9f,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                    )
+                }
+            }
+    }
+
+    suspend fun reset() {
+        displayHeight.stop()
+        displayHeight.snapTo(0f)
+        naturalHeightPx.intValue = 0
+    }
+}
+
+/** 按动画高度重测内容：内容自己先量自然高度，再由本修饰符给出当前显示高度。 */
+private fun Modifier.dialogAnimatedHeight(state: DialogHeightAnimator): Modifier = layout { measurable, constraints ->
+    val maxHeight = constraints.maxHeight
+    val naturalPlaceable = measurable.measure(constraints.copy(minHeight = 0))
+    val natural = naturalPlaceable.height
+    state.reportNaturalHeight(natural)
+
+    val raw = state.displayHeightPx
+    // 还没收敛出显示高度时用自然高度，避免第一帧把内容压扁
+    val target = (if (raw <= 0.5f) natural.toFloat() else raw)
+        .roundToInt()
+        .coerceIn(0, if (maxHeight == Constraints.Infinity) natural else maxHeight)
+
+    if (target == natural) {
+        layout(naturalPlaceable.width, natural) { naturalPlaceable.place(0, 0) }
+    } else {
+        val placeable = measurable.measure(constraints.copy(minHeight = target, maxHeight = target))
+        layout(placeable.width, target) { placeable.place(0, 0) }
     }
 }

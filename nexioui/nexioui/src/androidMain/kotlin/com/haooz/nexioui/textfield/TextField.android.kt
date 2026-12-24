@@ -160,7 +160,6 @@ actual fun TextField(
     val textColor = textStyle.color.takeIf { it != Color.Unspecified }
         ?: NexioTheme.colorScheme.onSurface
     val hintColor = NexioTheme.colorScheme.onSurfaceVariantActions
-    val weight = textStyle.fontWeight?.weight ?: FontWeight.Medium.weight
 
     Box(
         modifier = modifier
@@ -217,7 +216,8 @@ actual fun TextField(
                                 setTextColor(textColor.toArgb())
                                 setHintTextColor(hintColor.toArgb())
                                 textSize = textStyle.fontSize.value
-                                applyWeightedTypeface(typeface, weight)
+                                // 调用方没指定字重就不覆盖，跟随系统（详见 applyWeightedTypeface）
+                                applyWeightedTypeface(typeface, textStyle.fontWeight?.weight)
 
                                 // 多行必须带 MULTI_LINE 标志，否则输入法只给「完成」不换行；
                                 // 单行才用「完成」收起键盘。
@@ -253,6 +253,10 @@ actual fun TextField(
 
                                 addTextChangedListener(textWatcher)
 
+                                // 列表滚出滚回 / 页面切走再回来时，原生 View 会被摘下再挂回，
+                                // 挂回后要自己重排重绘，否则只剩一个空壳，点一下才现形。
+                                forceRelayoutOnAttach()
+
                                 editTextHolder.value = this
                             }
                         },
@@ -270,6 +274,13 @@ actual fun TextField(
                             editText.setTextColor(textColor.toArgb())
                             editText.setHintTextColor(hintColor.toArgb())
                             editText.highlightColor = themeColor.copy(alpha = 0.2f).toArgb()
+                            if (editText.textSize != textStyle.fontSize.value) {
+                                editText.textSize = textStyle.fontSize.value
+                            }
+                            val newHint = if (useLabelAsPlaceholder) label else ""
+                            if (editText.hint?.toString() != newHint) {
+                                editText.hint = newHint
+                            }
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -372,7 +383,6 @@ actual fun TextField(
     val textColor = textStyle.color.takeIf { it != Color.Unspecified }
         ?: NexioTheme.colorScheme.onSurface
     val hintColor = NexioTheme.colorScheme.onSurfaceVariantActions
-    val weight = textStyle.fontWeight?.weight ?: FontWeight.Medium.weight
 
     Box(
         modifier = modifier
@@ -429,7 +439,8 @@ actual fun TextField(
                                 setTextColor(textColor.toArgb())
                                 setHintTextColor(hintColor.toArgb())
                                 textSize = textStyle.fontSize.value
-                                applyWeightedTypeface(typeface, weight)
+                                // 调用方没指定字重就不覆盖，跟随系统（详见 applyWeightedTypeface）
+                                applyWeightedTypeface(typeface, textStyle.fontWeight?.weight)
 
                                 inputType = if (singleLine) {
                                     InputType.TYPE_CLASS_TEXT
@@ -465,6 +476,9 @@ actual fun TextField(
                                     }
                                 })
 
+                                // 同上：挂回窗口后自己重排重绘，避免空壳
+                                forceRelayoutOnAttach()
+
                                 editTextHolder.value = this
                             }
                         },
@@ -478,6 +492,13 @@ actual fun TextField(
                             editText.setTextColor(textColor.toArgb())
                             editText.setHintTextColor(hintColor.toArgb())
                             editText.highlightColor = themeColor.copy(alpha = 0.2f).toArgb()
+                            if (editText.textSize != textStyle.fontSize.value) {
+                                editText.textSize = textStyle.fontSize.value
+                            }
+                            val newHint = if (useLabelAsPlaceholder) label else ""
+                            if (editText.hint?.toString() != newHint) {
+                                editText.hint = newHint
+                            }
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )

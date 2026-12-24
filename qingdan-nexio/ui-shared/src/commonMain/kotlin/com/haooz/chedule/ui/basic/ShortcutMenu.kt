@@ -237,11 +237,9 @@ fun ShortcutMenu(
                     fraction = 1f,
                     pressProgress = interactiveHighlight.pressProgress,
                     offset = interactiveHighlight.offset,
-                    density = this,
                     shapeAspectRatio = 1f,
                     stretchRatio = GlassDragStretchRatio,
                     translationDamping = GlassDragTranslationDamping,
-                    pressScaleDp = 2f,
                 )
                 // 拉伸交给 drawBackdrop 的 layerBlock（源库采样时自动逆缩放），这里只留进场缩放
                 scaleX = scale.value
@@ -312,11 +310,9 @@ fun ShortcutMenu(
                             fraction = 1f,
                             pressProgress = interactiveHighlight.pressProgress,
                             offset = interactiveHighlight.offset,
-                            density = this,
                             shapeAspectRatio = 1f,
                             stretchRatio = GlassDragStretchRatio,
                             translationDamping = GlassDragTranslationDamping,
-                            pressScaleDp = 2f,
                         )
                         scaleX = drag.scaleX
                         scaleY = drag.scaleY

@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -90,28 +91,20 @@ fun ModuleTabScaffold(
     var tab by remember { mutableIntStateOf(initialIndex.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))) }
     val motion = LocalNexioMotionScale.current
     val dur = if (motion <= 0f) 0 else (220 * motion).toInt().coerceAtLeast(1)
-    // 采样录制键只跟「已落定页签」走：切页动画期冻结采样（旧键不变、不重录），
-    // 动画播完 settledTab 追上才补录一帧。此前 recordKey=null 每帧全屏录制，
-    // 与页内 DocumentPageScaffold 的录制层叠加，进二级页/切页签都掉帧。
-    var settledTab by remember { mutableIntStateOf(tab) }
+    // 上游口径：recordKey 用静态键（当前页签），切页动画期逐帧重录、
+    // 静止不录。旧库时代的冻结+节流补丁已随升库撤掉。
+    var tabAnimating by remember { mutableStateOf(false) }
+    var firstTab by remember { mutableStateOf(true) }
     LaunchedEffect(tab, dur) {
-        if (settledTab == tab) return@LaunchedEffect
-        if (dur > 0) kotlinx.coroutines.delay(dur.toLong())
-        settledTab = tab
-    }
-    // 页内滚动/数据变化时底栏采样不能长期停在旧帧：mustRecord 节流到
-    // 最多约 11fps 重录（draw 发生时才求值，静止不录），观感是磨砂跟随、
-    // 开销约为逐帧录制的五分之一。单调时钟避免系统时间跳变影响节流。
-    val moduleMustRecord: () -> Boolean = remember {
-        val origin = kotlin.time.TimeSource.Monotonic.markNow()
-        var lastRecordMs = -90L
-        {
-            val nowMs = origin.elapsedNow().inWholeMilliseconds
-            val due = nowMs - lastRecordMs >= 90L
-            if (due) lastRecordMs = nowMs
-            due
+        if (firstTab) {
+            firstTab = false
+            return@LaunchedEffect
         }
+        tabAnimating = true
+        if (dur > 0) kotlinx.coroutines.delay(dur.toLong())
+        tabAnimating = false
     }
+    val moduleMustRecord: () -> Boolean = remember { { tabAnimating } }
 
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val floating = maxOf(navInset + 2.dp, 22.dp)
@@ -138,9 +131,8 @@ fun ModuleTabScaffold(
                                 slideOutHorizontally(tween(dur)) { w -> if (forward) -w / 18 else w / 18 },
                         )
                 },
-                // 内容录进模块采样层供底栏玻璃模糊。稳定键 settledTab +
-                // 节流 mustRecord（见上）；backdrop 由调用方以 recordScale=0.5
-                // 创建（纯采样降采样，离屏面积四分之一，上屏内容全分辨率）。
+                // 内容录进模块采样层供底栏玻璃模糊。静态键 tab +
+                // 动画期逐帧 mustRecord（见上）。
                 // 极简/无材质档底栏走实色面、不采样，跳过录制省一遍离屏绘制。
                 modifier = Modifier
                     .fillMaxSize()
@@ -150,7 +142,7 @@ fun ModuleTabScaffold(
                         } else {
                             Modifier.layerBackdrop(
                                 backdrop,
-                                recordKey = settledTab,
+                                recordKey = tab,
                                 mustRecord = moduleMustRecord,
                             )
                         },

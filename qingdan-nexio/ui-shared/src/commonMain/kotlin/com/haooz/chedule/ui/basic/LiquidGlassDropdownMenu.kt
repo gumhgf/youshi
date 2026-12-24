@@ -238,10 +238,8 @@ fun LiquidGlassDropdownMenu(
                 fraction = fraction.value,
                 pressProgress = interactiveHighlight.pressProgress,
                 offset = interactiveHighlight.offset,
-                density = this,
                 stretchRatio = GlassDragStretchRatio,
                 translationDamping = GlassDragTranslationDamping,
-                pressScaleDp = 2f,
             )
             scaleX = drag.scaleX
             scaleY = drag.scaleY
@@ -373,10 +371,8 @@ fun LiquidGlassDropdownMenu(
                         fraction = f,
                         pressProgress = interactiveHighlight.pressProgress,
                         offset = interactiveHighlight.offset,
-                        density = this,
                         stretchRatio = GlassDragStretchRatio,
                         translationDamping = GlassDragTranslationDamping,
-                        pressScaleDp = 2f,
                     )
                     translationX = o.x - PanelWidth.toPx() * k + bouncePx + drag.translationX
                     translationY = o.y + targetHeight.toPx() * k - bouncePx + drag.translationY

@@ -37,12 +37,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousCapsule
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.Month
+import kotlinx.datetime.number
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.isoDayNumber
 
@@ -83,11 +86,15 @@ fun DateRangeCalendar(
     yearRange: IntRange = 1970..2100,
     initialMonth: LocalDate? = null,
     strings: CalendarStrings = CalendarStrings.Default,
+    /** false 时隐藏标题行（月份名与左右翻月箭头），只要日期格。 */
+    showHeader: Boolean = true,
+    /** 日历四周内边距；嵌在别的卡片里时可以调小，避免与下方按钮叠出大缝。 */
+    contentPadding: Dp = DateRangeCalendarDefaults.ContentPadding,
 ) {
     val scheme = NexioTheme.colorScheme
     val anchor = initialMonth ?: selectedStart ?: selectedEnd
     var viewYear by remember(resetKey) { mutableIntStateOf(anchor?.year ?: 1970) }
-    var viewMonth by remember(resetKey) { mutableIntStateOf(anchor?.monthNumber ?: 1) }
+    var viewMonth by remember(resetKey) { mutableIntStateOf(anchor?.month?.number ?: 1) }
     var pendingStart by remember { mutableStateOf<LocalDate?>(null) }
     LaunchedEffect(resetKey) { pendingStart = null }
 
@@ -125,6 +132,8 @@ fun DateRangeCalendar(
     }
 
     CalendarFrame(
+        showHeader = showHeader,
+        contentPadding = contentPadding,
         year = viewYear,
         month = viewMonth,
         strings = strings,
@@ -206,7 +215,7 @@ fun DualDateCalendar(
     val resolvedPrimaryColor =
         if (primaryColor == Color.Unspecified) scheme.primary else primaryColor
     var viewYear by remember(resetKey) { mutableIntStateOf(primaryDate.year) }
-    var viewMonth by remember(resetKey) { mutableIntStateOf(primaryDate.monthNumber) }
+    var viewMonth by remember(resetKey) { mutableIntStateOf(primaryDate.month.number) }
     // true = 下一次点击改主日期，false = 改次日期
     var editingPrimary by remember(resetKey) { mutableStateOf(!startWithSecondary) }
 
@@ -353,38 +362,42 @@ private fun CalendarFrame(
     strings: CalendarStrings,
     onShiftMonth: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    showHeader: Boolean = true,
+    contentPadding: Dp = DateRangeCalendarDefaults.ContentPadding,
     footer: @Composable () -> Unit = {},
     monthContent: @Composable (year: Int, month: Int) -> Unit,
 ) {
     Column(
-        modifier = modifier.padding(DateRangeCalendarDefaults.ContentPadding),
+        modifier = modifier.padding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(DateRangeCalendarDefaults.HeaderHeight),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MonthNavButton(
-                imageVector = DateRangeCalendarDefaults.ChevronBackward,
-                contentDescription = strings.previousMonthContentDescription,
-                onClick = { onShiftMonth(-1) },
-            )
-            NexioText(
-                text = strings.monthTitle(year, month),
-                modifier = Modifier.weight(1f),
-                style = NexioTheme.textStyles.main,
-                textAlign = TextAlign.Center,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = NexioTheme.colorScheme.onSurface,
-            )
-            MonthNavButton(
-                imageVector = DateRangeCalendarDefaults.ChevronForward,
-                contentDescription = strings.nextMonthContentDescription,
-                onClick = { onShiftMonth(1) },
-            )
+        if (showHeader) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(DateRangeCalendarDefaults.HeaderHeight),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MonthNavButton(
+                    imageVector = DateRangeCalendarDefaults.ChevronBackward,
+                    contentDescription = strings.previousMonthContentDescription,
+                    onClick = { onShiftMonth(-1) },
+                )
+                NexioText(
+                    text = strings.monthTitle(year, month),
+                    modifier = Modifier.weight(1f),
+                    style = NexioTheme.textStyles.main,
+                    textAlign = TextAlign.Center,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NexioTheme.colorScheme.onSurface,
+                )
+                MonthNavButton(
+                    imageVector = DateRangeCalendarDefaults.ChevronForward,
+                    contentDescription = strings.nextMonthContentDescription,
+                    onClick = { onShiftMonth(1) },
+                )
+            }
         }
 
         // 翻月整块平移：日期格（连同星期头）一起滑走/滑入，标题不跟着抖
@@ -541,11 +554,11 @@ private fun CalendarDayCell(
 
 /** 本月天数：用「下个月 1 号 - 本月 1 号」算，避免引入平台日期库。 */
 private fun LocalDate.lengthOfMonth(): Int {
-    val first = LocalDate(year, monthNumber, 1)
-    val next = if (monthNumber == 12) {
-        LocalDate(year + 1, 1, 1)
+    val first = LocalDate(year, month, 1)
+    val next = if (month.number == 12) {
+        LocalDate(year + 1, Month.JANUARY, 1)
     } else {
-        LocalDate(year, monthNumber + 1, 1)
+        LocalDate(year, month.number + 1, 1)
     }
     return first.daysUntil(next)
 }

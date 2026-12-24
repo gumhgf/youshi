@@ -234,11 +234,9 @@ fun BackToNowFloatingButton(
                             fraction = 1f,
                             pressProgress = interactiveHighlight.pressProgress,
                             offset = interactiveHighlight.offset,
-                            density = this,
                             shapeAspectRatio = 1f,
                             stretchRatio = GlassDragStretchRatio,
                             translationDamping = GlassDragTranslationDamping,
-                            pressScaleDp = 2f,
                         )
                         scaleX = drag.scaleX
                         scaleY = drag.scaleY

@@ -159,7 +159,10 @@ fun TabletSwitchSchedulePane(
         // 左栏内容层：供顶栏渐变模糊采样
         val leftBackdrop = rememberLayerBackdrop()
         // 标题栏按钮材质走全站统一判据（含越界污染自愈）；本栏遮罩仍常驻
-        val paneMaterial = rememberTopBarMaterialState(contentOffsetProvider = { -leftScrollPx })
+        val paneThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+            com.haooz.nexioui.topbarmaterial.TopBarMaterialThreshold.toPx()
+        }
+        val paneMaterial = rememberTopBarMaterialState(visibleProvider = { leftScrollPx > paneThresholdPx })
         val maskAlpha = paneMaterial.alpha
 
         CompositionLocalProvider(

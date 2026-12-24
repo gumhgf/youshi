@@ -125,8 +125,6 @@ fun ExpressParcelPage(
     }
 
     LaunchedEffect(Unit) {
-        // 首帧只渲染常驻控制器里的缓存；刷新延后到入场动画后，免首帧抢主线程。
-        kotlinx.coroutines.delay(380)
         ctrl.refreshParcels()
         if (smsEnabled && SmsReader.hasPermission(context)) scanSms()
         if (ExpressPrefs.expireEnabled()) {

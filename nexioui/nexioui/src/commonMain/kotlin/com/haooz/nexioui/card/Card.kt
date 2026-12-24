@@ -1,7 +1,6 @@
 package com.haooz.nexioui.card
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -26,6 +25,8 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.haooz.nexioui.pressfeedback.DefaultSinkScale
+import com.haooz.nexioui.pressfeedback.DefaultSinkSpec
 import com.haooz.nexioui.theme.LocalNexioMinimalCorner
 import com.haooz.nexioui.theme.LocalNexioMinimalStyle
 import com.haooz.nexioui.theme.NexioTheme
@@ -99,10 +100,10 @@ fun Card(
     val indication = if (showIndication) LocalIndication.current else null
     val clickable = onClick != null || onLongPress != null
     val pressed by interactionSource.collectIsPressedAsState()
-    val sinkTarget = if (pressFeedbackType == PressFeedbackType.Sink && (pressed || holdDownState)) 0.94f else 1f
+    val sinkTarget = if (pressFeedbackType == PressFeedbackType.Sink && (pressed || holdDownState)) DefaultSinkScale else 1f
     val sinkScale by animateFloatAsState(
         targetValue = sinkTarget,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 600f),
+        animationSpec = DefaultSinkSpec,
         label = "cardSink",
     )
     val sinkModifier = if (pressFeedbackType == PressFeedbackType.Sink) {
