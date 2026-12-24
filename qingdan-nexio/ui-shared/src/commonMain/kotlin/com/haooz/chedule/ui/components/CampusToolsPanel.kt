@@ -69,8 +69,8 @@ object CampusMotion {
         stiffness = 320f,
     )
 
-    /** 面板收起：比展开快（150ms 定长）。选中工具时导航等收起播完才走，收起不能拖。 */
-    fun <T> panelClose() = tween<T>(durationMillis = 150)
+    /** 面板收起：比展开快（180ms 定长），阻尼略大避免回弹拖尾。 */
+    fun <T> panelClose() = tween<T>(durationMillis = 180)
 
     /** 瓷砖错峰步长（毫秒）。 */
     const val TILE_STAGGER_MS = 46
@@ -218,21 +218,16 @@ fun CampusToolsPanel(
     var editing by remember { mutableStateOf(false) }
     var ids by remember { mutableStateOf(CampusToolPrefs.items()) }
     val progress = remember { Animatable(0f) }
-    // 选中工具后先把面板收完再导航：此前 onDismiss 与 onTool 同帧触发，面板收起
-    // （180ms）+ 页面入场（600ms）+ 目标页首帧组合三件事叠在一起，过渡必卡一下。
-    // 串行后任一时刻只有一段动画在跑，目标页首帧也不再和面板动画抢主线程。
-    var pendingTool by remember { mutableStateOf<String?>(null) }
+    // 选中工具同帧关面板+导航（升库后转场走 NexioNavStack，旧库时代的
+    // 串行化补丁已撤；进度延迟读保留，面板树不逐帧重组）。
     LaunchedEffect(show) {
         CampusOverlayState.toolsPanelOpen = show
-        if (show) {
-            pendingTool = null
-            if (motion <= 0f) progress.snapTo(1f) else progress.animateTo(1f, CampusMotion.panelOpen())
+        if (motion <= 0f) {
+            progress.snapTo(if (show) 1f else 0f)
+        } else if (show) {
+            progress.animateTo(1f, CampusMotion.panelOpen())
         } else {
-            if (motion <= 0f) progress.snapTo(0f) else progress.animateTo(0f, CampusMotion.panelClose())
-            pendingTool?.let { id ->
-                pendingTool = null
-                onTool(id)
-            }
+            progress.animateTo(0f, CampusMotion.panelClose())
         }
     }
 
@@ -374,8 +369,7 @@ fun CampusToolsPanel(
                                                 badge = tool.badge,
                                                 enabled = tool.available,
                                                 onClick = if (tool.available) {
-                                                    // 只登记待办并关面板，导航等收起动画播完（见 pendingTool）
-                                                    { pendingTool = tool.id; onDismiss() }
+                                                    { onDismiss(); onTool(tool.id) }
                                                 } else null,
                                                 modifier = Modifier.fillMaxWidth(),
                                             )

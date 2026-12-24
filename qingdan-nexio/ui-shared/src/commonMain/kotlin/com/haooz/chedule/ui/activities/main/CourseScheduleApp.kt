@@ -389,12 +389,9 @@ fun CourseScheduleApp(
         courseManageContentBackdrop = rememberLayerBackdrop()
         switchScheduleContentBackdrop = rememberLayerBackdrop()
         // 清单 fork（0.5.0）：清单页内容层，与各原版页同款一页一层。
-        // 清单/校园内容层纯采样降采样 0.5（离屏面积四分之一）；自定义
-        // onDraw 使上屏内容全分辨率直绘，录制层只供顶/底栏磨砂采样。
-        // 清单滑动时逐帧全屏录制是上下滑掉帧主因，降采样+下方节流同治。
-        qingdanContentBackdrop = rememberLayerBackdrop(recordScale = 0.5f) { drawContent() }
+        qingdanContentBackdrop = rememberLayerBackdrop()
         // 0.6.33 校园页内容层，与清单页同款。
-        campusContentBackdrop = rememberLayerBackdrop(recordScale = 0.5f) { drawContent() }
+        campusContentBackdrop = rememberLayerBackdrop()
         mainContentBackdrop = rememberCombinedBackdrop(
             wallpaperBackdrop,
             todayContentBackdrop,
@@ -966,13 +963,6 @@ fun CourseScheduleApp(
                 // currentPage 在翻到一半就变了，那一帧补录下来的仍是半页内容。
                 // 初值给 -1 而不是读 settledPage：在 remember 块里读会订阅组合，每翻一页白重组整个外壳。
                 var lastTodayPage = -1
-                // 主页签动画期冻结采样：isAnimating 不再逐帧重录（首页→清单时
-                // 今日/清单/校园/课表多层全屏录制叠加是掉帧主因）。落页后开
-                // 80ms 补录窗口——闭包被多节点共用，窗口内各节点都能补录一帧，
-                // 不会只有第一个节点看到页号变化。
-                var lastMainTabPage = -1
-                var mainTabSettleUntilMs = 0L
-                var lastListScrollRecordMs = -90L
                 {
                     val epoch = railBlurResampleEpoch.intValue
                     val epochBumped = epoch != lastBlurEpoch
@@ -982,32 +972,14 @@ fun CourseScheduleApp(
                     val todayPage = todayPageState.settledPage
                     val todayPageChanged = todayPage != lastTodayPage
                     if (todayPageChanged) lastTodayPage = todayPage
-                    val mainTabSettled = !mainTabPosition.isAnimating &&
-                        kotlin.math.abs(mainTabPosition.offsetFraction) < 0.001f
-                    if (mainTabSettled && mainTabPosition.currentPage != lastMainTabPage) {
-                        lastMainTabPage = mainTabPosition.currentPage
-                        mainTabSettleUntilMs = monotonicNow() + 80L
-                    }
-                    val mainTabSettleRecord = monotonicNow() < mainTabSettleUntilMs
-                    // 清单滑动录制节流 ~11fps：逐帧全屏录制+采样是滑动掉帧
-                    // 主因；磨砂跟随 90ms 一帧足够，停滑后最后一帧由滚动
-                    // 状态翻转触发的重组/绘制补上（recordKey 不变时靠此窗口）。
-                    val listScrollRecord = if (
-                        com.haooz.chedule.ui.qingdan.QingdanMenuBridge.listScrollInProgress &&
-                        monotonicNow() - lastListScrollRecordMs >= 90L
-                    ) {
-                        lastListScrollRecordMs = monotonicNow()
-                        true
-                    } else {
-                        false
-                    }
-
                     scheduleScrollState.isScrollInProgress ||
                             todayListScrollInProgress.value ||
                             // 清单页滚动（0.5.0）：清单内容层同款跟录。
-                            listScrollRecord ||
+                            com.haooz.chedule.ui.qingdan.QingdanMenuBridge.listScrollInProgress ||
                             todayPageChanged ||
-                            mainTabSettleRecord ||
+                            // 上游口径：切页动画期逐帧重录，底栏磨砂实时跟随
+                            // （旧库时代的冻结/节流补丁已随升库撤掉）。
+                            mainTabPosition.isAnimating ||
                             navSampling.moved() ||
                             forceRail ||
                             epochBumped ||

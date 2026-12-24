@@ -55,10 +55,7 @@ import com.haooz.chedule.ui.components.text.miuix.Text
 fun ExpressCodePage(ctrl: ExpressController, onExit: () -> Unit) {
     val scheme = NexioTheme.colorScheme
     // 进页面取一次码（有 30 秒节流）
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(380)
-        ctrl.refreshCodes()
-    }
+    LaunchedEffect(Unit) { ctrl.refreshCodes() }
 
     // 到期自动重取（带 20s 兜底节流，防每秒打接口）
     LaunchedEffect(Unit) {
