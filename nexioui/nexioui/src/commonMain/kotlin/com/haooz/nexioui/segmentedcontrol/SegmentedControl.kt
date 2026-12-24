@@ -17,22 +17,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import com.haooz.nexioui.capsuleslider.CapsuleFlingTracker
-import com.haooz.nexioui.capsuleslider.CapsuleSelector
-import com.haooz.nexioui.capsuleslider.CapsuleSlider
-import com.haooz.nexioui.capsuleslider.capsuleSliderPill
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -43,8 +41,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.haooz.nexioui.capsuleslider.CapsuleFlingTracker
+import com.haooz.nexioui.capsuleslider.CapsuleSelector
+import com.haooz.nexioui.capsuleslider.CapsuleSlider
+import com.haooz.nexioui.capsuleslider.capsuleSliderPill
+import com.haooz.nexioui.dropdown.computeDragTransform
 import com.haooz.nexioui.interaction.InteractiveHighlight
-import com.haooz.nexioui.internal.drawBlurredPathShadow
+import com.haooz.nexioui.interaction.ProvideGlassPressLight
 import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -53,18 +56,23 @@ import com.haooz.softglass.backdrop.GlassEffectScope
 import com.haooz.softglass.backdrop.drawBackdrop
 import com.haooz.softglass.backdrop.effects.blur
 import com.haooz.softglass.backdrop.effects.runtimeShaderEffect
+import com.haooz.softglass.backdrop.shadow.glassShadow
 import com.haooz.softglass.glass.BarFill
 import com.haooz.softglass.glass.BrightLargeTone
 import com.haooz.softglass.glass.SOFT_GLASS_LIVE_SHADER
 import com.haooz.softglass.glass.applySoftGlass
+import com.haooz.softglass.melt.glassTransform
+import com.haooz.softglass.melt.rememberGlassMeltBinding
 import com.haooz.softglass.shape.ContinuousCapsule
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 
 private const val LIVE_SEGMENT_PILL_GLASS_KEY = "NexioSoftGlassLiveSegmentPill"
+
+/** 弹窗内的分段控件用半透明叠加色做容器底，透出底下玻璃；与输入框的对话框态一致。 */
+val LocalNexioSegmentedInDialog = staticCompositionLocalOf { false }
 
 /**
  * 胶囊分段控件：选中块可拖动、可快甩；点按其它格直接切换，拖动松手吸附最近格。
@@ -96,15 +104,16 @@ fun SegmentedControl(
     if (options.isEmpty()) return
     val isLightTheme = !NexioTheme.isDark
     val containerColor = segmentedContainerColor(isLightTheme)
-    val idleColor = if (isLightTheme) Color.White else Color(0xFF242424)
+    val idleColor = if (LocalNexioSegmentedInDialog.current) {
+        if (isLightTheme) Color.White.copy(alpha = 0.64f) else Color(0xFF484848).copy(alpha = 0.5f)
+    } else if (isLightTheme) Color.White else Color(0xFF242424)
     val labelColor = if (isLightTheme) Color.Black.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.8f)
     val animationScope = rememberCoroutineScope()
     val density = LocalDensity.current
     val hapticFeedback = LocalHapticFeedback.current
-
-    val shadowMaxBlurPx = with(density) { 10.dp.toPx() }
     val glassBlur = NexioMaterial.glassBlurDp()
     val glassEffectsOn = NexioMaterial.glassEffectsEnabled()
+    val meltBinding = rememberGlassMeltBinding(enabled = glassEffectsOn)
     val glassStyle = NexioMaterial.chromeGlassStyle(
         isDark = !isLightTheme,
         fill = BarFill,
@@ -127,16 +136,29 @@ fun SegmentedControl(
         }
     }
     val pillSurface: DrawScope.() -> Unit = remember(containerColor) { { drawRect(containerColor) } }
-
     val highlight = remember(animationScope) {
         InteractiveHighlight(
             animationScope = animationScope,
             isDark = { !isLightTheme },
+            useGlassLight = { NexioMaterial.glassEffectsEnabled() },
         )
     }
-
     BoxWithConstraints(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .glassTransform(meltBinding) {
+                clip = false
+                val drag = computeDragTransform(
+                    width = size.width,
+                    height = size.height,
+                    fraction = 1f,
+                    pressProgress = highlight.pressProgress,
+                    offset = highlight.offset,
+                    shapeAspectRatio = 1f,
+                )
+                translationX = drag.translationX
+                translationY = drag.translationY
+            },
         contentAlignment = Alignment.CenterStart,
     ) {
         val viewConfiguration = LocalViewConfiguration.current
@@ -151,13 +173,10 @@ fun SegmentedControl(
         val trailMaxPx = with(density) { CapsuleSlider.TrailMax.toPx() }
         val flingVelocityThresholdPxPerSec =
             with(density) { CapsuleSlider.FlingVelocityDpPerSecond.toPx() }
-
         fun slotLeft(index: Float): Float = padPx + index * tabWidthPx + insetPx
-
         var currentIndex by remember { mutableIntStateOf(selectedIndex.coerceIn(0, options.lastIndex)) }
         val latestSelected by rememberUpdatedState(selectedIndex)
         val latestOnSelect by rememberUpdatedState(onSelect)
-
         val capsule = remember(animationScope, options.size, tabWidthPx, totalPx) {
             CapsuleSelector(
                 scope = animationScope,
@@ -174,7 +193,6 @@ fun SegmentedControl(
             ((capsule.centerPx - padPx) / tabWidthPx - 0.5f).roundToInt()
                 .coerceIn(0, options.lastIndex)
         }
-
         LaunchedEffect(capsule) {
             snapshotFlow { latestSelected }.collectLatest { index ->
                 if (index != currentIndex) {
@@ -193,83 +211,140 @@ fun SegmentedControl(
                 settleToSlot(index)
             }
         }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(containerHeight)
-                .drawBehind {
-                    val glassProgress = surfaceAlpha.coerceIn(0f, 1f)
-                    val outline = capsuleShape().createOutline(size, layoutDirection, this@drawBehind)
-                    if (surfaceAlpha > 0.01f) {
-                        val shadowPath = Path().apply {
-                            when (outline) {
-                                is Outline.Rounded -> addRoundRect(outline.roundRect)
-                                is Outline.Generic -> addPath(outline.path)
-                                is Outline.Rectangle -> addRect(outline.rect)
-                            }
-                        }
-                        drawBlurredPathShadow(
-                            path = shadowPath,
-                            color = if (isLightTheme) Color(0x12000000) else Color(0x20000000),
-                            blurRadius = (shadowMaxBlurPx * surfaceAlpha).coerceAtLeast(0.1f),
-                        )
-                    }
-                    // 材质淡入时底色淡出
-                    drawOutline(outline = outline, color = idleColor.copy(alpha = 1f - glassProgress))
-                },
-        ) {
+        ProvideGlassPressLight(highlight) {
             Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .drawBackdrop(
-                        backdrop = backdrop,
-                        shadow = null,
-                        shape = capsuleShape,
-                        effects = pillEffects,
-                        layerBlock = { alpha = surfaceAlpha },
-                        onDrawSurface = if (glassEffectsOn) null else pillSurface,
-                    ),
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clip(ContinuousCapsule())
-                    .then(highlight.modifier),
-            )
-            Box(
-                modifier = Modifier.capsuleSliderPill(
-                    selector = capsule,
-                    heightPx = selectorHeightPx,
-                    pressProgress = { highlight.pressProgress },
-                ),
-            )
-            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(containerHeight),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                options.forEach { label ->
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        NexioText(
-                            text = label,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = labelColor,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
+                    .height(containerHeight)
+                    .glassShadow(
+                        binding = meltBinding,
+                        glassShape = capsuleShape,
+                        radius = 24.dp * surfaceAlpha.coerceIn(0f, 1f),
+                        color = Color.Black.copy(alpha = if (surfaceAlpha > 0.01f) 0.1f else 0f),
+                        offset = androidx.compose.ui.unit.DpOffset.Zero,
+                        scaleX = { drawSize ->
+                            computeDragTransform(
+                                width = drawSize.width,
+                                height = drawSize.height,
+                                fraction = 1f,
+                                pressProgress = highlight.pressProgress,
+                                offset = highlight.offset,
+                                shapeAspectRatio = 1f,
+                            ).scaleX
+                        },
+                        scaleY = { drawSize ->
+                            computeDragTransform(
+                                width = drawSize.width,
+                                height = drawSize.height,
+                                fraction = 1f,
+                                pressProgress = highlight.pressProgress,
+                                offset = highlight.offset,
+                                shapeAspectRatio = 1f,
+                            ).scaleY
+                        },
+                        padding = 36.dp,
+                    )
+                    .drawBehind {
+                        val drag = computeDragTransform(
+                            width = size.width,
+                            height = size.height,
+                            fraction = 1f,
+                            pressProgress = highlight.pressProgress,
+                            offset = highlight.offset,
+                            shapeAspectRatio = 1f,
                         )
+                        scale(drag.scaleX, drag.scaleY, pivot = center) {
+                            val glassProgress = surfaceAlpha.coerceIn(0f, 1f)
+                            val outline = capsuleShape().createOutline(size, layoutDirection, this@drawBehind)
+                            drawOutline(outline = outline, color = idleColor.copy(alpha = idleColor.alpha * (1f - glassProgress)))
+                        }
                     }
+            ) {
+                // 材质与前景分开：surfaceAlpha 只淡材质，前景用同一组缩放继续跟手。
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .drawBackdrop(
+                            backdrop = backdrop,
+                            shadow = null,
+                            shape = capsuleShape,
+                            effects = pillEffects,
+                            layerBlock = {
+                                clip = false
+                                alpha = surfaceAlpha
+                                val drag = computeDragTransform(
+                                    width = size.width,
+                                    height = size.height,
+                                    fraction = 1f,
+                                    pressProgress = highlight.pressProgress,
+                                    offset = highlight.offset,
+                                    shapeAspectRatio = 1f,
+                                )
+                                scaleX = drag.scaleX
+                                scaleY = drag.scaleY
+                            },
+                            onDrawSurface = if (glassEffectsOn) null else pillSurface,
+                            melt = glassEffectsOn,
+                            meltBinding = meltBinding,
+                        ),
+                )
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
+                            clip = false
+                            val drag = computeDragTransform(
+                                width = size.width,
+                                height = size.height,
+                                fraction = 1f,
+                                pressProgress = highlight.pressProgress,
+                                offset = highlight.offset,
+                                shapeAspectRatio = 1f,
+                            )
+                            scaleX = drag.scaleX
+                            scaleY = drag.scaleY
+                        },
+                ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(ContinuousCapsule())
+                        .then(highlight.modifier),
+                )
+                Box(
+                    modifier = Modifier.capsuleSliderPill(
+                        selector = capsule,
+                        heightPx = selectorHeightPx,
+                        pressProgress = { highlight.pressProgress },
+                    ),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(containerHeight),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    options.forEach { label ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            NexioText(
+                                text = label,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = labelColor,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
                 }
             }
         }
-
         Box(
             modifier = Modifier
                 .matchParentSize()
@@ -283,20 +358,17 @@ fun SegmentedControl(
                     flingVelocityThresholdPxPerSec,
                 ) {
                     val touchSlop = viewConfiguration.touchSlop
-                    val flingVelocityThreshold = flingVelocityThresholdPxPerSec
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val downX = down.position.x
                         val startIndex = currentIndex.coerceIn(0, options.lastIndex)
                         val fling = CapsuleFlingTracker(down.uptimeMillis, downX)
-
                         var dragging = abs(downX - capsule.centerPx) <=
                             tabWidthPx * CapsuleSlider.GrabHalfWidthRatio
                         var pressedTab = -1
                         var dragAnchorLeft = capsule.leftPx
                         var dragAnchorX = downX
                         var trailVelocity = 0f
-
                         if (!dragging) {
                             pressedTab = floor((downX - padPx) / tabWidthPx)
                                 .toInt()
@@ -304,7 +376,6 @@ fun SegmentedControl(
                             settleToSlot(pressedTab)
                             if (selectOnPress && pressedTab != currentIndex) latestOnSelect(pressedTab)
                         }
-
                         var lastX = downX
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Main)
@@ -316,7 +387,7 @@ fun SegmentedControl(
                                     pressedTab.coerceIn(0, options.lastIndex)
                                 }
                                 val flingDir = if (dragging) {
-                                    fling.flingDirection(flingVelocityThreshold, touchSlop)
+                                    fling.flingDirection(flingVelocityThresholdPxPerSec, touchSlop)
                                 } else 0
                                 val target = CapsuleSlider.flingTarget(
                                     startIndex = startIndex,
@@ -334,7 +405,6 @@ fun SegmentedControl(
                                 latestOnSelect(target)
                                 break
                             }
-
                             val dx = change.position.x - lastX
                             val totalDx = change.position.x - downX
                             fling.onMove(change.uptimeMillis, change.position, downX)

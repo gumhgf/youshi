@@ -4,6 +4,7 @@ package com.haooz.nexioui.navigationback
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.navigationevent.NavigationEvent
 
 /** 全局预测性返回动画开关（应用根部提供；弹窗等组件据此决定是否跟手）。 */
 val LocalNexioPredictiveBackEnabled = staticCompositionLocalOf { true }
@@ -23,14 +24,17 @@ class BackHandlerScope(
  */
 class NavigationBackState(
     val isTransitioningBack: () -> Boolean,
-    /** 手势进度 0f→1f；非手势期间为 null。 */
+    /** 手势进度 0f→1f：Android 上是「手指水平位移 / 屏宽」，与系统归一化进度无关；非手势期间为 null。 */
     val backProgress: () -> Float?,
+    /**
+     * 与 [backProgress] 同一条口径、经过一阶低通的版本，只给「视觉位移」用
+     * （对话框/弹层/下拉/预览的位移与缩放）。缩放曲线与收尾时序仍读 [backProgress]。
+     */
+    val backProgressSmoothed: () -> Float?,
     /** 手势起始边缘：0 = 左，1 = 右，2 = 非边缘（返回键 / 无手势）。 */
     val backSwipeEdge: () -> Int,
     /** 手势开始至今的垂直触摸位移（px）；非手势 / 返回键 / 无数据时为 null。 */
     val backSwipeOffsetY: () -> Float?,
-    /** 手势开始至今的水平触摸位移（px）；语义与 [backSwipeOffsetY] 对称。 */
-    val backSwipeOffsetX: () -> Float?,
     private val onHandler: @Composable BackHandlerScope.() -> Unit,
 ) {
     /**
@@ -76,4 +80,24 @@ fun NavigationBackHandlerFor(
     state: NavigationBackState = rememberNavigationBack(),
 ) {
     state.handler(enabled, onBackCompleted, onBackCancelled)
+}
+
+/** 手势数值的一阶低通系数：越大越跟手，越小越平滑 */
+const val SWIPE_SMOOTH_ALPHA = 0.24f
+
+/** 一阶低通：纯粹按系数趋近目标 */
+internal fun smoothSignal(prev: Float, next: Float, alpha: Float = SWIPE_SMOOTH_ALPHA): Float {
+    if (prev.isNaN()) return next
+    return prev + (next - prev) * alpha
+}
+
+/** 手指自手势起点沿返回方向的水平位移（px） */
+internal fun fingerTravelX(event: NavigationEvent, start: FloatArray, edge: IntArray): Float? {
+    val x = event.touchX
+    if (x <= 0f) return null
+    if (start[0].isNaN() || edge[0] != event.swipeEdge) {
+        start[0] = x
+        edge[0] = event.swipeEdge
+    }
+    return if (event.swipeEdge == NavigationEvent.EDGE_RIGHT) start[0] - x else x - start[0]
 }

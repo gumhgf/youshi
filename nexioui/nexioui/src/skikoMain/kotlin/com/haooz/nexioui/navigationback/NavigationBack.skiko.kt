@@ -42,10 +42,10 @@ actual fun rememberNavigationBack(): NavigationBackState = remember {
     NavigationBackState(
         isTransitioningBack = { false },
         backProgress = { null },
+        backProgressSmoothed = { null },
         // 没有手势源：不报边缘（2 = EDGE_NONE）
         backSwipeEdge = { 2 },
         backSwipeOffsetY = { null },
-        backSwipeOffsetX = { null },
         onHandler = {
             val registered = enabled
             // 回调每次组合都是新 lambda，不能当 key，否则每帧都会注销重注册、打乱栈序

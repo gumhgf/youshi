@@ -120,11 +120,7 @@ fun Switch(
         state.reconcile(currentChecked)
     }
 
-    val hovered by source.collectIsHoveredAsState()
-    val pressed by source.collectIsPressedAsState()
     val focused by source.collectIsFocusedAsState()
-    val hoverProgress = rememberSwitchFeedback(enabled && hovered, scope)
-    val pressProgress = rememberSwitchFeedback(enabled && (pressed || touchPressed), scope)
     val focusProgress = rememberSwitchFeedback(enabled && focused, scope)
 
     val interactionInput = if (onCheckedChange != null) {
@@ -167,7 +163,7 @@ fun Switch(
                                 callback?.invoke(target)
                             }
                             // 释放点归本控件：不消费的话，外层 clickable / toggleable 会在同一帧
-                            // 再触发一次，开关被翻两次，表现为「点了没反应」。 [上游 5979984]
+                            // 再触发一次，开关被翻两次，表现为「点了没反应」。
                             change.consume()
                             complete = true
                             break
@@ -232,10 +228,6 @@ fun Switch(
                     lerp(colors.uncheckedTrackColor, colors.checkedTrackColor, state.fraction)
                 } else if (checked) colors.disabledCheckedTrackColor else colors.disabledUncheckedTrackColor
                 drawRect(track)
-                val hover = hoverProgress()
-                if (hover > 0f) drawRect(lerp(Color.Transparent, colors.hoverOverlay, hover))
-                val press = pressProgress()
-                if (press > 0f) drawRect(lerp(Color.Transparent, colors.pressOverlay, press))
             },
     ) {
         Canvas(Modifier.requiredSize(SwitchDefaults.width, SwitchDefaults.height)) {
@@ -281,7 +273,7 @@ object SwitchDefaults {
     internal const val attachResponse = .4f
     internal const val attachBounce = .2f
 
-    /** COUI 配色：轨道在强调色与半透明底之间，thumb 恒白。 */
+    /** COUI 配色：轨道在强调色与底色之间，thumb 恒白。 */
     @Composable
     fun colors(): SwitchColors {
         val dark = NexioTheme.colorScheme.background.luminance() < .5f
@@ -305,8 +297,6 @@ object SwitchDefaults {
                 uncheckedTrackColor = if (dark) Color(0xFF3D3D3D) else Color(0xFFB0B0B0),
                 disabledCheckedTrackColor = Color(accent.copy(alpha = .3f).value),
                 disabledUncheckedTrackColor = if (dark) Color(0xFF2A2A2A) else Color(0xFFE3E3E3),
-                hoverOverlay = if (dark) Color(0x14FFFFFF) else Color(0x14000000),
-                pressOverlay = if (dark) Color(0x1FFFFFFF) else Color(0x1F000000),
                 focusOutline = accent.copy(alpha = .4f),
             )
         }
@@ -316,11 +306,9 @@ object SwitchDefaults {
             disabledCheckedThumbColor = if (dark) Color(0x29FFFFFF) else Color(0x8AFFFFFF),
             disabledUncheckedThumbColor = if (dark) Color(0x29FFFFFF) else Color(0x8AFFFFFF),
             checkedTrackColor = accent,
-            uncheckedTrackColor = if (dark) Color(0x40FFFFFF) else Color(0x29000000),
+            uncheckedTrackColor = if (dark) Color(0xFF505050) else Color(0xFFE5E5E5),
             disabledCheckedTrackColor = Color(accent.copy(alpha = .3f).value),
-            disabledUncheckedTrackColor = if (dark) Color(0x26FFFFFF) else Color(0x14000000),
-            hoverOverlay = if (dark) Color(0x26FFFFFF) else Color(0x14000000),
-            pressOverlay = if (dark) Color(0x33FFFFFF) else Color(0x1F000000),
+            disabledUncheckedTrackColor = if (dark) Color(0x80505050) else Color(0x80E5E5E5),
             focusOutline = accent.copy(alpha = .4f),
         )
     }
@@ -336,8 +324,6 @@ data class SwitchColors(
     val uncheckedTrackColor: Color,
     val disabledCheckedTrackColor: Color,
     val disabledUncheckedTrackColor: Color,
-    val hoverOverlay: Color = Color.Transparent,
-    val pressOverlay: Color = Color.Transparent,
     val focusOutline: Color = Color.Transparent,
 )
 

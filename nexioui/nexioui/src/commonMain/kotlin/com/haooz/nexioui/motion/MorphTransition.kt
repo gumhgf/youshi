@@ -1,6 +1,10 @@
 package com.haooz.nexioui.motion
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,15 +20,21 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -33,56 +43,206 @@ import com.haooz.nexioui.navigationback.rememberNavigationBack
 import com.haooz.nexioui.window.ScreenCornerRadiiPx
 import com.haooz.nexioui.window.toShape
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-// 「卡片 ⇄ 全屏」连贯形变：源卡片与目标页共用一套几何，展开/收起都从卡片位置连续过渡。
-//
-// 三条进度：animProgress 驱动裁切高度与快照/内容透明度，animTransY 驱动位移曲线，
-// scaleProgress 驱动缩放。预测性返回手势单独驱动缩放与锚点。
-
-/** 展开：前快后慢。 */
+/** 展开曲线（先快后慢）；位移另用更陡的一条，让卡片先到位。 */
 private val OpenEase = OobeQuartOutEasing
-
-/** 收起：起步快、末段缓。 */
-private val ExitEase = OobeCubicOutEasing
-
-/** 位移展开比缩放更陡，让卡片先到位。 */
 private val TransOpenEase = OobeFifthpowerOutEasing
 
-/** 位移收起更贴身。 */
-private val TransExitEase = OobeQuadraticOutEasing
-
-/** 预测返回滑到底时页面缩到全屏的倍数。 */
+/** 返回手势滑到底时，页面相对起手缩放的缩小倍数。 */
 private const val PREDICTIVE_BACK_SCALE = 0.4f
 
-/** 预测返回缩放锚点的横向偏移比例，朝滑动来向的反面偏。 */
+/** 手势缩放的锚点横向偏移（占屏宽比例），朝滑动来向的反面偏。 */
 private const val PREDICTIVE_ANCHOR_SHIFT = 1.0f
 
-/** 与 navigationevent 的 EDGE_* 取值一致。 */
+/** 滑动起始边缘，取值与 `navigationevent` 的 `EDGE_*` 一致。 */
 private const val EDGE_LEFT = 0
 private const val EDGE_RIGHT = 1
 private const val EDGE_NONE = 2
 
-private const val OPEN_MILLIS = 580
-private const val OPEN_TRANS_MILLIS = 520
-private const val EXIT_MILLIS = 340
-private const val EXIT_TRANS_MILLIS = 340
+/** 收起弹簧；纵向另开一条更软的，让位移先落地。 */
+private const val EXIT_SPRING_DAMPING = 0.78f
+private const val EXIT_SPRING_STIFFNESS = 250f
+private const val EXIT_SPRING_THRESHOLD = 0.0006f
+private const val EXIT_TRANS_SPRING_DAMPING = 0.85f
+private const val EXIT_TRANS_SPRING_STIFFNESS = 200f
 
-/** 预测返回松手后的回弹 / 放开锚点时长。 */
-private const val GESTURE_SETTLE_MILLIS = 180
-private const val GESTURE_RELEASE_MILLIS = 140
+/** 收起越界（进度 < 0）时，尺寸与裁切额外收敛的增益。 */
+private const val EXIT_OVERSHOOT_SHRINK_GAIN = 0.2f
+private const val EXIT_CLIP_OVERSHOOT_GAIN = 0.4f
 
-/** 认为页面已回到全屏的缩放阈值。 */
+/** 缩放贴到 1 即视为全屏；[MIN_SCALE] / [MIN_PROGRESS] 是防零尺寸、防除零的下限。 */
 private const val FULL_SCALE_EPSILON = 0.999f
+private const val MIN_SCALE = 0.05f
+private const val MIN_PROGRESS = 0.001f
 
-/** 形变背景快照的收缩比例（1 = 原尺寸）。 */
+/** 圆角从胶囊过渡到屏幕圆角走完的进度。 */
+private const val HOLD_RADIUS_END_PROGRESS = 0.7f
+
+/** 内容 / 快照透明度的分担区间：快照先退、内容后起。 */
+private const val SNAPSHOT_ALPHA_STEPS = 3f
+private const val CONTENT_ALPHA_START = 0.1f
+private const val CONTENT_ALPHA_SPAN = 0.5f
+
+/** 纵向跟手的阻尼与饱和：位移越大越钝，避免页面被甩出屏。 */
+private const val FOLLOW_Y_DAMPING = 0.65f
+private const val FOLLOW_Y_RANGE = 0.25f
+private const val FOLLOW_Y_SOFTEN = 6.5f
+
+/** 段锁胶囊（hold = true）锁到多大进度：展开 0.16、收起 0.2。 */
+const val HoldOpenDefault = 0.16f
+const val HoldExitDefault = 0.2f
+
+/** 展开时长；位移略快于缩放。 */
+const val MORPH_OPEN_MILLIS = 570
+const val MORPH_OPEN_TRANS_MILLIS = 510
+
+/** 收起时背景模糊消退时长。 */
+const val MORPH_EXIT_BLUR_MILLIS = 320
+
+/** 手势提交后，手势进度与缩放锚点放开的时长。 */
+const val MORPH_GESTURE_RELEASE_MILLIS = 140
+
+/** 背景快照的收缩比例，1 为不缩。 */
 const val MORPH_BACKGROUND_SHRINK = 0.9f
 
-/** 「纵深」转场的背景压暗峰值：黑幕 alpha = 进度 × 它。 */
+/** 背景快照缩放的展开 / 收起时长（比页面慢一拍，形成错峰）。 */
+const val MORPH_BACKGROUND_SCALE_OPEN_MILLIS = 750
+const val MORPH_BACKGROUND_SCALE_EXIT_MILLIS = 520
+
+/** 背景压暗峰值（深色模式）：黑幕 alpha = 展开进度 × 该值。 */
 const val MORPH_BACKGROUND_DIM = 0.5f
 
-/** 卡片 → 全屏形变的一帧状态。 */
+/** 浅色模式的背景压暗峰值，比深色弱。 */
+const val MORPH_BACKGROUND_DIM_LIGHT = 0.45f
+
+/** 浅色模式下非全屏形变（卡片/浮层类）的背景压暗峰值。 */
+const val MORPH_BACKGROUND_DIM_LIGHT_CARD = 0.32f
+
+/** 按深浅模式换算压暗 alpha：深色保持原值，浅色按比例减弱到 [lightMax]。 */
+fun Float.morphDimAlpha(isDark: Boolean, lightMax: Float = MORPH_BACKGROUND_DIM_LIGHT): Float =
+    if (isDark) this else this * (lightMax / MORPH_BACKGROUND_DIM)
+
+/** 预测性返回拖动时背景回弹的比例：只跟手一半。 */
+private const val PREDICTIVE_BACKGROUND_FOLLOW = 0.5f
+
+/** 按宿主速率换算时长，`speed` 越大越快。 */
+private fun morphMillis(base: Int, speed: Float): Int =
+    (base / speed.coerceAtLeast(0.1f)).roundToInt().coerceAtLeast(1)
+
+/** 跟手曲线的刹车起点：前 80% 线性跟手，之后指数收敛到底。 */
+private const val MORPH_DRAG_TAIL = 0.8f
+
+/** 刹车曲线在终点的取值，用来把推到底归一化到 1。 */
+private const val MORPH_DRAG_TAIL_END = 0.9264f
+
+/** 反解查表的采样段数：32 段在 1200px 屏上误差 < 1px。 */
+private const val MORPH_DRAG_SAMPLES = 32
+
+private fun anchorShift(edge: Int): Float = when (edge) {
+    EDGE_LEFT -> PREDICTIVE_ANCHOR_SHIFT
+    EDGE_RIGHT -> -PREDICTIVE_ANCHOR_SHIFT
+    else -> 0f
+}
+
+/** 跟手采样与实际绘制共用同一条左缘轨迹。 */
+private fun interruptedAnchorX(
+    screenWidth: Float,
+    frozenScale: Float,
+    startLeft: Float,
+    normalX: Float,
+    shift: Float,
+    gesture: Float,
+    scale: Float,
+    closeFade: Float = Float.NaN,
+): Float {
+    val remain = if (closeFade.isNaN()) {
+        ((1f - scale) / (1f - frozenScale).coerceAtLeast(MIN_PROGRESS)).coerceIn(0f, 1f)
+    } else {
+        closeFade
+    }
+    val fullScale = 1f + (PREDICTIVE_BACK_SCALE - 1f) * gesture
+    val referenceLeft = (0.5f + shift * gesture) * screenWidth * (1f - fullScale)
+    val left = startLeft * (1f - gesture) + referenceLeft * frozenScale
+    val anchor = (left - normalX) / (screenWidth * (1f - scale)).coerceAtLeast(1f)
+    return anchor * remain + 0.5f * (1f - remain)
+}
+
+/** 只按起手几何采样一次页面中心轨迹（几何不变可直接复用），拖动时按位移反查手势参数。 */
+private fun morphDragCurve(
+    screenWidth: Float,
+    frozenScale: Float,
+    startLeft: Float,
+    shift: Float,
+): Easing {
+    if (shift == 0f || screenWidth <= 0f) return LinearEasing
+    val normalX = startLeft - 0.5f * screenWidth * (1f - frozenScale)
+    fun centerAt(g: Float): Float {
+        val scale = frozenScale * (1f - (1f - PREDICTIVE_BACK_SCALE) * g)
+        val anchor = interruptedAnchorX(screenWidth, frozenScale, startLeft, normalX, shift, g, scale)
+        val left = anchor * screenWidth * (1f - scale) + normalX
+        return left + 0.5f * scale * screenWidth
+    }
+
+    val origin = centerAt(0f)
+    val total = centerAt(1f) - origin
+    val distance = abs(total)
+    if (distance < 1f) return LinearEasing
+    val dir = if (total < 0f) -1f else 1f
+    val n = MORPH_DRAG_SAMPLES
+    val pos = FloatArray(n + 1)
+    for (i in 1 until n) {
+        val offset = (centerAt(i / n.toFloat()) - origin) * dir
+        pos[i] = maxOf(pos[i - 1], offset)
+    }
+    pos[n] = maxOf(pos[n - 1], distance)
+
+    return Easing { progress ->
+        val t = progress.coerceIn(0f, 1f)
+        val tail = 1f - MORPH_DRAG_TAIL
+        val fade = if (t <= MORPH_DRAG_TAIL) t else
+            MORPH_DRAG_TAIL + tail * (1f - exp(-(t - MORPH_DRAG_TAIL) / tail))
+        val target = fade / MORPH_DRAG_TAIL_END * distance
+        var lo = 0
+        var hi = n
+        while (hi - lo > 1) {
+            val mid = (lo + hi) / 2
+            if (pos[mid] <= target) lo = mid else hi = mid
+        }
+        val span = pos[hi] - pos[lo]
+        val frac = if (span < 1e-4f) 0f else ((target - pos[lo]) / span).coerceIn(0f, 1f)
+        (lo + frac) / n
+    }
+}
+
+/** 缩放解：等宽面板反解不出宽差，跟手时用两条进度的差表示额外缩放。 */
+internal fun morphScale(cardRatio: Float, scaleProgress: Float, openProgress: Float = scaleProgress): Float =
+    if (cardRatio >= FULL_SCALE_EPSILON) {
+        cardRatio + (1f - cardRatio) * openProgress + (scaleProgress - openProgress)
+    } else {
+        cardRatio + (1f - cardRatio) * scaleProgress
+    }
+
+/** 与 [morphScale] 配对：把手势终点的实际缩放换回动画进度。 */
+private fun morphDragTarget(cardRatio: Float, baseProgress: Float, baseScale: Float): Float {
+    val target = baseScale * PREDICTIVE_BACK_SCALE
+    return if (cardRatio >= FULL_SCALE_EPSILON) {
+        baseProgress + (target - baseScale)
+    } else {
+        (target - cardRatio) / (1f - cardRatio)
+    }
+}
+
+/** 卡片 → 全屏形变的一帧状态，由 [rememberMorphTransition] 逐帧产出。 */
 data class MorphAnimState(
     val bgAlpha: Float,
     val snapshotAlpha: Float,
@@ -93,17 +253,204 @@ data class MorphAnimState(
     val clipBottom: Float,
     val progress: Float,
     val gesture: Float,
-    /** 缩放锚点横向比例，0.5 为屏幕正中；直接喂给 `transformOrigin`。 */
     val anchorX: Float,
+    val hold: Float = 0f,
+    val midOpen: Boolean = false,
+    val midOpenFade: Float = 0f,
+    val shapeScale: Float = 1f,
 )
 
+/** 求解一帧所需的全部输入（纯数据）。 */
+internal data class MorphFrame(
+    val cardLeft: Float,
+    val cardTop: Float,
+    val cardWidth: Float,
+    val cardHeight: Float,
+    val screenWidth: Float,
+    val screenHeight: Float,
+    val embedded: Boolean,
+    val progress: Float,
+    val transY: Float,
+    val scaleProgress: Float,
+    val gesture: Float,
+    val gestureScaleBase: Float,
+    val midOpen: Boolean,
+    val midOpenProgress: Float,
+    val gestureActive: Boolean,
+    val releaseGesture: Float = 1f,
+    val closeFromGesture: Boolean,
+    val closing: Boolean,
+    val openHold: Float,
+    val exitHold: Float,
+    val edge: Int,
+    val followYRaw: Float,
+    val holdAnchorX: Float = Float.NaN,
+    val holdClipGap: Float = Float.NaN,
+    val holdLeftX: Float = Float.NaN,
+    val holdTopY: Float = Float.NaN,
+    val holdTransY: Float = Float.NaN,
+)
+
+/** 可见高度：按进度从源卡片高长到屏幕高。 */
+private fun visualHeightAt(
+    sp: Float,
+    cardHeight: Float,
+    screenHeight: Float,
+): Float = cardHeight + (screenHeight - cardHeight) * sp
+
+/** 锚点外推的开启程度：起手帧为 0、掉一点缩放到 1；从全屏起手恒为 1。 */
+private fun gestureAnchorFade(scale: Float, frozenScale: Float): Float =
+    if (frozenScale >= 1f - MIN_PROGRESS) {
+        1f
+    } else {
+        ((frozenScale - scale) / (1f - frozenScale)).coerceIn(0f, 1f)
+    }
+
+/** 把 [MorphFrame] 解成一帧 [MorphAnimState]；纯函数，不读任何外部状态。 */
+internal fun solveMorphFrame(frame: MorphFrame): MorphAnimState = with(frame) {
+    if (!(cardWidth > 0f && cardHeight > 0f && screenWidth > 0f)) {
+        return@with MorphAnimState(0f, 0f, 1f, 0f, 0f, 1f, screenHeight, 1f, 0f, 0.5f)
+    }
+
+    val p = progress
+    val bgAlpha = if (embedded) {
+        0f
+    } else {
+        (p * MORPH_BACKGROUND_DIM).coerceIn(0f, MORPH_BACKGROUND_DIM)
+    }
+    val snapshotAlpha = (1f - p * SNAPSHOT_ALPHA_STEPS).coerceIn(0f, 1f)
+    val contentAlpha = ((p - CONTENT_ALPHA_START) / CONTENT_ALPHA_SPAN).coerceIn(0f, 1f)
+
+    val hold = (if (closing && !midOpen) exitHold else openHold)
+        .coerceIn(0f, HOLD_RADIUS_END_PROGRESS)
+
+    val cardRatio = cardWidth / screenWidth
+    val sizeP = p + if (p < 0f) -p * EXIT_OVERSHOOT_SHRINK_GAIN else 0f
+    val scaleRaw = morphScale(cardRatio, scaleProgress, p)
+    val scale = (
+        if (p < 0f && scaleRaw < cardRatio) {
+            cardRatio - (cardRatio - scaleRaw) * EXIT_OVERSHOOT_SHRINK_GAIN
+        } else {
+            scaleRaw
+        }
+        ).coerceAtLeast(MIN_SCALE)
+
+    val frozenScale = morphScale(cardRatio, gestureScaleBase, midOpenProgress)
+    val midOpenFade = if (midOpen) {
+        minOf(
+            p / midOpenProgress,
+            (1f - p) / (1f - midOpenProgress).coerceAtLeast(MIN_PROGRESS),
+        ).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val commitFade = if (midOpen && closing) {
+        (p / midOpenProgress.coerceAtLeast(MIN_PROGRESS)).coerceAtMost(1f)
+    } else {
+        midOpenFade
+    }
+    val commitFadeY = if (midOpen && closing && holdTransY > 0.1f) {
+        (transY / holdTransY).coerceAtMost(1f)
+    } else {
+        commitFade
+    }
+    val shapeScale = frozenScale * midOpenFade + scale * (1f - midOpenFade)
+
+    fun heightAt(sp: Float): Float = visualHeightAt(sp, cardHeight, screenHeight)
+    // 裁切不过冲：保持段开着时，进度冲过 0 也不把可见高度压到源卡片之下。
+    val visualHeight = heightAt(if (hold > 0f) p.coerceAtLeast(0f) else sizeP)
+    val clipHeight = if (hold > 0f) visualHeight else if (p < 0f) {
+        heightAt(p * EXIT_CLIP_OVERSHOOT_GAIN)
+    } else {
+        visualHeight
+    }
+
+    val normalX = (cardLeft + cardWidth / 2f - screenWidth / 2f) * (1f - p)
+    val translationX = when {
+        midOpen && closing && !holdLeftX.isNaN() ->
+            cardLeft + (holdLeftX - cardLeft) * commitFade -
+                0.5f * screenWidth * (1f - scale)
+        midOpen || closeFromGesture -> normalX
+        else -> normalX * (1f - gesture)
+    }
+
+    val cardCenterY = cardTop + cardHeight / 2f
+    val screenCenterY = screenHeight / 2f
+    val targetCenterY = cardCenterY + (screenCenterY - cardCenterY) * transY
+    val openScale = morphScale(cardRatio, p)
+    val anchorScale = if (midOpen) maxOf(scale, openScale) else scale
+    val normalY = targetCenterY - screenHeight / 2f * (1f - anchorScale) - visualHeight / 2f +
+        if (closeFromGesture && !midOpen) p * (1f - scale) * visualHeight / 2f else 0f
+
+    val damping = FOLLOW_Y_DAMPING * gesture
+    val followRange = screenHeight * FOLLOW_Y_RANGE
+    val followAtFullGesture =
+        followYRaw * FOLLOW_Y_DAMPING / (1f + abs(followYRaw) / (followRange * FOLLOW_Y_SOFTEN))
+    val followY = followYRaw * damping / (1f + abs(followYRaw) / (followRange * FOLLOW_Y_SOFTEN))
+    val followYClose = followAtFullGesture *
+        releaseGesture.coerceIn(0f, 1f) * p.coerceIn(0f, 1f)
+
+    val translationY = when {
+        midOpen && closing && !holdTopY.isNaN() ->
+            cardTop + (holdTopY - cardTop) * commitFadeY -
+                0.5f * screenHeight * (1f - scale)
+        midOpen -> {
+            val centerHold = (screenHeight - visualHeight) * (scale - shapeScale) / 2f
+            normalY + centerHold + followY
+        }
+        gesture > 0f && !closeFromGesture -> followY
+        closing && closeFromGesture -> normalY + followYClose
+        else -> normalY + followY
+    }
+
+    val shift = anchorShift(edge)
+    val anchorX = when {
+        midOpen && closing && !holdLeftX.isNaN() -> 0.5f
+        midOpen && !closing && !holdAnchorX.isNaN() -> holdAnchorX
+        midOpen -> interruptedAnchorX(
+            screenWidth, frozenScale, 0.5f * screenWidth * (1f - frozenScale) + normalX,
+            normalX, shift, gesture, scale, closeFade = if (closing) midOpenFade else Float.NaN,
+        )
+        closeFromGesture && !gestureActive -> 0.5f + shift * p
+        gestureActive || gesture > 0f -> 0.5f + shift * gestureAnchorFade(scale, frozenScale)
+        else -> 0.5f
+    }
+
+    val frozenLayerClip = clipHeight / frozenScale.coerceAtLeast(MIN_SCALE)
+    val rawClipBottom = when {
+        midOpen && !closing && !holdClipGap.isNaN() -> {
+            val u = ((p - midOpenProgress) / (1f - midOpenProgress).coerceAtLeast(MIN_PROGRESS))
+                .coerceIn(0f, 1f)
+            clipHeight - holdClipGap * (1f - u)
+        }
+        midOpen -> frozenLayerClip * scale * midOpenFade + clipHeight * (1f - midOpenFade)
+        gestureActive -> frozenLayerClip * scale
+        else -> clipHeight * scale * gesture + clipHeight * (1f - gesture)
+    }
+
+    MorphAnimState(
+        bgAlpha = bgAlpha,
+        snapshotAlpha = snapshotAlpha,
+        contentAlpha = contentAlpha,
+        translationX = translationX,
+        translationY = translationY,
+        scale = scale,
+        clipBottom = rawClipBottom / scale,
+        progress = p.coerceAtLeast(0f),
+        gesture = gesture,
+        anchorX = anchorX,
+        hold = hold,
+        midOpen = midOpen,
+        midOpenFade = midOpenFade,
+        shapeScale = shapeScale,
+    )
+}
+
 /**
- * 页面裁切形状。
- *
- * 宽度取每次回调的 `size`：clipShape 是 remember 单例，分屏、折叠屏、横竖切换后
- * 捕获旧宽度会让裁切停在旧值。
+ * 页面裁切形状。宽度每次取回调的 `size`：本形状是 remember 单例，
+ * 沿用旧宽度会在分屏 / 折叠 / 横竖切换后把裁切停在旧值。
  */
-private class MorphClipShape(
+internal class MorphClipShape(
     private val screenCornerRadiusPx: ScreenCornerRadiiPx,
     private val startCornerRadiusPx: Float,
     private val animState: State<MorphAnimState>,
@@ -114,68 +461,147 @@ private class MorphClipShape(
         density: Density,
     ): Outline {
         val s = animState.value
-        // 预测返回松手时手势进度可能先归零、页面还没回到全屏：此时保持屏幕圆角，
-        // 等 scale 真正到 1 再收成直角，否则左下/右下会瞬间变方。
+        val holdEnd = s.hold.coerceIn(0f, HOLD_RADIUS_END_PROGRESS)
+
+        val bottom = if (s.progress >= 1f && s.gesture <= 0f) {
+            size.height
+        } else {
+            s.clipBottom.coerceIn(0f, size.height)
+        }
+        val targetWidth = if (s.hold > 0f) minOf(size.width, bottom) else size.width
+        val capsuleRadiusPx = targetWidth * s.scale / 2f
+
         val radiusPx = when {
-            s.gesture > 0f -> screenCornerRadiusPx
+            s.gesture > 0f && !s.midOpen -> screenCornerRadiusPx
             s.progress >= 1f -> if (s.scale >= FULL_SCALE_EPSILON) {
                 ScreenCornerRadiiPx.Zero
             } else {
                 screenCornerRadiusPx
             }
-            s.progress <= 0.7f ->
+            s.hold > 0f && s.progress <= holdEnd -> ScreenCornerRadiiPx.uniform(capsuleRadiusPx)
+            s.hold > 0f -> {
+                val span = (HOLD_RADIUS_END_PROGRESS - holdEnd).coerceAtLeast(MIN_PROGRESS)
+                val fraction = ((s.progress - holdEnd) / span).coerceIn(0f, 1f)
+                screenCornerRadiusPx.interpolateFrom(capsuleRadiusPx, fraction)
+            }
+            s.progress <= HOLD_RADIUS_END_PROGRESS ->
                 screenCornerRadiusPx.interpolateFrom(
                     startCornerRadiusPx,
-                    (s.progress / 0.7f).coerceIn(0f, 1f),
+                    (s.progress / HOLD_RADIUS_END_PROGRESS).coerceIn(0f, 1f),
                 )
             else -> screenCornerRadiusPx
         }
-        // 展开到底按实测高度裁：clipBottom 由宿主传入的 screenHeight 推导，
-        // 窗口尺寸变化后可能小于实际布局高度。
-        val bottom = if (s.progress >= 1f && s.gesture <= 0f) size.height else s.clipBottom
-        val target = Size(size.width, bottom)
-        // 全屏静止态不裁圆角，省掉每帧构建 squircle path。
+
+        val targetLeft = (size.width - targetWidth) / 2f
+        val target = Size(targetWidth, bottom)
         if (radiusPx == ScreenCornerRadiiPx.Zero) {
-            return Outline.Rectangle(Rect(Offset.Zero, target))
+            return Outline.Rectangle(Rect(Offset(targetLeft, 0f), target))
         }
-        // 预测返回不补偿，正常形变除以 scale，按手势平滑过渡，避免松手时圆角跳变。
-        val compensate = (1f - s.gesture) / s.scale + s.gesture
-        return radiusPx.scaled(compensate).toShape(density).createOutline(target, layoutDirection, density)
+        val gestureCompensate = (1f - s.gesture) / s.scale + s.gesture
+        val frozenCompensate = 1f / s.shapeScale
+        val compensate = frozenCompensate * s.midOpenFade + gestureCompensate * (1f - s.midOpenFade)
+        val outline = radiusPx.scaled(compensate).toShape(density)
+            .createOutline(target, layoutDirection, density)
+        if (targetLeft == 0f) return outline
+        return Outline.Generic(Path().apply {
+            addOutline(outline)
+            translate(Offset(targetLeft, 0f))
+        })
     }
 }
 
-/** 形变控制器：宿主读 [state] / [clipShape] 绘制页面，用 [close] 播放退出形变。 */
+/** 形变控制器：宿主读 [state] / [clipShape] 绘制页面，[close] 播退出、[reopen] 续开。 */
 class MorphTransition internal constructor(
-    /** 当前帧的形变状态。 */
     val state: State<MorphAnimState>,
-    /** 页面裁切形状，交给 `Modifier.morphClip`。 */
     val clipShape: Shape,
-    /** 是否正在播放进出形变，宿主据此隐藏原生 chrome。 */
     val animating: State<Boolean>,
+    /** 背景缩放：1f 为原尺寸，展开到底为 [MORPH_BACKGROUND_SHRINK]。 */
+    val backgroundScale: State<Float> = mutableStateOf(1f),
+    /** 背景模糊进度 0..1，宿主自行乘最大模糊值；拖动中不变。 */
+    val backgroundBlur: State<Float> = mutableStateOf(0f),
+    /** 源卡片矩形（px），收起途中「点源卡片」的命中区。 */
+    val cardBounds: Rect,
     private val onClose: (onBeforeFinish: (() -> Unit)?) -> Unit,
+    private val onReopen: () -> Unit,
 ) {
-    /** 播放退出形变，动画结束后先回调 [onBeforeFinish] 再走 `onBack`。 */
     fun close(onBeforeFinish: (() -> Unit)? = null) = onClose(onBeforeFinish)
+
+    /** 收起播到一半被点回：中断退出，沿展开曲线从当前位置续开回全屏。 */
+    fun reopen() = onReopen()
+}
+
+/**
+ * 收起途中点源卡片 → [MorphTransition.reopen]，退出动画倒着走回去。
+ *
+ * 只在 [MorphTransition.animating] 时接管（收起与续开段），其余时候完全不参与，
+ * 卡片自己的点击和返回手势不受影响；收起期间源卡片被浮层盖住，命中区由此补上。
+ *
+ * @param onMiss 收起途中点击落在命中区外且未拖动时回调（屏幕坐标）；用于把点击交还给
+ *   下方页面里露出的其他形变入口（例如 A 还在退出时点开 B 卡片，两段形变并行）。
+ */
+@Composable
+fun Modifier.morphReopenOnCardTap(
+    morph: MorphTransition,
+    /** 覆盖命中区：默认是源卡片矩形。入口不止卡片一处时（例如底部按钮）用它并集。 */
+    hitTest: ((Offset) -> Boolean)? = null,
+    onMiss: ((Offset) -> Unit)? = null,
+): Modifier {
+    // 这里不在组合期读 animating：收起/续开边界会让整个宿主编辑页重组一遍。
+    // 指针协程常驻，事件到达时再判断是否处于形变段；非形变段不消费事件，交还页面本身。
+    val currentMorph = rememberUpdatedState(morph)
+    // 命中区与回调随宿主布局/会话变化，读最新值而不是捕获当帧实例。
+    val hit = rememberUpdatedState(hitTest)
+    val miss = rememberUpdatedState(onMiss)
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            // 在 Initial 阶段（父 → 子）先吃一遍：退出途中页面里的按钮和列表不该再响应。
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val activeMorph = currentMorph.value
+            if (!activeMorph.animating.value) return@awaitEachGesture
+            val card = activeMorph.cardBounds
+            val onCard = hit.value?.invoke(down.position) ?: card.contains(down.position)
+            var moved = false
+            down.consume()
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                for (change in event.changes) {
+                    if (!moved &&
+                        (change.position - down.position).getDistance() > viewConfiguration.touchSlop
+                    ) {
+                        moved = true
+                    }
+                    change.consume()
+                }
+                if (event.changes.all { it.changedToUpIgnoreConsumed() }) break
+            }
+            if (!moved) {
+                if (onCard) activeMorph.reopen() else miss.value?.invoke(down.position)
+            }
+        }
+    }
 }
 
 /**
  * 记住一套「卡片 ⇄ 全屏」形变。
  *
- * @param cardLeft 源卡片左边缘（px）
- * @param cardTop 源卡片上边缘（px）
- * @param cardWidth 源卡片宽（px），为 0 表示没有可交叉的卡片，不播形变
- * @param cardHeight 源卡片高（px）
- * @param screenWidth 屏幕宽（px）
- * @param screenHeight 屏幕高（px）
- * @param screenCornerRadius 屏幕物理圆角（px）
+ * @param cardLeft / cardTop / cardWidth / cardHeight 源卡片矩形（px）；宽高为 0 不播形变
+ * @param screenWidth / screenHeight 屏幕尺寸（px），形变坐标系的基准
+ * @param screenCornerRadius 屏幕物理圆角
  * @param startCornerRadiusDp 源卡片圆角（dp）
- * @param onBackStart 开始收起时立即回调
+ * @param onBackStart 开始收起时立即回调（宿主借此藏栏、禁入口）
  * @param onBack 收起动画结束后回调
- * @param interceptBack 返回被拦截时调用，返回 true 表示已处理
+ * @param onReopen 续开开始时立即回调；宿主据此撤回 [onBackStart] 里做的退出意图
+ * @param interceptBack 返回被拦截时调用，返回 true 表示已自行处理
  * @param embedded 内嵌模式（平板右栏）：直接到全屏静态态，不播形变、不拦返回
- * @param autoStart false 时先停在起点（卡片态）不播展开：调用方借此先把「起点卡图」
- * 上屏，再藏掉源卡、拍整页快照，最后置 true 放行动画，动画首帧就不会有空洞。
- * @param predictiveBackEnabled 预测性返回动画是否启用（绘制期读取）。
+ * @param autoStart 为 false 时先停在起点，由调用方放行，避免动画首帧空洞
+ * @param autoStartSignal 可选的一次性放行信号（如 `{ session.started }`）：在协程里收集，
+ *   不在组合期读其状态，状态变为 true 后立即放行展开（不再额外等一帧）。非空时忽略 [autoStart]，
+ *   适合宿主状态高频变化、不希望放行动画触发整页重组的场景。
+ * @param predictiveBackEnabled 是否启用预测性返回（绘制期读取）
+ * @param speed 时长速率倍率，1 为全屏页基准
+ * @param hold / openHold / exitHold 段锁胶囊：展开与收起各锁到多大进度
+ * @param sourceScale 源卡片在当前屏幕上的显示缩放（围绕屏幕中心，1 为原始页面坐标）。
+ *   并行形变时页面从「已被其他会话缩放过的背景」上起飞或落回，用它让起点/落点对齐背景里的源卡。
  */
 @Composable
 fun rememberMorphTransition(
@@ -189,93 +615,255 @@ fun rememberMorphTransition(
     startCornerRadiusDp: Float,
     onBackStart: () -> Unit,
     onBack: () -> Unit,
+    onReopen: () -> Unit = {},
     interceptBack: () -> Boolean = { false },
     embedded: Boolean = false,
     autoStart: Boolean = true,
+    autoStartSignal: (() -> Boolean)? = null,
     predictiveBackEnabled: () -> Boolean = { true },
+    speed: Float = 1f,
+    hold: Boolean = false,
+    openHold: Float = HoldOpenDefault,
+    exitHold: Float = HoldExitDefault,
+    sourceScale: () -> Float = { 1f },
 ): MorphTransition {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val hasCardBounds = cardWidth > 0f && cardHeight > 0f && screenWidth > 0f
+    val openMillis = morphMillis(MORPH_OPEN_MILLIS, speed)
+    val openTransMillis = morphMillis(MORPH_OPEN_TRANS_MILLIS, speed)
+    val releaseMillis = morphMillis(MORPH_GESTURE_RELEASE_MILLIS, speed)
 
     val initial = if (embedded) 1f else 0f
     val animProgress = remember { Animatable(initial) }
     val animTransY = remember { Animatable(initial) }
     val scaleProgress = remember { Animatable(initial) }
-    /** 手势进度 0..1，大于 0 表示预测返回进行中。 */
-    val gestureBackProgress = remember { Animatable(0f) }
-    /**
-     * 锚点锁中心权重：1 = 位移强制 0（围绕屏幕中心缩放），0 = 正常形变位移。
-     * 用 Animatable 而非布尔，松手时不会因翻转而跳变。
-     */
-    val centerLock = remember { Animatable(0f) }
+    val gestureProgress = remember { Animatable(0f) }
 
-    /** 手势起点的缩放位置，打开动画未播完就滑返回时从当前位置接着缩。 */
+    // 背景模糊/缩放由 morph 自己驱动，宿主只读值：开、关、续开、打断都在这里对齐；
+    // 各段时长沿用原来的错峰（缩放 750/520、模糊 570/320）。
+    val backgroundScaleProgress = remember { Animatable(if (embedded) 1f else 0f) }
+    val backgroundBlurProgress = remember { Animatable(if (embedded) 1f else 0f) }
+
+    /** 手势起手时的缩放进度：既是跟手缩放的起点，也是冻结几何（裁切/锚点）的基准。 */
     var gestureScaleBase by remember { mutableFloatStateOf(1f) }
-    var isGestureActive by remember { mutableStateOf(false) }
-    /**
-     * 本次关闭是否由预测返回手势触发：提交时位移走「屏幕中心 → 卡片中心」的直线，
-     * 避免混入顶部锚点补偿。
-     */
+
+    var gestureMidOpen by remember { mutableStateOf(false) }
+    var gestureSkipped by remember { mutableStateOf(false) }
+    var gestureMidOpenProgress by remember { mutableFloatStateOf(1f) }
+    var gestureActive by remember { mutableStateOf(false) }
     var closeFromGesture by remember { mutableStateOf(false) }
+    var closing by remember { mutableStateOf(false) }
     var gestureEdge by remember { mutableIntStateOf(EDGE_NONE) }
     val animatingState = remember { mutableStateOf(false) }
+    val followYRawHolder = remember { floatArrayOf(0f) }
+    val gestureAnchorHolder = remember { floatArrayOf(0.5f) }
+    val gestureClipGapHolder = remember { floatArrayOf(0f) }
+    val gestureLeftHolder = remember { floatArrayOf(Float.NaN) }
+    val gestureTopHolder = remember { floatArrayOf(Float.NaN) }
+    val gestureTransYHolder = remember { floatArrayOf(Float.NaN) }
+    var holdAnchor by remember { mutableStateOf(false) }
+    var releaseGesture by remember { mutableFloatStateOf(1f) }
+    /** 跟手拖动叠在背景缩放上的抬升量（0.5 × 手势进度），单独存放以便折进背景进度时不动页面手势。 */
+    var backgroundFollow by remember { mutableFloatStateOf(0f) }
 
     val startCornerRadiusPx = startCornerRadiusDp * density.density
     val navigationBackState = rememberNavigationBack()
 
-    // 宿主的 lambda 与几何值每帧都可能换实例，统一用 UpdatedState 取最新值
+    // 宿主每帧都可能传来新的 lambda 与几何值，统一取最新值
     val currentOnBackStart by rememberUpdatedState(onBackStart)
     val currentOnBack by rememberUpdatedState(onBack)
+    val currentOnReopen by rememberUpdatedState(onReopen)
     val currentInterceptBack by rememberUpdatedState(interceptBack)
     val currentPredictiveBackEnabled by rememberUpdatedState(predictiveBackEnabled)
     val cardLeftState = rememberUpdatedState(cardLeft)
     val cardTopState = rememberUpdatedState(cardTop)
     val cardWidthState = rememberUpdatedState(cardWidth)
     val cardHeightState = rememberUpdatedState(cardHeight)
+    val sourceScaleState = rememberUpdatedState(sourceScale)
     val screenWidthState = rememberUpdatedState(screenWidth)
     val screenHeightState = rememberUpdatedState(screenHeight)
     val embeddedState = rememberUpdatedState(embedded)
+    val holdState = rememberUpdatedState(hold)
+    val openHoldState = rememberUpdatedState(openHold)
+    val exitHoldState = rememberUpdatedState(exitHold)
+    val autoStartSignalState = rememberUpdatedState(autoStartSignal)
 
-    /** 手势取消或返回被拦截：回弹全屏并平滑放开锚点。 */
+    // 回弹全屏：新手势接手时取消，免旧协程收尾时清掉新锚点。
+    var settleJob by remember { mutableStateOf<Job?>(null) }
+
+    // 退出：收起途中被点回时整段取消，否则两条协程会抢同一批 Animatable。
+    var closeJob by remember { mutableStateOf<Job?>(null) }
+
+    // 交接残差收尾：连续交接时取消上一段，免两条协程同时写权重。
+    var handoffJob by remember { mutableStateOf<Job?>(null) }
+
+    // 续开段标记：重复点击不该把它重启一遍。
+    var reopening by remember { mutableStateOf(false) }
+
+    /**
+     * 几何交接残差：换解（收起→续开、续开→手势 / 收起）时，记下上一帧画面的
+     * 位置、底部裁切、形态，下一帧按差值补齐，再用一段短动画收掉。
+     */
+    val handoffPending = remember { booleanArrayOf(false) }
+    val handoffFrom = remember { floatArrayOf(0f, 0f, 0f, 0f) }
+    val handoffDelta = remember { floatArrayOf(0f, 0f, 0f, 0f) }
+    var handoffWeight by remember { mutableFloatStateOf(0f) }
+
+    suspend fun foldBackgroundFollow() {
+        val lift = backgroundFollow
+        if (lift <= 0f) return
+        backgroundFollow = 0f
+        backgroundScaleProgress.snapTo(
+            (backgroundScaleProgress.value - lift).coerceIn(0f, 1f)
+        )
+    }
+
+    /** 手势取消或返回被拦截：回弹全屏、放开锚点，补完被冻结的展开动画。 */
     fun settleBack() {
-        isGestureActive = false
-        scope.launch {
-            if (gestureBackProgress.value > 0f) {
-                coroutineScope {
-                    launch { scaleProgress.animateTo(1f, tween(GESTURE_SETTLE_MILLIS)) }
-                    launch { gestureBackProgress.animateTo(0f, tween(GESTURE_SETTLE_MILLIS)) }
-                    launch { centerLock.animateTo(0f, tween(GESTURE_SETTLE_MILLIS)) }
+        if (closing) {
+            if (!reopening) return
+            reopening = false
+            closing = false
+            animatingState.value = false
+        }
+        settleJob?.cancel()
+        gestureActive = false
+        gestureSkipped = false
+        holdAnchor = gestureMidOpen
+        settleJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            coroutineScope {
+                foldBackgroundFollow()
+                if (animProgress.value < 1f - MIN_PROGRESS) {
+                    val spec = resumeTween(animProgress.value, openMillis, OpenEase)
+                    launch { animProgress.animateTo(1f, spec) }
                 }
-            } else {
-                centerLock.animateTo(0f, tween(GESTURE_SETTLE_MILLIS))
+                if (animTransY.value < 1f - MIN_PROGRESS) {
+                    val spec = resumeTween(animTransY.value, openTransMillis, TransOpenEase)
+                    launch { animTransY.animateTo(1f, spec) }
+                }
+                val scaleSpec = resumeTween(scaleProgress.value, openMillis, OpenEase)
+                if (gestureProgress.value > 0f || scaleProgress.value < 1f) {
+                    launch { scaleProgress.animateTo(1f, scaleSpec) }
+                }
+                launch { gestureProgress.animateTo(0f, scaleSpec) }
+                if (backgroundScaleProgress.value < 1f) {
+                    launch {
+                        backgroundScaleProgress.animateTo(
+                            1f,
+                            resumeTween(
+                                backgroundScaleProgress.value,
+                                morphMillis(MORPH_BACKGROUND_SCALE_OPEN_MILLIS, speed),
+                                OobeQuartOutEasing,
+                            ),
+                        )
+                    }
+                }
+                if (backgroundBlurProgress.value < 1f) {
+                    launch {
+                        backgroundBlurProgress.animateTo(
+                            1f,
+                            resumeTween(
+                                backgroundBlurProgress.value,
+                                morphMillis(MORPH_OPEN_MILLIS, speed),
+                                OobeQuartOutEasing,
+                            ),
+                        )
+                    }
+                }
             }
+            gestureMidOpen = false
+            holdAnchor = false
+        }
+    }
+
+    /** 标记一次几何交接：下一帧按新几何求出各分量后补齐差值，再按 [durationMillis] 收掉。 */
+    fun startHandoff(durationMillis: Int = releaseMillis, easing: Easing = LinearEasing) {
+        // 上一段没收完又换几何：取消它，权重只由最新一段驱动，否则两条曲线轮流写同一个值。
+        handoffJob?.cancel()
+        handoffPending[0] = true
+        handoffWeight = 1f
+        handoffJob = scope.launch {
+            animate(1f, 0f, animationSpec = tween(durationMillis, easing = easing)) { v, _ ->
+                handoffWeight = v
+            }
+            handoffJob = null
         }
     }
 
     /** 播放退出形变；[onBeforeFinish] 在动画播完、`onBack` 之前调用。 */
     fun playClose(onBeforeFinish: (() -> Unit)?) {
         if (!hasCardBounds) {
-            onBeforeFinish?.invoke()
             currentOnBackStart()
+            onBeforeFinish?.invoke()
             currentOnBack()
             return
         }
-        if (animatingState.value) return
+        // 续开途中允许再按返回：直接接着收起，不必等它播完。
+        val wasReopening = reopening
+        if (animatingState.value && !wasReopening) return
+        val fromGesture = gestureActive
+        releaseGesture = if (fromGesture) gestureProgress.value.coerceIn(0f, 1f) else 1f
+        settleJob?.cancel()
         animatingState.value = true
-        isGestureActive = false
-        closeFromGesture = gestureBackProgress.value > 0f
+        gestureActive = false
+        gestureSkipped = false
+        closing = true
+        reopening = false
+        closeFromGesture = fromGesture
+        if (!fromGesture) {
+            // 这次没走手势：别把上一次手势留下的落点/进度当成起点，否则一开始就会偏。
+            gestureLeftHolder[0] = Float.NaN
+            gestureTopHolder[0] = Float.NaN
+        }
+        if (wasReopening || !fromGesture) startHandoff()
         currentOnBackStart()
-        scope.launch {
+
+        val exitMark = TimeSource.Monotonic.markNow()
+        val exitSpec = spring(
+            dampingRatio = EXIT_SPRING_DAMPING,
+            stiffness = EXIT_SPRING_STIFFNESS * speed * speed,
+            visibilityThreshold = EXIT_SPRING_THRESHOLD,
+        )
+        val exitTransSpec = spring(
+            dampingRatio = EXIT_TRANS_SPRING_DAMPING,
+            stiffness = EXIT_TRANS_SPRING_STIFFNESS * speed * speed,
+            visibilityThreshold = EXIT_SPRING_THRESHOLD,
+        )
+        closeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            foldBackgroundFollow()
+            // 普通收起不带手势残量；手势提交保留 gestureProgress，让 140ms 松手补间把圆角/跟手偏移平滑收回。
+            if (!fromGesture && gestureProgress.value > 0f) gestureProgress.snapTo(0f)
             coroutineScope {
-                // 缩放中心从屏幕中心平滑过渡回卡片锚点，形变位移随之接管
-                launch { gestureBackProgress.animateTo(0f, tween(GESTURE_RELEASE_MILLIS)) }
-                launch { centerLock.animateTo(0f, tween(GESTURE_RELEASE_MILLIS)) }
-                launch { scaleProgress.animateTo(0f, tween(EXIT_MILLIS, easing = ExitEase)) }
-                launch { animProgress.animateTo(0f, tween(EXIT_MILLIS, easing = ExitEase)) }
-                launch { animTransY.animateTo(0f, tween(EXIT_TRANS_MILLIS, easing = TransExitEase)) }
+                launch { gestureProgress.animateTo(0f, tween(releaseMillis)) }
+                launch {
+                    backgroundScaleProgress.animateTo(
+                        0f,
+                        tween(
+                            morphMillis(MORPH_BACKGROUND_SCALE_EXIT_MILLIS, speed),
+                            easing = OobeCubicOutEasing,
+                        ),
+                    )
+                }
+                launch {
+                    backgroundBlurProgress.animateTo(
+                        0f,
+                        tween(morphMillis(MORPH_EXIT_BLUR_MILLIS, speed), easing = OobeCubicOutEasing),
+                    )
+                }
+                launch { scaleProgress.animateTo(0f, exitSpec) }
+                launch { animProgress.animateTo(0f, exitSpec) }
+                launch { animTransY.animateTo(0f, exitTransSpec) }
             }
+            val backgroundTotal = morphMillis(MORPH_BACKGROUND_SCALE_EXIT_MILLIS, speed)
+            val backgroundTail = backgroundTotal - exitMark.elapsedNow().inWholeMilliseconds
+            if (backgroundTail > 0) delay(backgroundTail.milliseconds)
+            gestureMidOpen = false
             onBeforeFinish?.invoke()
+            // 收完必须放开 animating，否则下一次 autoStart 会被这里的守卫永久挡掉。
+            animatingState.value = false
+            closing = false
+            closeJob = null
             currentOnBack()
         }
     }
@@ -285,7 +873,7 @@ fun rememberMorphTransition(
         onBackCancelled = { settleBack() },
         onBackCompleted = {
             when {
-                animatingState.value -> Unit
+                animatingState.value && !reopening -> Unit
                 currentInterceptBack() -> settleBack()
                 !hasCardBounds -> {
                     currentOnBackStart()
@@ -296,46 +884,148 @@ fun rememberMorphTransition(
         },
     )
 
-    // 逐帧收集返回手势进度，单独协程避免手势期间反复重启 LaunchedEffect
+    // 只依赖起手基线和几何，不读逐帧变化的 gestureProgress / scaleProgress。
+    val dragCurve by remember {
+        derivedStateOf {
+            val width = screenWidthState.value
+            if (width <= 0f) return@derivedStateOf LinearEasing
+            val f = sourceScaleState.value().coerceIn(0.01f, 1f)
+            val sourceWidth = cardWidthState.value * f
+            val sourceCenterX = width * 0.5f + (cardLeftState.value + cardWidthState.value / 2f - width * 0.5f) * f
+            val frozen = morphScale(sourceWidth / width, gestureScaleBase, gestureMidOpenProgress)
+            val normalX = (sourceCenterX - width / 2f) * (1f - gestureMidOpenProgress)
+            val startLeft = 0.5f * width * (1f - frozen) + normalX
+            morphDragCurve(width, frozen, startLeft, anchorShift(gestureEdge))
+        }
+    }
+
+    /** 处理一帧返回手势进度：起手时记录基线，之后只跟手更新缩放与手势进度。 */
+    suspend fun onGestureProgress(progress: Float) {
+        if (progress <= 0f || embeddedState.value) {
+            gestureSkipped = false
+            return
+        }
+        // 续开途中允许预测性返回再把它打断；正在收起（playClose）时仍然挡掉。
+        if (!hasCardBounds) return
+        if (animatingState.value && !reopening) return
+        if (!currentPredictiveBackEnabled()) return
+        if (gestureSkipped) return
+
+        if (!gestureActive && animProgress.value <= 0f && animTransY.value <= 0f &&
+            !animProgress.isRunning && !animTransY.isRunning
+        ) {
+            gestureSkipped = true
+            return
+        }
+
+        if (!gestureActive) {
+            val wasReopening = reopening
+            settleJob?.cancel()
+            if (wasReopening) {
+                // 续开被手势打断：交接收在上面那一帧，这里按正常起手重新取基线。
+                reopening = false
+                closing = false
+                closeFromGesture = false
+                animatingState.value = false
+                startHandoff()
+            }
+            followYRawHolder[0] = 0f
+            holdAnchor = false
+            // 基线一律取当前缩放进度：跟手起点、冻结几何（frozenScale）、拖动终点换算共用它。
+            // 续开被打断时也不能沿用旧基线，否则 frozenScale 与当前 scale 对不上，
+            // 底部裁切和圆角补偿会在起手帧跳一下。
+            gestureScaleBase = scaleProgress.value
+            gestureMidOpen = animProgress.value < FULL_SCALE_EPSILON ||
+                animTransY.value < FULL_SCALE_EPSILON
+            gestureMidOpenProgress = animProgress.value.coerceAtLeast(MIN_PROGRESS)
+            animProgress.stop()
+            animTransY.stop()
+            backgroundScaleProgress.stop()
+            backgroundBlurProgress.stop()
+            gestureEdge = navigationBackState.backSwipeEdge()
+        }
+        gestureActive = true
+        val width = screenWidthState.value
+        val f = sourceScaleState.value().coerceIn(0.01f, 1f)
+        val cardRatio = if (width > 0f) cardWidthState.value * f / width else 0f
+        val baseScale = morphScale(cardRatio, gestureScaleBase, gestureMidOpenProgress)
+        val drag = if (gestureMidOpen) dragCurve.transform(progress) else progress
+        gestureProgress.snapTo(drag)
+        backgroundFollow = PREDICTIVE_BACKGROUND_FOLLOW * drag
+
+        val targetSp = morphDragTarget(cardRatio, gestureScaleBase, baseScale)
+        scaleProgress.snapTo(gestureScaleBase + (targetSp - gestureScaleBase) * drag)
+    }
+
+    /** 收起播到一半被点回：取消退出，展开动画从当前位置接着播。 */
+    fun reopen() {
+        if (!closing || reopening) return
+        reopening = true
+        closeJob?.cancel()
+        closeJob = null
+        settleJob?.cancel()
+        gestureActive = false
+        gestureSkipped = false
+        holdAnchor = false
+        currentOnReopen()
+        val remainMillis = resumeOnCurve(animProgress.value, openMillis, OpenEase).first
+        settleJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            startHandoff(remainMillis, OpenEase)
+            foldBackgroundFollow()
+            gestureMidOpen = false
+            followYRawHolder[0] = 0f
+            closing = false
+            closeFromGesture = false
+            coroutineScope {
+                if (gestureProgress.value > 0f) {
+                    launch { gestureProgress.animateTo(0f, tween(releaseMillis)) }
+                }
+                launch {
+                    animProgress.animateTo(1f, resumeTween(animProgress.value, openMillis, OpenEase))
+                }
+                launch {
+                    animTransY.animateTo(1f, resumeTween(animTransY.value, openTransMillis, TransOpenEase))
+                }
+                launch { scaleProgress.animateTo(1f, resumeTween(scaleProgress.value, openMillis, OpenEase)) }
+                launch {
+                    backgroundScaleProgress.animateTo(
+                        1f,
+                        resumeTween(
+                            backgroundScaleProgress.value,
+                            morphMillis(MORPH_BACKGROUND_SCALE_OPEN_MILLIS, speed),
+                            OobeQuartOutEasing,
+                        ),
+                    )
+                }
+                launch {
+                    backgroundBlurProgress.animateTo(
+                        1f,
+                        resumeTween(
+                            backgroundBlurProgress.value,
+                            morphMillis(MORPH_OPEN_MILLIS, speed),
+                            OobeQuartOutEasing,
+                        ),
+                    )
+                }
+            }
+            gestureMidOpen = false
+            followYRawHolder[0] = 0f
+            animatingState.value = false
+            reopening = false
+        }
+    }
+
     LaunchedEffect(Unit) {
-        // backProgress() 已内含「转场进行中且方向为后退」判定，非手势期间为 null
-        snapshotFlow { navigationBackState.backProgress() }
-            .collect { raw ->
-                val progress = raw ?: return@collect
-                // 0 是松手后的收尾推送，不能 snap 掉进行中的回弹动画
-                if (progress <= 0f || embeddedState.value) return@collect
-                if (animatingState.value || !hasCardBounds) return@collect
-                if (!currentPredictiveBackEnabled()) return@collect
-
-                if (!isGestureActive) {
-                    // 手势第一帧记下当前缩放位置，打开未播完时从当前位置接着缩
-                    gestureScaleBase = scaleProgress.value
-                    centerLock.snapTo(1f)
-                    gestureEdge = navigationBackState.backSwipeEdge()
-                }
-                isGestureActive = true
-                gestureBackProgress.snapTo(progress)
-
-                val width = screenWidthState.value
-                val cardRatio = if (width > 0f) {
-                    (cardWidthState.value / width).coerceIn(0f, 0.9f)
-                } else {
-                    0f
-                }
-                val targetSp = (PREDICTIVE_BACK_SCALE - cardRatio) / (1f - cardRatio)
-                // 缩放由手指水平位移占屏宽的比例驱动；左右边缘符号相反，取绝对值
-                val swipePx = navigationBackState.backSwipeOffsetX()
-                val swipeRatio = if (swipePx != null && width > 0f) {
-                    (abs(swipePx) / width).coerceIn(0f, 1f)
-                } else {
-                    progress
-                }
-                scaleProgress.snapTo(gestureScaleBase + (targetSp - gestureScaleBase) * swipeRatio)
+        snapshotFlow { navigationBackState.backProgressSmoothed() }
+            .collect { progress ->
+                if (progress != null) onGestureProgress(progress)
             }
     }
 
-    LaunchedEffect(autoStart) {
+    LaunchedEffect(autoStart, autoStartSignal == null) {
         closeFromGesture = false
+        closing = false
+        holdAnchor = false
         if (embedded) {
             scaleProgress.snapTo(1f)
             animProgress.snapTo(1f)
@@ -343,115 +1033,128 @@ fun rememberMorphTransition(
             return@LaunchedEffect
         }
         if (!hasCardBounds) return@LaunchedEffect
-        // 原生取消/保存在展开开始前就到达时，别再把它拉回全屏
         if (animatingState.value) return@LaunchedEffect
-        // 调用方还没放行：停在起点卡态，等它把源卡藏掉、快照拍好
-        if (!autoStart) return@LaunchedEffect
-        // 等一帧让静态首帧完整上屏，再从下一帧开始播放
-        withFrameNanos { }
-        launch { scaleProgress.animateTo(1f, tween(OPEN_MILLIS, easing = OpenEase)) }
-        launch { animProgress.animateTo(1f, tween(OPEN_MILLIS, easing = OpenEase)) }
-        launch { animTransY.animateTo(1f, tween(OPEN_TRANS_MILLIS, easing = TransOpenEase)) }
+        val signal = autoStartSignalState.value
+        if (signal != null) {
+            // 待放行状态在收集器里读，不经过组合期；宿主会话放行不再触发整页重组。
+            snapshotFlow { signal() }.first { it }
+            if (animatingState.value) return@LaunchedEffect
+            closeFromGesture = false
+            closing = false
+            holdAnchor = false
+        } else {
+            if (!autoStart) return@LaunchedEffect
+            withFrameNanos { }
+        }
+        launch { scaleProgress.animateTo(1f, tween(openMillis, easing = OpenEase)) }
+        launch { animProgress.animateTo(1f, tween(openMillis, easing = OpenEase)) }
+        launch { animTransY.animateTo(1f, tween(openTransMillis, easing = TransOpenEase)) }
+        launch {
+            backgroundScaleProgress.animateTo(
+                1f,
+                tween(morphMillis(MORPH_BACKGROUND_SCALE_OPEN_MILLIS, speed), easing = OobeQuartOutEasing),
+            )
+        }
+        launch {
+            backgroundBlurProgress.animateTo(
+                1f,
+                tween(morphMillis(MORPH_OPEN_MILLIS, speed), easing = OobeQuartOutEasing),
+            )
+        }
     }
 
-    val animState = remember {
-        // 跟手位移的冻结值：松手后 backSwipeOffsetY 变 null，直接归零会瞬移。
-        // 普通 var 而非 state：在 derivedStateOf 里写 state 会自触发重算。
-        var lastFollowYRaw = 0f
+    val backgroundScaleState = remember {
         derivedStateOf {
-            val cardLeft = cardLeftState.value
-            val cardTop = cardTopState.value
-            val cardWidth = cardWidthState.value
-            val cardHeight = cardHeightState.value
-            val screenWidth = screenWidthState.value
-            val screenHeight = screenHeightState.value
-            val embedded = embeddedState.value
-            val centerLockWeight = 1f - centerLock.value
+            val base = 1f + (MORPH_BACKGROUND_SHRINK - 1f) * backgroundScaleProgress.value
+            // 拖动时只往回放一半，松手后自动收回，所以这里叠一个跟手量的偏移
+            val lift = (1f - MORPH_BACKGROUND_SHRINK) * backgroundFollow
+            (base + lift).coerceAtMost(1f)
+        }
+    }
+    val backgroundBlurState = remember { derivedStateOf { backgroundBlurProgress.value } }
 
-            if (!(cardWidth > 0f && cardHeight > 0f && screenWidth > 0f)) {
-                MorphAnimState(0f, 0f, 1f, 0f, 0f, 1f, screenHeight, 1f, 0f, 0.5f)
+    val animState = remember {
+        derivedStateOf {
+            val width = screenWidthState.value
+            val height = screenHeightState.value
+            val f = sourceScaleState.value().coerceIn(0.01f, 1f)
+            val sourceWidth = cardWidthState.value * f
+            val sourceHeight = cardHeightState.value * f
+            val sourceLeft = width * 0.5f + (cardLeftState.value - width * 0.5f) * f
+            val sourceTop = height * 0.5f + (cardTopState.value - height * 0.5f) * f
+            val raw = if (sourceWidth > 0f && sourceHeight > 0f && width > 0f) {
+                navigationBackState.backSwipeOffsetY()
             } else {
-                val p = animProgress.value
-                val ty = animTransY.value
-                val bgAlpha = if (embedded) {
-                    0f
-                } else {
-                    (p * MORPH_BACKGROUND_DIM).coerceIn(0f, MORPH_BACKGROUND_DIM)
-                }
-                val snapAlpha = (1f - p * 3f).coerceIn(0f, 1f)
-                val contAlpha = ((p - 0.1f) / 0.5f).coerceIn(0f, 1f)
-                // coerceAtLeast 防止窄卡片时 scale 变负翻转
-                val cardRatio = cardWidth / screenWidth
-                val scale = (cardRatio + (1f - cardRatio) * scaleProgress.value).coerceAtLeast(0.05f)
-
-                val gesture = gestureBackProgress.value
-                val normalX = (cardLeft + cardWidth / 2f - screenWidth / 2f) * (1f - p)
-                // 手势期间不做平移，横向位移全由「固定锚点 + 缩放」产生；
-                // 提交时走「屏幕中心 → 卡片中心」的直线
-                val translationX = if (closeFromGesture) {
-                    (cardLeft + cardWidth / 2f - screenWidth / 2f) * (1f - p)
-                } else {
-                    normalX * (1f - gesture)
-                }
-
-                // 可见区域中心 Y 沿曲线插值，不依赖 p 与 ty 的时间差
-                val cardCenterY = cardTop + cardHeight / 2f
-                val screenCenterY = screenHeight / 2f
-                val targetCenterY = cardCenterY + (screenCenterY - cardCenterY) * ty
-                val normalY = targetCenterY - screenHeight / 2f * (1f - scale) -
-                    (cardHeight + (screenHeight - cardHeight) * p) / 2f
-                // 手势起点位移：由 gestureScaleBase 反推，打开未播完时不会被拽到 0
-                val startScale = (cardRatio + (1f - cardRatio) * gestureScaleBase).coerceAtLeast(0.05f)
-                val normalYStart = targetCenterY - screenHeight / 2f * (1f - startScale) -
-                    (cardHeight + (screenHeight - cardHeight) * p) / 2f
-                val lockedY = normalYStart * (1f - gesture)
-
-                val rawY = navigationBackState.backSwipeOffsetY()
-                if (rawY != null) lastFollowYRaw = rawY
-                val followRange = screenHeight * 0.25f
-                val damping = 0.65f * gesture
-                val followY = lastFollowYRaw * damping / (1f + abs(lastFollowYRaw) / (followRange * 6.5f))
-                val translationY = when {
-                    isGestureActive -> followY
-                    closeFromGesture -> (cardTop - screenHeight / 2f * (1f - cardRatio)) * (1f - p) + followY * p
-                    else -> normalY * (1f - gesture) * centerLockWeight + lockedY * centerLock.value +
-                        followY * gesture
-                }
-
-                // 缩放锚点在手势首帧按 edge 定好，期间不变；松手后按时间轴回中心
-                val anchorShift = when (gestureEdge) {
-                    EDGE_LEFT -> PREDICTIVE_ANCHOR_SHIFT
-                    EDGE_RIGHT -> -PREDICTIVE_ANCHOR_SHIFT
-                    else -> 0f
-                }
-                val anchorX = when {
-                    isGestureActive -> 0.5f + anchorShift
-                    closeFromGesture -> 0.5f + anchorShift * p
-                    else -> 0.5f + anchorShift * gesture
-                }
-
-                // 手势期间裁切跟随「当前展开高度 × 缩放」；松手过渡期按 gesture 插值衔接
-                val morphClipHeight = cardHeight + (screenHeight - cardHeight) * p
-                val predictiveClip = morphClipHeight * scale
-                val rawClipBottom = if (isGestureActive) {
-                    predictiveClip
-                } else {
-                    predictiveClip * gesture + morphClipHeight * (1f - gesture)
-                }
-
-                MorphAnimState(
-                    bgAlpha = bgAlpha,
-                    snapshotAlpha = snapAlpha,
-                    contentAlpha = contAlpha,
-                    translationX = translationX,
-                    translationY = translationY,
-                    scale = scale,
-                    clipBottom = rawClipBottom / scale,
-                    progress = p,
-                    gesture = gesture,
-                    anchorX = anchorX,
-                )
+                null
             }
+            if (raw != null) followYRawHolder[0] = raw
+            val frame = MorphFrame(
+                cardLeft = sourceLeft,
+                cardTop = sourceTop,
+                cardWidth = sourceWidth,
+                cardHeight = sourceHeight,
+                screenWidth = width,
+                screenHeight = height,
+                embedded = embeddedState.value,
+                progress = animProgress.value,
+                transY = animTransY.value,
+                scaleProgress = scaleProgress.value,
+                gesture = gestureProgress.value,
+                gestureScaleBase = gestureScaleBase,
+                midOpen = gestureMidOpen,
+                midOpenProgress = gestureMidOpenProgress,
+                gestureActive = gestureActive,
+                releaseGesture = releaseGesture,
+                closeFromGesture = closeFromGesture,
+                closing = closing,
+                openHold = if (holdState.value) openHoldState.value else 0f,
+                exitHold = if (holdState.value) exitHoldState.value else 0f,
+                edge = gestureEdge,
+                followYRaw = followYRawHolder[0],
+                holdAnchorX = if (holdAnchor) gestureAnchorHolder[0] else Float.NaN,
+                holdClipGap = if (holdAnchor) gestureClipGapHolder[0] else Float.NaN,
+                holdLeftX = if (closing) gestureLeftHolder[0] else Float.NaN,
+                holdTopY = if (closing) gestureTopHolder[0] else Float.NaN,
+                holdTransY = if (closing) gestureTransYHolder[0] else Float.NaN,
+            )
+            val solved = solveMorphFrame(frame)
+            val solvedLeft = solved.translationX + width * solved.anchorX * (1f - solved.scale)
+            val solvedTop = solved.translationY + 0.5f * height * (1f - solved.scale)
+            if (handoffPending[0]) {
+                handoffDelta[0] = handoffFrom[0] - solvedLeft
+                handoffDelta[1] = handoffFrom[1] - solvedTop
+                handoffDelta[2] = handoffFrom[2] - solved.clipBottom
+                handoffDelta[3] = handoffFrom[3] - solved.shapeScale
+                handoffPending[0] = false
+            }
+            val weight = handoffWeight
+            val state = if (weight != 0f) {
+                solved.copy(
+                    translationX = solved.translationX + handoffDelta[0] * weight,
+                    translationY = solved.translationY + handoffDelta[1] * weight,
+                    clipBottom = solved.clipBottom + handoffDelta[2] * weight,
+                    shapeScale = solved.shapeScale + handoffDelta[3] * weight,
+                )
+            } else {
+                solved
+            }
+            handoffFrom[0] = state.translationX + width * state.anchorX * (1f - state.scale)
+            handoffFrom[1] = state.translationY + 0.5f * height * (1f - state.scale)
+            handoffFrom[2] = state.clipBottom
+            handoffFrom[3] = state.shapeScale
+            if (frame.gestureActive && frame.midOpen) {
+                gestureAnchorHolder[0] = state.anchorX
+                val win = state.clipBottom * state.scale
+                gestureLeftHolder[0] =
+                    state.anchorX * width * (1f - state.scale) + state.translationX
+                gestureTopHolder[0] = state.translationY + 0.5f * height * (1f - state.scale)
+                gestureTransYHolder[0] = frame.transY
+                val cardRatio = if (width > 0f) sourceWidth / width else 0f
+                val frozen = morphScale(cardRatio, gestureScaleBase, gestureMidOpenProgress)
+                gestureClipGapHolder[0] =
+                    win * ((frozen / state.scale.coerceAtLeast(0.01f)) - 1f).coerceAtLeast(0f)
+            }
+            state
         }
     }
 
@@ -463,15 +1166,17 @@ fun rememberMorphTransition(
         state = animState,
         clipShape = clipShape,
         animating = animatingState,
+        backgroundScale = backgroundScaleState,
+        backgroundBlur = backgroundBlurState,
+        cardBounds = Rect(cardLeft, cardTop, cardLeft + cardWidth, cardTop + cardHeight),
         onClose = { playClose(it) },
+        onReopen = { reopen() },
     )
 }
 
 /** 按当前形变状态裁剪页面内容，必须在绘制阶段调用。 */
 fun Modifier.morphClip(morph: MorphTransition): Modifier = drawWithContent {
-    // MorphClipShape 只读 size / density，不读布局方向
-    val outline = morph.clipShape.createOutline(size, LayoutDirection.Ltr, this)
-    when (outline) {
+    when (val outline = morph.clipShape.createOutline(size, LayoutDirection.Ltr, this)) {
         is Outline.Rectangle -> {
             val r = outline.rect
             if (r.left <= 0f && r.top <= 0f && r.right >= size.width && r.bottom >= size.height) {
